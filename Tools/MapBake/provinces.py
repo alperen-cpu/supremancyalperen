@@ -1,0 +1,71 @@
+# (ülke kodu, ad, renk, oynanabilir, etiket lon, etiket lat, etiket boyu, [(eyalet, lon, lat[, bölge merkezi lon, lat]), ...])  ilk eyalet başkenttir
+C = [
+("TUR","Türkiye","#B4473D",1,34.5,39.3,1.5,[("Ankara",32.85,39.93),("İstanbul",28.98,41.05),("İzmir",27.14,38.42),("Antalya",30.71,36.95),("Adana",35.32,37.0),("Samsun",36.33,41.25),("Diyarbakır",40.23,37.91),("Erzurum",41.27,39.9)]),
+("RUS","Rusya","#64824F",1,44,57.5,3.0,[("Moskova",37.62,55.75),("St. Petersburg",30.4,59.95),("Murmansk",33.6,68.5),("Arhangelsk",41.0,64.3),("Smolensk",33.5,54.2),("Voronej",39.2,51.67),("Rostov",40.3,47.6),("Volgograd",44.4,48.8),("Kazan",49.1,55.8),("Perm",56.2,58.0),("Samara",50.5,53.2),("Krasnodar",39.2,45.1),("Mahaçkale",46.9,43.0),("Komi",54.0,64.0),("Kaliningrad",20.9,54.7)]),
+("UKR","Ukrayna","#C6A545",1,31.4,49.0,1.5,[("Kiev",30.52,50.45),("Lviv",24.03,49.84),("Odesa",30.72,46.6),("Harkiv",36.23,49.99),("Dnipro",35.0,48.3),("Donetsk",37.9,48.2),("Vinnitsa",28.0,49.2),("Kırım",34.2,45.2)]),
+("DEU","Almanya","#767D86",1,10.2,51.1,1.2,[("Berlin",13.4,52.52),("Hamburg",9.99,53.55),("Hannover",9.4,52.6),("Köln",7.2,51.1),("Frankfurt",8.8,50.3),("Münih",11.58,48.3),("Stuttgart",9.0,48.6),("Leipzig",12.6,51.2)]),
+("FRA","Fransa","#4F74B0",1,2.6,46.6,1.4,[("Paris",2.35,48.86),("Lille",2.9,50.3),("Brest",-3.2,48.2),("Nantes",-0.6,47.2),("Bordeaux",-0.4,44.7),("Toulouse",1.6,43.7),("Marsilya",5.6,43.7),("Lyon",4.7,45.7),("Strazburg",7.0,48.4),("Korsika",9.1,42.1)]),
+("GBR","İngiltere","#A25A7C",1,-1.6,52.8,1.1,[("Londra",-0.12,51.5),("Birmingham",-1.9,52.6),("Manchester",-2.2,53.9),("Bristol",-3.3,51.4),("Edinburgh",-3.5,56.0),("Inverness",-4.8,57.6),("Belfast",-6.4,54.6)]),
+("ITA","İtalya","#46917F",1,12.6,43.0,1.0,[("Roma",12.5,41.9),("Milano",9.2,45.5),("Torino",7.7,44.8),("Venedik",12.0,45.7),("Floransa",11.25,43.77),("Napoli",14.9,40.9),("Bari",16.8,40.8),("Palermo",14.0,37.6),("Sardinya",9.0,40.1)]),
+("ESP","İspanya","#A89A7C",0,-3.7,40.0,1.3,[("Madrid",-3.7,40.42),("Barselona",1.3,41.7),("Sevilla",-5.3,37.4),("Valensiya",-0.7,39.3),("Bilbao",-3.0,42.8),("La Coruña",-7.9,42.8)]),
+("PRT","Portekiz","#9C8F78",0,-8.0,39.7,.6,[("Lizbon",-8.7,38.9),("Porto",-8.2,41.2)]),
+("IRL","İrlanda","#9FA07F",0,-7.9,53.1,.7,[("Dublin",-6.6,53.3),("Galway",-9.0,53.2)]),
+("BEL","Belçika","#A6977F",0,4.6,50.7,.45,[("Brüksel",4.35,50.85)]),
+("NLD","Hollanda","#9B9A80",0,5.5,52.3,.45,[("Amsterdam",4.9,52.37)]),
+("LUX","Lüksemburg","#A3987E",0,6.1,49.7,.2,[("Lüksemburg",6.13,49.65)]),
+("CHE","İsviçre","#A19782",0,8.2,46.8,.5,[("Bern",7.45,46.95)]),
+("AUT","Avusturya","#AA9F86",0,14.0,47.4,.6,[("Viyana",16.0,48.2),("Innsbruck",12.0,47.2)]),
+("DNK","Danimarka","#9D9A84",0,9.3,56.0,.5,[("Kopenhag",12.0,55.5),("Aarhus",9.6,56.2)]),
+("NOR","Norveç","#98A08A",0,8.6,61.0,.9,[("Oslo",10.75,59.95),("Bergen",6.2,60.6),("Trondheim",11.0,63.6),("Tromsø",19.0,69.0)]),
+("SWE","İsveç","#A4A58C",0,15.8,62.0,1.1,[("Stockholm",17.6,59.4),("Göteborg",12.8,58.0),("Malmö",14.0,56.0),("Östersund",15.5,62.8),("Luleå",20.0,66.2)]),
+("FIN","Finlandiya","#9A9F87",0,26.3,63.0,1.1,[("Helsinki",24.94,60.5),("Tampere",23.0,62.2),("Kuopio",28.3,62.9),("Oulu",27.0,66.0)]),
+("EST","Estonya","#A39C85",0,25.6,58.8,.5,[("Tallinn",24.75,59.3)]),
+("LVA","Letonya","#9C957D",0,25.3,56.9,.5,[("Riga",24.1,56.95)]),
+("LTU","Litvanya","#A8A088",0,23.9,55.4,.5,[("Vilnius",25.28,54.75)]),
+("POL","Polonya","#AB9880",0,19.3,52.1,1.2,[("Varşova",21.0,52.23),("Gdańsk",18.3,54.0),("Poznań",16.6,52.4),("Krakov",20.3,50.2),("Wrocław",17.0,51.0),("Lublin",22.8,51.2)]),
+("CZE","Çekya","#9E9883",0,15.3,49.8,.6,[("Prag",14.42,50.08),("Brno",16.9,49.4)]),
+("SVK","Slovakya","#A69D86",0,19.5,48.75,.5,[("Bratislava",17.4,48.3)]),
+("HUN","Macaristan","#A2927A",0,19.4,47.1,.65,[("Budapeşte",19.05,47.5),("Debrecen",21.5,47.5)]),
+("ROU","Romanya","#A89D80",0,24.8,45.8,1.0,[("Bükreş",26.1,44.5),("Kluj",23.6,46.77),("Yaş",27.3,46.9),("Temeşvar",21.9,45.4)]),
+("MDA","Moldova","#9A937D",0,28.6,47.2,.35,[("Kişinev",28.85,47.0)]),
+("BGR","Bulgaristan","#A5A083",0,25.2,42.7,.7,[("Sofya",23.4,42.9),("Varna",27.0,43.0)]),
+("SRB","Sırbistan","#9F947C",0,20.8,44.2,.5,[("Belgrad",20.46,44.75)]),
+("KOS","Kosova","#A79F8A",0,20.9,42.6,.25,[("Priştine",21.1,42.62)]),
+("MNE","Karadağ","#A09A84",0,19.3,42.8,.25,[("Podgorica",19.26,42.5)]),
+("BIH","Bosna Hersek","#AA9C82",0,17.8,44.3,.35,[("Saraybosna",18.35,43.87)]),
+("HRV","Hırvatistan","#9B9781",0,16.3,45.5,.4,[("Zagreb",15.97,45.75)]),
+("SVN","Slovenya","#A59B81",0,14.8,46.1,.3,[("Ljubljana",14.5,46.05)]),
+("ALB","Arnavutluk","#9D937B",0,20.0,41.1,.3,[("Tiran",19.95,41.33)]),
+("MKD","K. Makedonya","#A9A189",0,21.7,41.55,.28,[("Üsküp",21.5,41.9)]),
+("GRC","Yunanistan","#8F9A8C",0,22.2,39.3,.7,[("Atina",23.6,38.2),("Selanik",22.9,40.7),("Patras",22.0,37.7),("Girit",24.9,35.2)]),
+("CYP","Kıbrıs","#A39B84",0,33.2,35.0,.3,[("Lefkoşa",33.3,35.12)]),
+("BLR","Belarus","#A0A084",0,28.0,53.3,1.0,[("Minsk",27.56,53.9),("Brest-Litovsk",25.2,52.6),("Gomel",30.0,52.5),("Vitebsk",29.5,55.1)]),
+# Ortadoğu ve Kafkasya
+("EGY","Mısır","#C27F3A",1,29.4,27.0,1.5,[("Kahire",31.4,30.05),("İskenderiye",30.0,31.0),("Matruh",27.2,31.1),("El Ariş",33.7,30.6),("Minya",30.7,28.1),("Asvan",32.8,24.1,32.0,23.2),("Hurgada",33.6,27.1,33.8,26.0),("Harga",29.2,25.2)]),
+("IRN","İran","#7A5C9E",1,54.3,33.0,1.8,[("Tahran",51.4,35.7),("Tebriz",46.3,38.0),("Kirmanşah",47.1,34.4),("Ahvaz",48.7,31.3),("İsfahan",51.7,32.6),("Şiraz",52.5,29.6),("Bender Abbas",56.2,27.4),("Kirman",57.1,30.3),("Meşhed",59.5,36.2),("Zahedan",60.8,29.4),("Bircend",59.2,32.9)]),
+("SAU","Suudi Arabistan","#2F7D5B",1,44.8,23.4,1.5,[("Riyad",46.7,24.7),("Dammam",49.8,26.3),("Cidde",39.4,21.6),("Medine",39.6,24.5),("Tebük",36.6,28.4),("Hail",41.7,27.5),("Arar",41.0,30.8),("Abha",42.6,18.3)]),
+("SYR","Suriye","#A2977C",0,38.6,34.9,.8,[("Şam",36.5,33.6),("Halep",37.2,36.1),("Deyrizor",40.2,35.3)]),
+("IRQ","Irak","#A99C81",0,43.4,32.2,1.1,[("Bağdat",44.4,33.3),("Musul",43.1,36.3),("Basra",47.4,30.6),("Ramadi",42.6,33.2)]),
+("LBN","Lübnan","#9B967F",0,35.9,33.9,.25,[("Beyrut",35.6,33.8)]),
+("ISR","İsrail","#A7A18A",0,34.8,30.8,.25,[("Tel Aviv",34.85,32.0)]),
+("PSX","Filistin","#98937C",0,35.25,31.9,.2,[("Ramallah",35.2,31.9)]),
+("JOR","Ürdün","#A09A80",0,36.6,31.0,.5,[("Amman",36.0,31.9)]),
+("KWT","Kuveyt","#9D957E",0,47.6,29.3,.3,[("Kuveyt",47.85,29.3)]),
+("QAT","Katar","#A69F87",0,51.2,25.3,.25,[("Doha",51.4,25.3)]),
+("BHR","Bahreyn","#9A9580",0,50.55,26.05,.15,[("Manama",50.55,26.1)]),
+("ARE","BAE","#A39A82",0,54.3,23.7,.6,[("Abu Dabi",54.6,24.2)]),
+("OMN","Umman","#9F9C82",0,56.8,21.0,.9,[("Maskat",58.3,23.4),("Salala",54.2,17.4)]),
+("YEM","Yemen","#A5977D",0,47.6,15.8,1.1,[("Sana",44.2,15.35),("Aden",45.2,13.3),("Mukalla",49.1,14.9)]),
+("GEO","Gürcistan","#9E9A82",0,43.6,42.1,.55,[("Tiflis",44.8,41.7)]),
+("ARM","Ermenistan","#A79C84",0,44.9,40.3,.35,[("Erivan",44.5,40.2)]),
+("AZE","Azerbaycan","#9C987E",0,47.9,40.4,.6,[("Bakü",49.4,40.4)]),
+]
+# Eyalet merkezi alan ağırlıklı hesaplanan ülkeler
+CENTROID = {"EGY","IRN","SAU","SYR","IRQ","OMN","YEM"}
+# Oyunda tek parça sayılan bölgeler
+MERGE = {"CYN":"CYP","ESB":"CYP","WSB":"CYP","SMR":"ITA","VAT":"ITA","MCO":"FRA","AND":"ESP","LIE":"CHE","GIB":"ESP","IMN":"GBR","JEY":"FRA","GGY":"FRA","ALD":"FIN","KOS":"KOS"}
+# Eyalet uzmanlıkları; listede olmayanlar asker yetiştirir
+OIL = set("""Diyarbakır|Samara|Perm|Komi|Mahaçkale|Harkiv|Hannover|Bordeaux|Inverness|Palermo|Hurgada|Matruh|Ahvaz|Şiraz|Kirmanşah|Dammam|Riyad
+Musul|Basra|Kuveyt|Doha|Manama|Abu Dabi|Maskat|Mukalla|Deyrizor|Bakü|Bergen|Trondheim|Bükreş|Zagreb|Aarhus|Amsterdam|Tiran""".replace("\n", "|").split("|"))
+STEEL = set("""Adana|Samsun|İzmir|Volgograd|Murmansk|Smolensk|Arhangelsk|Kaliningrad|Dnipro|Donetsk|Köln|Leipzig|Hamburg|Lille|Strazburg|Marsilya|Birmingham|Manchester|Torino|Milano|Bari|İskenderiye|Asvan|İsfahan|Bender Abbas|Kirman|Cidde|Arar
+Bilbao|La Coruña|Porto|Brüksel|Lüksemburg|Viyana|Luleå|Göteborg|Oulu|Krakov|Wrocław|Brno|Bratislava|Debrecen|Temeşvar|Varna|Belgrad|Podgorica|Saraybosna|Ljubljana|Üsküp|Selanik|Gomel|Galway|Halep|Ramadi|Tel Aviv|Tiflis|Aden|Salala|Tallinn""".replace("\n", "|").split("|"))

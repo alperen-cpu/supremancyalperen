@@ -1,0 +1,533 @@
+using System;
+using System.Collections.Generic;
+using Game.Rules;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Game
+{
+    /// <summary>Clock and resource bars, province card, event log and the temporary test buttons.</summary>
+    [RequireComponent(typeof(UIDocument))]
+    public class GameHud : MonoBehaviour
+    {
+        const float LogSeconds = 6, RefreshSeconds = .2f;
+        static readonly (string button, float speed)[] Speeds = { ("pause", 0), ("speed1", (float)Balance.ClockRate), ("speed60", 60), ("speed3600", 3600) };
+
+        [SerializeField] GameSession session;
+        [SerializeField] MapView map;
+        [SerializeField] MapCamera mapCamera;
+        [SerializeField] GameArt art;
+        [SerializeField] GameAudio sound;
+
+        readonly List<(VisualElement line, float until)> log = new();
+        readonly HashSet<Battle> ownBattles = new();
+        readonly Label[] yields = new Label[Balance.ResourceCount];
+        VisualElement root, screen, menuSafe, card, flag, playerFlag, logBox, occupation, coreFlag, occupationFill;
+        Label clock, playerName, title, country;
+        Button war, peace, alliance;
+        Label score, rankingTime;
+        bool lastDay;
+        VisualElement ranking, rankingList;
+        OfferPanel offers;
+        ResourceBar resources;
+        EconomyPanel economy;
+        ArmyPanel army;
+        AirPanel air;
+        Button airButton;
+        Rect safeArea;
+        float nextRefresh;
+        int selected = -1;
+
+        void OnEnable()
+        {
+            root = GetComponent<UIDocument>().rootVisualElement;
+            root.pickingMode = PickingMode.Ignore;
+            screen = root.Q("screen");
+            menuSafe = root.Q("menuSafe");
+            card = root.Q("card");
+            flag = root.Q("flag");
+            playerFlag = root.Q("playerFlag");
+            occupation = root.Q("occupation");
+            coreFlag = root.Q("coreFlag");
+            occupationFill = root.Q("occupationFill");
+            logBox = root.Q("log");
+            clock = root.Q<Label>("clock");
+            playerName = root.Q<Label>("playerName");
+            title = root.Q<Label>("title");
+            country = root.Q<Label>("country");
+            var yieldBox = root.Q("yields");
+            for (int i = 0; i < yields.Length; i++)
+            {
+                var row = UiParts.Box(yieldBox, "cost");
+                UiParts.Picture(row, art.Of((Rules.Resource)i), "yield-icon");
+                yields[i] = UiParts.Text(row, "", "yield-text");
+            }
+            war = Bind("warButton", Icon.War, () => session.World.DeclareWar(session.Player, Owner));
+            peace = Bind("peaceButton", Icon.Peace, OnPeaceButton);
+            alliance = Bind("allianceButton", Icon.Alliance, () => Propose(Relation.Alliance));
+            Bind("closeButton", () => Select(-1));
+            var scoreButton = Bind("scoreButton", ToggleRanking);
+            UiParts.Picture(scoreButton, art.Of(Icon.Crown), "score-icon");
+            score = UiParts.Text(scoreButton, "", "score-text");
+            ranking = root.Q("ranking");
+            rankingList = root.Q("rankingList");
+            rankingTime = root.Q<Label>("rankingTime");
+            Bind("rankingClose", ToggleRanking);
+            UiParts.Show(ranking, false);
+            offers = new OfferPanel(root.Q("offers"), session, art);
+            resources = new ResourceBar(root.Q("resources"), session, art);
+            economy = new EconomyPanel(root, session, art, sound);
+            army = new ArmyPanel(root, session, map.Data, art, () => SelectArmy(null), Select);
+            air = new AirPanel(root, session, map.Data, art, () => SelectAir(-1));
+            airButton = Bind("airButton", Icon.Plane, () => SelectAir(selected));
+            for (int i = 0; i < Speeds.Length; i++)
+            {
+                var (id, speed) = Speeds[i];
+                Bind(id, () => SetSpeed(speed)).Add(new SpeedIcon(i));
+            }
+            mapCamera.Tapped += OnTapped;
+            mapCamera.IsOverUI = IsOver;
+        }
+
+        void Start()
+        {
+            session.World.RelationChanged += OnRelation;
+            session.World.ProvinceCaptured += OnCaptured;
+            session.World.ProvinceIntegrated += OnIntegrated;
+            session.World.ProvinceChanged += OnChanged;
+            session.World.BuildingFinished += OnBuilt;
+            session.World.UnitFinished += OnTrained;
+            session.World.BattleStarted += OnBattle;
+            session.World.BattleEnded += OnBattleOver;
+            session.World.ArmyMerged += OnMerged;
+            session.World.ArmyDestroyed += OnDestroyed;
+            session.World.OfferMade += OnOffer;
+            session.World.OfferAnswered += OnAnswer;
+            session.World.OffersChanged += OnOffers;
+            session.World.CountryFell += OnFell;
+            session.World.AirStruck += OnStrike;
+            SetSpeed(session.Speed);
+            offers.Refresh();
+            Refresh();
+        }
+
+        /// <summary>The player took over another country.</summary>
+        public void Restart()
+        {
+            SelectArmy(null);
+            Select(-1);
+        }
+
+        void OnDisable()
+        {
+            mapCamera.Tapped -= OnTapped;
+            mapCamera.IsOverUI = null;
+        }
+
+        void OnDestroy()
+        {
+            if (session == null || session.World == null) return;
+            session.World.RelationChanged -= OnRelation;
+            session.World.ProvinceCaptured -= OnCaptured;
+            session.World.ProvinceIntegrated -= OnIntegrated;
+            session.World.ProvinceChanged -= OnChanged;
+            session.World.BuildingFinished -= OnBuilt;
+            session.World.UnitFinished -= OnTrained;
+            session.World.BattleStarted -= OnBattle;
+            session.World.BattleEnded -= OnBattleOver;
+            session.World.ArmyMerged -= OnMerged;
+            session.World.ArmyDestroyed -= OnDestroyed;
+            session.World.OfferMade -= OnOffer;
+            session.World.OfferAnswered -= OnAnswer;
+            session.World.OffersChanged -= OnOffers;
+            session.World.CountryFell -= OnFell;
+            session.World.AirStruck -= OnStrike;
+        }
+
+        int Owner => session.World.OwnerOf(selected);
+
+        Button Bind(string id, Action action)
+        {
+            var button = root.Q<Button>(id);
+            button.clicked += action;
+            return button;
+        }
+
+        Button Bind(string id, Icon icon, Action action)
+        {
+            var button = Bind(id, action);
+            button.Insert(0, UiParts.Picture(null, art.Of(icon), "action-icon"));
+            return button;
+        }
+
+        void Update()
+        {
+            clock.text = session.ClockText();
+            if (Time.unscaledTime >= nextRefresh)
+            {
+                nextRefresh = Time.unscaledTime + RefreshSeconds;
+                resources.Refresh();
+                economy.Refresh();
+                army.Refresh();
+                if (air.Base >= 0 && session.World.OwnerOf(air.Base) != session.Player) SelectAir(-1);
+                air.Refresh();
+                score.text = $"{session.World.CountProvinces(session.Player)}/{Balance.VictoryProvinces}";
+                if (ranking.style.display == DisplayStyle.Flex) Standings.Fill(rankingList, session, map.Data, art);
+                double left = session.World.MatchLeft;
+                rankingTime.text = session.World.Winner >= 0 ? "Maç bitti" : $"{Balance.VictoryProvinces} eyalet kazandırır · Bitişe {GameText.Duration(left)}";
+                if (!lastDay && left <= World.Day && session.World.Winner < 0)
+                {
+                    lastDay = true;
+                    Warn(Icon.Crown, -1, "Son gün, en büyük ülke kazanacak");
+                }
+                RefreshInfo();
+            }
+            while (log.Count > 0 && log[0].until < Time.unscaledTime)
+            {
+                log[0].line.RemoveFromHierarchy();
+                log.RemoveAt(0);
+            }
+            if (safeArea != Screen.safeArea || root.ClassListContains("wide") != Screen.width > Screen.height) ApplySafeArea();
+        }
+
+        void ApplySafeArea()
+        {
+            if (root.panel == null) return;
+            safeArea = Screen.safeArea;
+            var from = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(safeArea.xMin, Screen.height - safeArea.yMax));
+            var to = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(Screen.width - safeArea.xMax, safeArea.yMin));
+            screen.style.paddingLeft = from.x;
+            screen.style.paddingTop = from.y;
+            screen.style.paddingRight = to.x;
+            screen.style.paddingBottom = to.y;
+            menuSafe.style.marginLeft = from.x;
+            menuSafe.style.marginTop = from.y;
+            menuSafe.style.marginRight = to.x;
+            menuSafe.style.marginBottom = to.y;
+            root.EnableInClassList("wide", Screen.width > Screen.height);
+        }
+
+        void SetSpeed(float speed)
+        {
+            session.Speed = speed;
+            foreach (var s in Speeds) root.Q(s.button).EnableInClassList("speed--active", Mathf.Approximately(s.speed, speed));
+        }
+
+        void ToggleRanking()
+        {
+            bool show = ranking.style.display != DisplayStyle.Flex;
+            UiParts.Show(ranking, show);
+            if (show) sound.PlayPanel();
+            nextRefresh = 0;
+        }
+
+        void OnPeaceButton()
+        {
+            if (session.World.RelationOf(session.Player, Owner) == Relation.Alliance) session.World.BreakAlliance(session.Player, Owner);
+            else Propose(Relation.Peace);
+        }
+
+        void Propose(Relation wants)
+        {
+            session.World.Propose(session.Player, Owner, wants);
+            sound.PlayOrder();
+        }
+
+        void OnOffer(Offer offer)
+        {
+            if (offer.to == session.Player) sound.PlayOrder();
+        }
+
+        void OnOffers()
+        {
+            offers.Refresh();
+            Refresh();
+        }
+
+        void OnAnswer(Offer offer, bool accepted)
+        {
+            if (offer.from != session.Player || accepted) return;
+            Warn(offer.wants == Relation.Peace ? Icon.Peace : Icon.Alliance, offer.to, "Reddetti");
+        }
+
+        void OnFell(int country)
+        {
+            if (map.Data.countries[country].playable) Warn(Icon.Capture, country, "Elendi");
+            Refresh();
+        }
+
+        bool Playable(int index) => map.Data.countries[index].playable;
+        bool Involved(int a, int b) => a == session.Player || b == session.Player;
+
+        void OnRelation(int a, int b, Relation next)
+        {
+            Refresh();
+            // Small wars against neutral countries far away are no news.
+            if (!Involved(a, b) && !(Playable(a) && Playable(b))) return;
+            var line = Log();
+            UiParts.Picture(line, art.Flag(a), "log-flag");
+            UiParts.Picture(line, art.Of(RelationIcon(next)), "log-icon");
+            UiParts.Picture(line, art.Flag(b), "log-flag");
+        }
+
+        void OnCaptured(int province, int from, int to)
+        {
+            if (Involved(from, to)) LogProvince(art.Flag(to), "log-flag", Icon.Capture, province);
+            Refresh();
+        }
+
+        void OnIntegrated(int province)
+        {
+            if (session.World.OwnerOf(province) == session.Player) LogProvince(art.Flag(session.Player), "log-flag", Icon.Crown, province);
+            Refresh();
+        }
+
+        void OnChanged(int province)
+        {
+            nextRefresh = 0;
+        }
+
+        void OnBuilt(int province, Building b)
+        {
+            if (session.World.OwnerOf(province) == session.Player) LogProvince(art.Of(b), "log-icon", null, province);
+        }
+
+        void OnTrained(int province, Unit u)
+        {
+            if (session.World.OwnerOf(province) == session.Player) LogProvince(art.Of(u), "log-icon", null, province);
+        }
+
+        void LogProvince(Sprite picture, string style, Icon? icon, int province)
+        {
+            var line = Log();
+            UiParts.Picture(line, picture, style);
+            if (icon.HasValue) UiParts.Picture(line, art.Of(icon.Value), "log-icon");
+            UiParts.Text(line, map.Data.provinces[province].name, "log-text");
+        }
+
+        bool Mine(Battle b)
+        {
+            foreach (var a in b.Armies) if (a.Owner == session.Player) return true;
+            return b.Province >= 0 && session.World.OwnerOf(b.Province) == session.Player;
+        }
+
+        void OnBattle(Battle b)
+        {
+            if (!Mine(b)) return;
+            ownBattles.Add(b);
+            LogProvince(art.Of(Icon.War), "log-icon", null, b.Near);
+        }
+
+        void OnBattleOver(Battle b, int winner)
+        {
+            if (!ownBattles.Remove(b)) return;
+            if (winner >= 0) LogProvince(art.Flag(winner), "log-flag", Icon.War, b.Near);
+            else LogProvince(art.Of(Icon.War), "log-icon", null, b.Near);
+        }
+
+        void OnStrike(Flight f, Army target, int lost)
+        {
+            if (!Involved(f.Owner, target.Owner)) return;
+            LogProvince(art.Flag(f.Owner), "log-flag", Icon.Plane, target.To);
+            if (lost > 0) Warn(Icon.Plane, f.Owner, $"{lost} uçak düştü");
+        }
+
+        void OnMerged(Army from, Army into)
+        {
+            if (army.Army == from) SelectArmy(into);
+        }
+
+        void OnDestroyed(Army a)
+        {
+            if (army.Army == a) SelectArmy(null);
+        }
+
+        void Warn(Icon icon, int country, string text)
+        {
+            var line = Log();
+            UiParts.Picture(line, art.Of(icon), "log-icon");
+            if (country >= 0) UiParts.Picture(line, art.Flag(country), "log-flag");
+            UiParts.Text(line, text, "log-text");
+        }
+
+        VisualElement Log()
+        {
+            var line = UiParts.Box(logBox, "log-line");
+            log.Add((line, Time.unscaledTime + LogSeconds));
+            if (log.Count > 4)
+            {
+                log[0].line.RemoveFromHierarchy();
+                log.RemoveAt(0);
+            }
+            return line;
+        }
+
+        bool IsOver(Vector2 point)
+        {
+            if (root.panel == null) return false;
+            return root.panel.Pick(RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(point.x, Screen.height - point.y))) != null;
+        }
+
+        /// <summary>With one of the player's armies in hand a tap is an order; otherwise it opens what was tapped.</summary>
+        void OnTapped(Vector2 point)
+        {
+            var hit = map.ArmyAt(point);
+            if (air.Base >= 0)
+            {
+                int place = hit == null ? map.ProvinceAt(point) : hit.Owner == session.Player && !hit.OnRoad ? hit.From : -1;
+                if (place >= 0 && place != air.Base && session.World.OwnerOf(place) == session.Player) Transfer(place);
+                else if (hit != null && place < 0) Strike(hit);
+                else SelectAir(-1);
+                return;
+            }
+            var hand = army.Army;
+            if (hand == null || hand.Owner != session.Player)
+            {
+                if (hit != null) SelectArmy(hit); else Select(map.ProvinceAt(point));
+                return;
+            }
+            if (hit != null && hit.Owner == session.Player)
+            {
+                SelectArmy(hit == hand ? null : hit);
+                return;
+            }
+            int target = hit != null ? hit.To : map.ProvinceAt(point);
+            if (target < 0) SelectArmy(null); else Send(hand, target);
+        }
+
+        void Strike(Army target)
+        {
+            var result = target.Owner == session.Player ? CommandResult.Invalid : session.World.Strike(session.Player, air.Base, target, air.Count);
+            if (Sent(result)) return;
+            if (result == CommandResult.TooFar) Warn(Icon.Plane, -1, "Menzil dışında");
+            else if (result == CommandResult.AtPeace) Warn(Icon.Peace, target.Owner, "Önce savaş ilan et");
+            else if (session.World.PlanesReady(air.Base) == 0) Warn(Icon.Plane, -1, "Hazır uçak yok");
+            else Warn(Icon.Plane, -1, "Düşman orduya dokun");
+        }
+
+        void Transfer(int to)
+        {
+            var result = session.World.Transfer(session.Player, air.Base, to, air.Count);
+            if (Sent(result)) return;
+            if (result == CommandResult.TooFar) Warn(Icon.Plane, -1, "Menzil dışında");
+            else if (result == CommandResult.NeedsBuilding) Warn(Icon.Plane, -1, "Orada hava üssü yok");
+            else Warn(Icon.Plane, -1, "Hazır uçak yok");
+        }
+
+        /// <summary>Sounds the answer to an order for planes; the card closes when none are left.</summary>
+        bool Sent(CommandResult result)
+        {
+            if (result != CommandResult.Ok)
+            {
+                sound.PlayError();
+                return false;
+            }
+            sound.PlayOrder();
+            if (session.World.PlanesReady(air.Base) == 0) SelectAir(-1); else air.Refresh();
+            return true;
+        }
+
+        void SelectAir(int province)
+        {
+            if (province >= 0)
+            {
+                Select(-1);
+                sound.PlayPanel();
+            }
+            air.Select(province);
+            map.ShowRange(province);
+        }
+
+        void Send(Army hand, int target)
+        {
+            var result = session.World.Move(session.Player, hand, target, army.Send, out var moved);
+            int owner = session.World.OwnerOf(target);
+            if (result == CommandResult.Ok || result == CommandResult.AlreadySo)
+            {
+                if (moved.Alive && session.World.BoardingLeft(moved) > 0) sound.PlayHorn(); else sound.PlayOrder();
+            }
+            else sound.PlayError();
+            if (result == CommandResult.Ok) SelectArmy(moved.Alive ? moved : null);
+            else if (result == CommandResult.AlreadySo) Select(target);
+            else if (result == CommandResult.AtPeace)
+            {
+                Warn(Icon.Peace, owner, "Önce savaş ilan et");
+                Select(target);
+            }
+            else if (result == CommandResult.NoPath) Warn(Icon.Peace, -1, "Oraya yol yok");
+            else if (result == CommandResult.Invalid) Warn(Icon.Infantry, -1, "Gidecek birlik seç");
+            map.RefreshArmies();
+        }
+
+        public void SelectArmy(Army next)
+        {
+            if (next != null && selected >= 0) Select(-1);
+            if (next != null && army.Army == null) sound.PlayPanel();
+            army.Select(next);
+            map.Select(next);
+        }
+
+        public void Select(int province)
+        {
+            if (army.Army != null) SelectArmy(null);
+            if (air.Base >= 0) SelectAir(-1);
+            if (province >= 0 && selected < 0) sound.PlayPanel();
+            selected = province;
+            map.Select(province);
+            Refresh();
+        }
+
+        void Refresh()
+        {
+            playerName.text = Name(session.Player);
+            UiParts.SetPicture(playerFlag, art.Flag(session.Player));
+            card.EnableInClassList("card--open", selected >= 0);
+            nextRefresh = 0;
+            if (selected < 0)
+            {
+                economy.Select(-1);
+                return;
+            }
+
+            var p = map.Data.provinces[selected];
+            bool mine = Owner == session.Player;
+            var relation = session.World.RelationOf(session.Player, Owner);
+            economy.Select(mine ? selected : -1);
+            title.text = p.name;
+            UiParts.SetPicture(flag, art.Flag(Owner));
+            country.text = Name(Owner) + SideText(Owner);
+            country.style.color = Color.Lerp(map.SideOf(Owner).Bright(), Color.white, .25f);
+            bool canDeal = !mine && session.World.Winner < 0 && !session.World.HasFallen(session.Player);
+            bool asked = session.World.HasOffer(session.Player, Owner);
+            UiParts.Show(war, canDeal && relation == Relation.Peace);
+            UiParts.Show(alliance, canDeal && relation == Relation.Peace && Playable(Owner));
+            UiParts.Show(peace, canDeal && relation != Relation.Peace);
+            alliance.SetEnabled(!asked);
+            peace.SetEnabled(!asked);
+            alliance.Q<Label>().text = asked ? "Cevap bekleniyor" : "İttifak öner";
+            peace.Q<Label>().text = relation == Relation.Alliance ? "İttifakı boz" : asked ? "Cevap bekleniyor" : "Barış öner";
+            RefreshInfo();
+        }
+
+        void RefreshInfo()
+        {
+            if (selected < 0) return;
+            var w = session.World;
+            UiParts.Show(airButton, Owner == session.Player && w.UnitsOf(selected, Unit.Plane) > 0);
+            for (int i = 0; i < yields.Length; i++)
+            {
+                double amount = w.YieldOf(selected, (Rules.Resource)i);
+                UiParts.Show(yields[i].parent, amount > 0);
+                yields[i].text = "+" + GameText.Number(amount);
+            }
+            UiParts.Show(occupation, w.IsOccupied(selected));
+            if (!w.IsOccupied(selected)) return;
+            UiParts.SetPicture(coreFlag, art.Flag(w.CoreOf(selected)));
+            occupationFill.style.width = Length.Percent((float)w.IntegrationOf(selected) * 100);
+        }
+
+        string SideText(int index) => map.SideOf(index) switch { Side.Own => "", Side.Ally => " · Müttefik", Side.Enemy => " · Düşman", _ => " · Tarafsız" };
+        static Icon RelationIcon(Relation r) => r == Relation.War ? Icon.War : r == Relation.Alliance ? Icon.Alliance : Icon.Peace;
+        string Name(int index) => map.Data.countries[index].name;
+    }
+}

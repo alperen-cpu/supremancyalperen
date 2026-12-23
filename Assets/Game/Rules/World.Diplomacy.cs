@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+
+namespace Game.Rules
+{
+    /// <summary>A question from one country to another: peace while at war, an alliance while at peace.</summary>
+    public readonly struct Offer
+    {
+        public readonly int from, to;
+        public readonly Relation wants;
+        /// <summary>Game time at which it lapses unanswered.</summary>
+        public readonly double until;
+
+        public Offer(int from, int to, Relation wants, double until)
+        {
+            this.from = from;
+            this.to = to;
+            this.wants = wants;
+            this.until = until;
+        }
+    }
+
+    /// <summary>War and breaking an alliance take one side, peace and alliances take both. Also decides who is out and who has won.</summary>
+    public sealed partial class World
+    {
+        public const double OfferTime = Day;
+
+        readonly List<Offer> offers = new List<Offer>();
+        bool[] fallen;
+
+        public event Action<Offer> OfferMade;
+        /// <summary>The other side said yes (true) or no.</summary>
+        public event Action<Offer, bool> OfferAnswered;
+        /// <summary>An offer came, was answered, lapsed or lost its point.</summary>
+        public event Action OffersChanged;
+        /// <summary>The country lost its last province and is out.</summary>
+        public event Action<int> CountryFell;
+        public event Action<int> MatchWon;
+
+        public IReadOnlyList<Offer> Offers => offers;
+        /// <summary>The country that won, or -1 while the match is on. After that nothing moves any more.</summary>
+        public int Winner { get; private set; } = -1;
+        public bool HasFallen(int country) => fallen[country];
+
+        public bool HasOffer(int from, int to) => offers.Exists(o => o.from == from && o.to == to);
+
+        public CommandResult DeclareWar(int country, int on) => SetRelation(country, on, Relation.War);
+
+        public CommandResult BreakAlliance(int country, int ally)
+        {
+            if (!ValidPair(country, ally)) return CommandResult.Invalid;
+            return relations[country, ally] == Relation.Alliance ? SetRelation(country, ally, Relation.Peace) : CommandResult.Invalid;
+        }
+
+        /// <summary>Asks for peace or an alliance. If the other side already asked for the same, that settles it.</summary>
+        public CommandResult Propose(int from, int to, Relation wants)
+        {
+            if (!ValidPair(from, to) || wants == Relation.War) return CommandResult.Invalid;
+            if (from == to) return CommandResult.SameCountry;
+            var now = relations[from, to];
+            if (now == wants) return CommandResult.AlreadySo;
+            if (now == Relation.Alliance) return CommandResult.AllianceInTheWay;
+            if (now == Relation.War && wants == Relation.Alliance) return CommandResult.WarInTheWay;
+            if (HasOffer(to, from)) return Answer(from, to, true);
+            if (HasOffer(from, to)) return CommandResult.AlreadySo;
+            var offer = new Offer(from, to, wants, Time + OfferTime);
+            offers.Add(offer);
+            Schedule(new Scheduled { at = offer.until, job = Job.Lapse });
+            OfferMade?.Invoke(offer);
+            OffersChanged?.Invoke();
+            return CommandResult.Ok;
+        }
+
+        public CommandResult Answer(int country, int from, bool accept)
+        {
+            int i = offers.FindIndex(o => o.from == from && o.to == country);
+            if (i < 0 || Winner >= 0) return CommandResult.Invalid;
+            var offer = offers[i];
+            offers.RemoveAt(i);
+            OfferAnswered?.Invoke(offer, accept);
+            if (accept) SetRelation(from, country, offer.wants);
+            OffersChanged?.Invoke();
+            return CommandResult.Ok;
+        }
+
+        bool ValidPair(int a, int b) => Winner < 0 && a >= 0 && b >= 0 && a < CountryCount && b < CountryCount && !fallen[a] && !fallen[b];
+
+        void DropOffers(Predicate<Offer> which)
+        {
+            if (offers.RemoveAll(which) > 0) OffersChanged?.Invoke();
+        }
+
+        /// <summary>After a province changed hands: did somebody win, did somebody lose everything?</summary>
+        void Judge(int loser, int taker)
+        {
+            if (CountProvinces(taker) >= Balance.VictoryProvinces)
+                Win(taker);
+            // On its own turn, so that the army that took the last province finishes its step first.
+            else if (CountProvinces(loser) == 0) Schedule(new Scheduled { at = Time, job = Job.Fall, province = loser });
+        }
+
+        void Win(int country)
+        {
+            Winner = country;
+            MatchWon?.Invoke(country);
+        }
+
+        /// <summary>Game seconds until the largest country wins.</summary>
+        public double MatchLeft => Math.Max(0, Balance.MatchLength - Time);
+
+        /// <summary>The country with the most provinces; among equals the one that earns more money.</summary>
+        int Largest()
+        {
+            int best = 0;
+            for (int c = 1; c < CountryCount; c++)
+            {
+                int more = CountProvinces(c) - CountProvinces(best);
+                if (more > 0 || more == 0 && IncomeOf(c, Resource.Money) > IncomeOf(best, Resource.Money)) best = c;
+            }
+            return best;
+        }
+
+        void Fall(int country)
+        {
+            if (fallen[country] || CountProvinces(country) > 0) return;
+            fallen[country] = true;
+            foreach (var a in armies.ToArray())
+                if (a.Owner == country) Destroy(a);
+            foreach (var f in flights.ToArray())
+                if (f.Owner == country) Lose(f);
+            for (int c = 0; c < CountryCount; c++) relations[c, country] = relations[country, c] = Relation.Peace;
+            DropOffers(o => o.from == country || o.to == country);
+            ArmiesFollowRelations();
+            CountryFell?.Invoke(country);
+        }
+    }
+}

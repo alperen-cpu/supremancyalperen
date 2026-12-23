@@ -1,0 +1,332 @@
+using System.Collections.Generic;
+using Game.Rules;
+using TMPro;
+using UnityEngine;
+
+namespace Game
+{
+    /// <summary>City markers, city names and country names, laid out so that no two names overlap.</summary>
+    public class MapLabels
+    {
+        class City
+        {
+            public Transform root;
+            public TextMeshPro label;
+            public Vector2 size;
+            public bool capital;
+            public int side;
+            public SpriteRenderer flag;
+            public GameObject icons;
+            public Vector2 iconArea;
+            public int[] levels = new int[Balance.BuildingCount], units = new int[Balance.UnitCount];
+            public bool army;
+        }
+
+        class CountryLabel
+        {
+            public int country;
+            public TextMeshPro text;
+            public SpriteRenderer flag, mark;
+            public Side side = Side.Unknown;
+            public Vector2 at, size;
+            public float flagHeight;
+
+            /// <summary>Room for the name alone, or for the name with the flag above it.</summary>
+            public Rect Area(Vector2 center, bool withFlag) =>
+                withFlag ? Box(center, size) : Box(center + Vector2.down * (flagHeight / 2), size - new Vector2(0, flagHeight));
+            public float weight;
+        }
+
+        public const float MarkerScale = .02f;
+        const float TextPadding = .2f;
+        const float FadeIn = .028f, FullIn = .045f, FullOut = .16f, FadeOut = .26f;
+
+        const float IconSize = 8f, IconBottom = 1.7f, FlagWidth = 4.2f, CountryFlag = 1.9f;
+
+        readonly List<City> cities = new();
+        readonly City[] byProvince;
+        readonly MapDraw draw;
+        readonly GameArt art;
+        readonly Material pipBack, pipFront;
+        readonly Mesh pip;
+        readonly List<CountryLabel> countryLabels = new();
+        readonly List<Rect> placed = new();
+        readonly HashSet<int> gone = new();
+        readonly float cityLabelZoom, capitalLabelZoom;
+
+        public MapLabels(MapData data, Transform parent, MapDraw draw, GameArt art, float cityZoom, float capitalZoom)
+        {
+            cityLabelZoom = cityZoom;
+            capitalLabelZoom = capitalZoom;
+            var disc = MapMeshes.Marker("Şehir", 10, .5f, 1f);
+            var dark = draw.Fill(new Color(.06f, .07f, .08f), 0, 0);
+            var white = draw.Fill(new Color(.95f, .93f, .86f), 0, 0);
+            var gold = draw.Fill(new Color(1f, .82f, .35f), 0, 0);
+            this.draw = draw;
+            this.art = art;
+            pipBack = dark;
+            pipFront = gold;
+            pip = disc;
+            byProvince = new City[data.provinces.Length];
+            for (int index = 0; index < data.provinces.Length; index++)
+            {
+                var p = data.provinces[index];
+                var root = new GameObject("Şehir " + p.name).transform;
+                root.SetParent(parent, false);
+                root.localPosition = new Vector3(p.x, p.y);
+                SpriteRenderer flag = null;
+                if (p.capital)
+                {
+                    flag = art.Place(art.Flag(p.country), root, Vector2.zero, FlagWidth, MapDraw.OrderText);
+                }
+                else
+                {
+                    draw.Add("Dış", disc, dark, MapDraw.OrderText, root).transform.localScale = Vector3.one * 1.5f;
+                    draw.Add("İç", disc, white, MapDraw.OrderText + 1, root);
+                }
+                var text = Text(p.name, root, p.capital ? 27 : 23, Color.white);
+                text.fontStyle = p.capital ? FontStyles.Bold : FontStyles.Normal;
+                cities.Add(byProvince[index] = new City { root = root, flag = flag, label = text, size = text.GetPreferredValues(), capital = p.capital });
+            }
+            cities.Sort((x, y) => y.capital.CompareTo(x.capital));
+            for (int i = 0; i < data.countries.Length; i++)
+            {
+                var c = data.countries[i];
+                var text = Text(c.label, parent, c.size * 6.5f, Color.white);
+                text.rectTransform.localPosition = new Vector3(c.x, c.y);
+                text.characterSpacing = 12;
+                text.fontStyle = FontStyles.Bold;
+                var size = text.GetPreferredValues();
+                float flagWidth = size.y * CountryFlag;
+                var flag = art.Place(art.Flag(i), text.transform, new Vector2(0, size.y * .5f + flagWidth * .36f), flagWidth, MapDraw.OrderText);
+                var mark = art.Place(null, text.transform, flag.transform.localPosition + new Vector3(flagWidth * .95f, 0), flagWidth * .85f, MapDraw.OrderText);
+                size.y += flagWidth * .75f;
+                countryLabels.Add(new CountryLabel { country = i, text = text, flag = flag, mark = mark, at = new Vector2(c.x, c.y), size = size, flagHeight = flagWidth * .75f, weight = c.size + (c.playable ? 10 : 0) });
+            }
+            countryLabels.Sort((x, y) => y.weight.CompareTo(x.weight));
+            FixCountries();
+        }
+
+        /// <summary>Names of enemies and allies take their colour and a badge; unknown countries fade.</summary>
+        public void SetSide(int country, Side side)
+        {
+            var c = countryLabels.Find(l => l.country == country);
+            c.side = side;
+            var color = side == Side.Unknown ? new Color(.62f, .64f, .64f) : Color.Lerp(side.Bright(), Color.white, side == Side.Own ? .55f : .35f);
+            c.text.color = color;
+            c.mark.sprite = side == Side.Enemy ? art.Of(Icon.War) : side == Side.Ally ? art.Of(Icon.Alliance) : null;
+        }
+
+        public void SetCityShade(int province, bool dark)
+        {
+            var c = byProvince[province];
+            c.label.color = dark ? new Color(.58f, .6f, .6f) : Color.white;
+            if (c.flag) c.flag.color = dark ? new Color(.5f, .5f, .5f) : Color.white;
+        }
+
+        /// <summary>A capital flies the flag of whoever holds it.</summary>
+        public void SetOwner(int province, int country)
+        {
+            var flag = byProvince[province].flag;
+            if (flag) flag.sprite = art.Flag(country);
+        }
+
+        /// <summary>Draws buildings with a pip per level and, above them, units with their number. Leaves the lowest place free for an army. Returns false when nothing changed.</summary>
+        public bool SetIcons(int province, int[] levels, int[] units, bool army)
+        {
+            var c = byProvince[province];
+            if (c.army == army && Same(c.levels, levels) && Same(c.units, units)) return false;
+            c.army = army;
+            c.levels = levels;
+            c.units = units;
+            if (c.icons) Object.Destroy(c.icons);
+            c.icons = new GameObject("Simgeler");
+            c.icons.transform.SetParent(c.root, false);
+            c.iconArea = army ? new Vector2(IconSize, MapArmies.Height) : Vector2.zero;
+
+            Row(c, levels, (i, at) =>
+            {
+                art.Place(art.Of((Building)i), c.icons.transform, at, IconSize, MapDraw.OrderText);
+                for (int k = 0; k < levels[i]; k++)
+                {
+                    var p = at + new Vector2((k - (levels[i] - 1) / 2f) * 1.2f, -IconSize * .42f);
+                    Pip(c.icons, pipBack, 1, p, 1.4f);
+                    Pip(c.icons, pipFront, 2, p, .95f);
+                }
+            });
+            Row(c, units, (i, at) =>
+            {
+                art.Place(art.Of((Unit)i), c.icons.transform, at, IconSize, MapDraw.OrderText);
+                var count = Text(units[i].ToString(), c.icons.transform, 42, Color.white);
+                count.fontStyle = FontStyles.Bold;
+                count.rectTransform.localPosition = at + new Vector2(IconSize * .32f, -IconSize * .28f);
+                count.sortingOrder = MapDraw.OrderText + 3;
+            });
+            return true;
+        }
+
+        static bool Same(int[] a, int[] b)
+        {
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        static void Row(City c, int[] amounts, System.Action<int, Vector2> place)
+        {
+            int count = 0;
+            foreach (int a in amounts) if (a > 0) count++;
+            if (count == 0) return;
+            var at = new Vector2(-(count - 1) * IconSize / 2, IconBottom + c.iconArea.y + IconSize / 2);
+            for (int i = 0; i < amounts.Length; i++)
+            {
+                if (amounts[i] == 0) continue;
+                place(i, at);
+                at.x += IconSize;
+            }
+            c.iconArea = new Vector2(Mathf.Max(c.iconArea.x, count * IconSize), c.iconArea.y + IconSize);
+        }
+
+        void Pip(GameObject under, Material material, int order, Vector2 at, float size)
+        {
+            var piece = draw.Add("Seviye", pip, material, MapDraw.OrderText + order, under.transform).transform;
+            piece.localPosition = at;
+            piece.localScale = Vector3.one * size;
+        }
+
+        /// <summary>Hides the name of a country that has no land left.</summary>
+        public void SetGone(int country, bool isGone)
+        {
+            if (isGone) gone.Add(country); else gone.Remove(country);
+        }
+
+        /// <summary>Country names never move; capitals, then cities, fit around them. A name that finds no free spot is hidden until the player zooms in.</summary>
+        public void Layout(float zoom)
+        {
+            placed.Clear();
+            float scale = zoom * MarkerScale;
+            foreach (var c in cities)
+            {
+                bool show = zoom < (c.capital ? capitalLabelZoom : cityLabelZoom);
+                if (c.root.gameObject.activeSelf != show) c.root.gameObject.SetActive(show);
+                if (!show) continue;
+                c.root.localScale = Vector3.one * scale;
+                var marker = (c.capital ? new Vector2(FlagWidth, FlagWidth * .75f) : Vector2.one * 1.6f) * scale;
+                placed.Add(new Rect((Vector2)c.root.localPosition - marker / 2, marker));
+                if (c.iconArea.x <= 0) continue;
+                var icons = c.iconArea * scale;
+                placed.Add(new Rect((Vector2)c.root.localPosition + new Vector2(-icons.x / 2, IconBottom * scale), icons));
+            }
+            foreach (var c in countryLabels)
+            {
+                float relative = c.text.fontSize / 6.5f / zoom;
+                float alpha = Mathf.InverseLerp(FadeIn, FullIn, relative) * (1 - Mathf.InverseLerp(FullOut, FadeOut, relative)) * .85f;
+                // Close up, the flag on the capital takes over from the one above the name.
+                float flagAlpha = alpha * Mathf.InverseLerp(capitalLabelZoom, capitalLabelZoom * 1.3f, zoom);
+                bool withFlag = flagAlpha > .02f;
+                c.text.enabled = alpha > .05f && !gone.Contains(c.country) && Reserve(c.Area(c.at, withFlag));
+                if (c.side == Side.Unknown) alpha *= .75f;
+                c.text.alpha = alpha;
+                c.flag.enabled = c.text.enabled && withFlag;
+                float shade = c.side == Side.Unknown ? .55f : 1;
+                c.flag.color = new Color(shade, shade, shade, flagAlpha);
+                c.mark.enabled = c.flag.enabled;
+                c.mark.color = new Color(1, 1, 1, flagAlpha);
+            }
+            foreach (var c in cities)
+                if (c.capital && c.root.gameObject.activeSelf) PlaceCity(c, scale);
+            foreach (var c in cities)
+                if (!c.capital && c.root.gameObject.activeSelf) PlaceCity(c, scale);
+        }
+
+        void PlaceCity(City c, float scale)
+        {
+            float pad = c.size.y * TextPadding / 2;
+            float side = c.size.x / 2 + pad + (c.capital ? FlagWidth / 2 + .1f : .9f), vertical = c.size.y / 2 + pad + (c.capital ? FlagWidth * .375f + .05f : .85f);
+            c.label.enabled = false;
+            // The side used last is tried first, so a name stays put while the player zooms.
+            for (int k = 0, first = c.side; k < 4 && !c.label.enabled; k++)
+            {
+                int i = k == 0 ? first : k <= first ? k - 1 : k;
+                var offset = i == 0 ? new Vector2(0, -vertical) : i == 1 ? new Vector2(0, vertical) : new Vector2(i == 2 ? side : -side, 0);
+                if (!TryCity(c, scale, offset)) continue;
+                c.label.enabled = true;
+                c.side = i;
+            }
+        }
+
+        bool TryCity(City c, float scale, Vector2 offset)
+        {
+            if (!Reserve(Box((Vector2)c.root.localPosition + offset * scale, c.size * scale))) return false;
+            c.label.rectTransform.localPosition = offset;
+            return true;
+        }
+
+        /// <summary>Gives every country name one spot for good: near its anchor, clear of capitals and of other names at every zoom it is visible.</summary>
+        void FixCountries()
+        {
+            var taken = new List<(Rect box, float from, float to)>();
+            foreach (var c in countryLabels)
+            {
+                float size = c.text.fontSize / 6.5f, from = size / FadeOut, to = size / FadeIn;
+                Vector2 anchor = c.at;
+                float best = float.MaxValue;
+                for (int y = -6; y <= 6; y++)
+                    for (int x = -4; x <= 4; x++)
+                    {
+                        var at = anchor + new Vector2(x * .12f * c.size.x, y * .25f * c.size.y);
+                        var box = Box(at, c.size);
+                        var name = c.Area(at, false);
+                        float cost = 2 * (at - anchor).magnitude / c.size.y;
+                        foreach (var other in taken)
+                            if (other.from < to && other.to > from && other.box.Overlaps(box)) cost += 8;
+                        for (float zoom = from; zoom < Mathf.Min(to, capitalLabelZoom); zoom *= 1.15f)
+                            foreach (var city in cities)
+                            {
+                                if (!city.capital) break;
+                                // Room for the flag and for an army standing above it.
+                                float scale = zoom * MarkerScale;
+                                var marker = new Rect(-IconSize / 2 * scale, -FlagWidth * .375f * scale, IconSize * scale, (FlagWidth * .375f + IconBottom + MapArmies.Height) * scale);
+                                marker.position += (Vector2)city.root.localPosition;
+                                if (name.Overlaps(marker)) cost += 1;
+                            }
+                        if (cost >= best) continue;
+                        best = cost;
+                        c.at = at;
+                    }
+                taken.Add((Box(c.at, c.size), from, to));
+                c.text.rectTransform.localPosition = c.at + Vector2.down * (c.flag.transform.localScale.x * .375f);
+            }
+        }
+
+        bool Reserve(Rect box)
+        {
+            foreach (var other in placed)
+                if (other.Overlaps(box)) return false;
+            placed.Add(box);
+            return true;
+        }
+
+        static Rect Box(Vector2 center, Vector2 size)
+        {
+            size += Vector2.one * (size.y * TextPadding);
+            return new Rect(center - size / 2, size);
+        }
+
+        public static TextMeshPro Text(string content, Transform parent, float size, Color color)
+        {
+            var go = new GameObject("Yazı " + content);
+            go.transform.SetParent(parent, false);
+            var text = go.AddComponent<TextMeshPro>();
+            text.text = content;
+            text.fontSize = size;
+            text.color = color;
+            text.alignment = TextAlignmentOptions.Center;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.rectTransform.sizeDelta = new Vector2(1, 1);
+            text.sortingOrder = MapDraw.OrderText + 2;
+            text.outlineWidth = .22f;
+            text.outlineColor = new Color32(12, 14, 16, 230);
+            return text;
+        }
+    }
+}

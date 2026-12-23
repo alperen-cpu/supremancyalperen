@@ -1,0 +1,186 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="Map.uss" />
+    <ui:VisualElement name="screen" class="screen" picking-mode="Ignore">
+        <ui:VisualElement class="top">
+            <ui:VisualElement class="bar">
+                <ui:Button name="menuButton" class="menu-button" />
+                <ui:VisualElement name="playerFlag" class="player-flag" />
+                <ui:Label name="playerName" class="player-name" />
+                <ui:Button name="scoreButton" class="score" />
+                <ui:Label name="clock" class="clock" />
+                <ui:Button name="pause" class="speed" />
+                <ui:Button name="speed1" class="speed" />
+                <ui:Button name="speed60" class="speed" />
+                <ui:Button name="speed3600" class="speed" />
+            </ui:VisualElement>
+            <ui:VisualElement name="resources" class="resources" />
+        </ui:VisualElement>
+        <ui:VisualElement class="log-area" picking-mode="Ignore">
+            <ui:VisualElement name="log" class="log" picking-mode="Ignore" />
+            <ui:VisualElement name="offers" class="offers" picking-mode="Ignore" />
+            <ui:VisualElement name="ranking" class="sheet ranking">
+                <ui:Label text="Sıralama" class="title" />
+                <ui:Label name="rankingTime" class="hint" />
+                <ui:VisualElement name="rankingList" />
+                <ui:Button name="rankingClose" text="✕" class="close" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="card" class="card">
+            <ui:VisualElement class="head" picking-mode="Ignore">
+                <ui:VisualElement name="flag" class="flag" />
+                <ui:VisualElement class="names">
+                    <ui:Label name="title" class="title" />
+                    <ui:Label name="country" class="side" />
+                </ui:VisualElement>
+                <ui:VisualElement name="yields" class="yields" />
+            </ui:VisualElement>
+            <ui:VisualElement name="occupation" class="order">
+                <ui:VisualElement name="coreFlag" class="order-icon" />
+                <ui:VisualElement class="order-bar">
+                    <ui:VisualElement name="occupationFill" class="order-fill order-fill--low" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="actions">
+                <ui:Button name="warButton" class="action action--war"><ui:Label text="Savaş ilan et" class="action-text" /></ui:Button>
+                <ui:Button name="allianceButton" class="action action--alliance"><ui:Label text="İttifak" class="action-text" /></ui:Button>
+                <ui:Button name="airButton" class="action"><ui:Label text="Uçaklar" class="action-text" /></ui:Button>
+                <ui:Button name="peaceButton" class="action"><ui:Label text="Barış" class="action-text" /></ui:Button>
+            </ui:VisualElement>
+            <ui:VisualElement name="economy">
+                <ui:VisualElement class="tabs">
+                    <ui:Button name="buildingTab" class="tab"><ui:Label text="Binalar" class="action-text" /></ui:Button>
+                    <ui:Button name="unitTab" class="tab"><ui:Label text="Birlikler" class="action-text" /></ui:Button>
+                </ui:VisualElement>
+                <ui:VisualElement name="orders" />
+                <ui:VisualElement name="buildingRow" class="tiles" />
+                <ui:VisualElement name="unitRow" class="tiles" />
+            </ui:VisualElement>
+            <ui:Button name="closeButton" text="✕" class="close" />
+        </ui:VisualElement>
+        <ui:VisualElement name="armyCard" class="card card--army">
+            <ui:VisualElement class="head" picking-mode="Ignore">
+                <ui:VisualElement name="armyFlag" class="flag" />
+                <ui:VisualElement class="names">
+                    <ui:Label name="armyTitle" class="title" />
+                    <ui:Label name="armySide" class="side" />
+                </ui:VisualElement>
+                <ui:Button name="armyProvince" class="tab army-province"><ui:Label text="Eyalet" class="action-text" /></ui:Button>
+            </ui:VisualElement>
+            <ui:VisualElement class="order">
+                <ui:VisualElement class="order-bar">
+                    <ui:VisualElement name="armyHealth" class="order-fill" />
+                </ui:VisualElement>
+                <ui:Label name="armyHealthText" class="order-time" />
+            </ui:VisualElement>
+            <ui:VisualElement name="armyFoes" class="order" />
+            <ui:VisualElement name="armyRoad" class="order" />
+            <ui:VisualElement name="armyUnits" class="tiles" />
+            <ui:Label name="armyHint" class="hint" />
+            <ui:Button name="armyClose" text="✕" class="close" />
+        </ui:VisualElement>
+        <ui:VisualElement name="airCard" class="card card--army">
+            <ui:VisualElement class="head" picking-mode="Ignore">
+                <ui:VisualElement class="names">
+                    <ui:Label name="airTitle" class="title" />
+                    <ui:Label text="Hava üssü" class="side" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="airUnits" class="tiles" />
+            <ui:VisualElement name="airRearm" class="order" />
+            <ui:Label text="Vurmak için düşman orduya, taşımak için halkalı üssüne dokun" class="hint" />
+            <ui:Button name="airClose" text="✕" class="close" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="menu" class="menu">
+        <ui:VisualElement name="menuScene" class="menu-scene" picking-mode="Ignore" />
+        <ui:VisualElement class="menu-shade" picking-mode="Ignore" />
+        <ui:VisualElement name="menuSafe" class="menu-safe">
+            <ui:VisualElement name="menuMain" class="menu-page">
+                <ui:VisualElement class="logo" />
+                <ui:Label text="AVRUPA VE ORTA DOĞU CEPHESİ" class="game-subtitle" />
+                <ui:Button name="resumeButton" class="menu-item menu-item--main">
+                    <ui:VisualElement name="resumeIcon" class="menu-icon" picking-mode="Ignore" />
+                    <ui:VisualElement picking-mode="Ignore">
+                        <ui:Label text="DEVAM ET" class="menu-text" picking-mode="Ignore" />
+                        <ui:Label name="resumeButtonInfo" text="-" class="menu-info" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <ui:Button name="newButton" class="menu-item">
+                    <ui:VisualElement name="newIcon" class="menu-icon" picking-mode="Ignore" />
+                    <ui:VisualElement picking-mode="Ignore">
+                        <ui:Label text="YENİ OYUN" class="menu-text" picking-mode="Ignore" />
+                        <ui:Label name="newButtonInfo" text="10 ülkeden birini yönet" class="menu-info" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <ui:Button name="helpButton" class="menu-item">
+                    <ui:VisualElement name="helpIcon" class="menu-icon" picking-mode="Ignore" />
+                    <ui:VisualElement picking-mode="Ignore">
+                        <ui:Label text="NASIL OYNANIR" class="menu-text" picking-mode="Ignore" />
+                        <ui:Label name="helpButtonInfo" text="Ekonomi, ordu ve savaş" class="menu-info" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <ui:Button name="settingsButton" class="menu-item">
+                    <ui:VisualElement name="settingsIcon" class="menu-icon" picking-mode="Ignore" />
+                    <ui:VisualElement picking-mode="Ignore">
+                        <ui:Label text="AYARLAR" class="menu-text" picking-mode="Ignore" />
+                        <ui:Label name="settingsButtonInfo" text="Müzik ve ses efektleri" class="menu-info" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+            </ui:VisualElement>
+            <ui:VisualElement name="menuCountries" class="menu-page menu-page--wide">
+                <ui:VisualElement class="page-head">
+                    <ui:Label text="ÜLKENİ SEÇ" class="page-title" />
+                    <ui:VisualElement name="levels" class="levels" />
+                </ui:VisualElement>
+                <ui:VisualElement class="choice">
+                    <ui:VisualElement name="detail" class="detail">
+                        <ui:VisualElement name="detailMap" class="detail-map" />
+                        <ui:VisualElement class="detail-head">
+                            <ui:VisualElement name="detailFlag" class="flag" />
+                            <ui:VisualElement class="names">
+                                <ui:Label name="detailName" class="title" />
+                                <ui:Label name="detailInfo" class="side" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="detailResources" class="yields" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="detail-row"><ui:Label text="Rakip komşu" class="detail-label" /><ui:VisualElement name="detailRivals" class="detail-flags" /></ui:VisualElement>
+                        <ui:VisualElement class="detail-row"><ui:Label text="Tarafsız komşu" class="detail-label" /><ui:VisualElement name="detailNeutrals" class="detail-flags" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="countryList" class="country-list" />
+                </ui:VisualElement>
+                <ui:VisualElement class="menu-row">
+                    <ui:Button name="countriesBack" text="GERİ" class="menu-item menu-item--half" />
+                    <ui:Button name="startButton" text="SAVAŞA BAŞLA" class="menu-item menu-item--main menu-item--half" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="menuSettings" class="menu-page">
+                <ui:Label text="AYARLAR" class="page-title" />
+                <ui:VisualElement class="sheet">
+                    <ui:Label text="Müzik" class="setting" />
+                    <ui:Slider name="musicSlider" low-value="0" high-value="1" class="slider" />
+                    <ui:Label text="Ses efektleri" class="setting" />
+                    <ui:Slider name="effectSlider" low-value="0" high-value="1" class="slider" />
+                </ui:VisualElement>
+                <ui:Button name="settingsBack" text="GERİ" class="menu-item" />
+            </ui:VisualElement>
+            <ui:VisualElement name="menuHelp" class="menu-page menu-page--wide">
+                <ui:Label text="NASIL OYNANIR" class="page-title" />
+                <ui:VisualElement name="helpList" class="sheet help-list" />
+                <ui:Button name="helpBack" text="GERİ" class="menu-item" />
+            </ui:VisualElement>
+            <ui:VisualElement name="menuResult" class="menu-page menu-page--help">
+                <ui:VisualElement class="page-head">
+                    <ui:Label name="resultTitle" class="result-title" />
+                    <ui:VisualElement name="resultFlag" class="result-flag" />
+                </ui:VisualElement>
+                <ui:Label name="resultText" class="result-text" />
+                <ui:VisualElement name="resultList" class="sheet" />
+                <ui:VisualElement class="menu-row">
+                    <ui:Button name="resultMap" class="menu-item menu-item--half" />
+                    <ui:Button name="resultNew" text="YENİ OYUN" class="menu-item menu-item--main menu-item--half" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Label name="version" class="version" />
+    </ui:VisualElement>
+</ui:UXML>

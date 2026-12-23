@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+
+namespace Game.Rules
+{
+    public enum Difficulty { Easy, Normal, Hard }
+    public enum Character { Aggressive, Balanced, Defensive }
+
+    /// <summary>
+    /// How well computer countries think. They never get extra resources or see more than a player would.
+    /// </summary>
+    internal sealed class Skill
+    {
+        /// <summary>Game hours between two looks at the situation.</summary>
+        public double hours;
+        /// <summary>Buildings and units ordered per look.</summary>
+        public int orders;
+        /// <summary>Share of its strength an attack must be expected to keep.</summary>
+        public double margin;
+        /// <summary>How far off its guess of enemy strength can be.</summary>
+        public double misjudge;
+        /// <summary>Sends small parties to empty provinces, counts nearby enemies and walks out of lost battles.</summary>
+        public bool sharp, retreats;
+
+        static readonly Skill[] all =
+        {
+            new Skill { hours = 5, orders = 2, margin = .05, misjudge = .45 },
+            new Skill { hours = 2, orders = 4, margin = .2, misjudge = .2, retreats = true },
+            new Skill { hours = 1, orders = 12, margin = .3, misjudge = 0, retreats = true, sharp = true }
+        };
+
+        public static Skill Of(Difficulty d) => all[(int)d];
+    }
+
+    /// <summary>Plays every country no person plays, and moves the match clock so that they think at fixed game times.</summary>
+    public sealed class Bots
+    {
+        readonly World world;
+        readonly List<Bot> bots = new List<Bot>();
+
+        /// <param name="playable">Countries that may win; the others only defend themselves.</param>
+        /// <param name="human">Whether a person plays the country.</param>
+        public Bots(World world, IReadOnlyList<bool> playable, Func<int, bool> human, Difficulty difficulty, int seed)
+        {
+            this.world = world;
+            var random = new Random(seed);
+            for (int c = 0; c < playable.Count; c++)
+            {
+                int own = random.Next();
+                if (!human(c)) bots.Add(new Bot(world, c, playable, Skill.Of(difficulty), own));
+            }
+            world.OfferMade += offer => bots.Find(b => b.Country == offer.to)?.Hear();
+            world.ProvinceCaptured += (_, from, to) => { foreach (var b in bots) b.Note(from, to); };
+            world.AirStruck += (flight, target, lost) => { foreach (var b in bots) b.Note(flight, target, lost); };
+            world.RelationChanged += (a, b, next) => { foreach (var x in bots) x.Note(a, b, next); };
+        }
+
+        internal void Sync(Archive s)
+        {
+            foreach (var b in bots) b.Sync(s);
+        }
+
+        /// <summary>Use instead of <see cref="World.Advance"/>.</summary>
+        public void Advance(double seconds)
+        {
+            double end = world.Time + seconds;
+            while (true)
+            {
+                Bot next = null;
+                foreach (var b in bots)
+                    if (!world.HasFallen(b.Country) && (next == null || b.Next < next.Next)) next = b;
+                if (next == null || next.Next > end) break;
+                world.Advance(Math.Max(0, next.Next - world.Time));
+                if (world.Winner >= 0) return;
+                next.Wake();
+            }
+            world.Advance(Math.Max(0, end - world.Time));
+        }
+    }
+}

@@ -1,0 +1,26 @@
+using System.Globalization;
+using Game.Rules;
+
+namespace Game
+{
+    /// <summary>Turkish names and number formats shown to the player.</summary>
+    public static class GameText
+    {
+        static readonly NumberFormatInfo Numbers = new() { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
+        static readonly string[] Buildings = { "Sanayi", "Kışla", "Tank fabrikası", "Hava üssü", "Tahkimat" };
+        static readonly string[] Units = { "Piyade", "Tank", "Uçak" };
+
+        public static string Of(Building b) => Buildings[(int)b];
+        public static string Of(Unit u) => Units[(int)u];
+
+        public static string Number(double value) => System.Math.Floor(value + 1e-6).ToString("#,0", Numbers);
+
+        public static string Duration(double seconds)
+        {
+            int minutes = (int)System.Math.Ceiling(seconds / 60);
+            if (minutes >= 2 * 24 * 60) return $"{minutes / 1440} gün {minutes % 1440 / 60} sa";
+            if (minutes < 60) return minutes + " dk";
+            return minutes % 60 == 0 ? minutes / 60 + " sa" : $"{minutes / 60} sa {minutes % 60} dk";
+        }
+    }
+}
