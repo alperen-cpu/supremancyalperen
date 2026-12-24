@@ -49,7 +49,10 @@ jobs:
         run: |
           # Xcode takım adındaki Ş harfini imzaya yanlış yazar ve Apple reddeder; bu yüzden imzayı takım numarasıyla biz atarız.
           D="$RUNNER_TEMP/imza"; KC="$RUNNER_TEMP/imza.keychain-db"; PW=$(openssl rand -hex 16); (umask 077; mkdir -p "$D")
-          printf '%s\n' "$DIST_KEY" > "$D/k.pem"; echo "$DIST_CERT" | base64 -d > "$D/c.cer"; echo "$PROFILE" | base64 -d > "$D/p.mobileprovision"
+          # Anahtarlık yalnız eski (PKCS#1) anahtar biçimini tanır.
+          printf '%s\n' "$DIST_KEY" > "$D/k8.pem"; openssl rsa -traditional -in "$D/k8.pem" -out "$D/k.pem" 2>/dev/null || openssl rsa -in "$D/k8.pem" -out "$D/k.pem" 2>/dev/null
+          grep -q "BEGIN RSA PRIVATE KEY" "$D/k.pem" || { echo "::error::Anahtar çevrilemedi"; exit 1; }
+          echo "$DIST_CERT" | base64 -d > "$D/c.cer"; echo "$PROFILE" | base64 -d > "$D/p.mobileprovision"
           security create-keychain -p "$PW" "$KC"; security set-keychain-settings -lut 3600 "$KC"; security unlock-keychain -p "$PW" "$KC"
           security import "$D/k.pem" -k "$KC" -t priv -f openssl -T /usr/bin/codesign
           security import "$D/c.cer" -k "$KC" -t cert -f x509
