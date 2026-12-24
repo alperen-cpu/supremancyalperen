@@ -1,0 +1,24 @@
+# Yılda bir: "sertifika-…" etiketi gelince Apple'dan dağıtım sertifikası ve profil alır (Tools/Apple/sertifika.py).
+# Özel anahtar buraya hiç gelmez; yalnız herkese açık istek dosyası (istek.csr) kullanılır.
+name: Sertifika
+on:
+  push:
+    tags: ["sertifika-*"]
+permissions:
+  contents: read
+jobs:
+  al:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: python3 Tools/Apple/sertifika.py Tools/Apple/istek.csr com.alperencpu.dunyasavasi cikti
+      - uses: actions/upload-artifact@v4
+        with:
+          name: imza
+          path: cikti
+          retention-days: 1

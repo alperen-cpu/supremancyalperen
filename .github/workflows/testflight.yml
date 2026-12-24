@@ -1,5 +1,7 @@
 # Tools/ios.sh bir "ios-…" sürümü yayımlayınca çalışır: Xcode projesini derler, imzalar ve TestFlight'a yükler.
-# Gereken gizli değerler: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (App Store Connect API anahtarı, Admin) ve APPLE_TEAM_ID.
+# Gereken gizli değerler: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (App Store Connect API anahtarı, Admin), APPLE_TEAM_ID;
+# APPLE_DIST_KEY, APPLE_DIST_CERT, APPLE_PROFILE (Tools/Apple/sakla.sh koyar, yılda bir yenilenir: sertifika.yml).
+# Derlenmiş projeyi yeniden denemek için "ios-…-r1" gibi bir etiket yeter; aynı paketi kullanır.
 name: TestFlight
 on:
   push:
@@ -22,13 +24,16 @@ jobs:
       - name: Anahtarları hazırla
         env:
           KEY: ${{ secrets.ASC_KEY_P8 }}
+          DIST_KEY: ${{ secrets.APPLE_DIST_KEY }}
+          DIST_CERT: ${{ secrets.APPLE_DIST_CERT }}
+          PROFILE: ${{ secrets.APPLE_PROFILE }}
         run: |
-          for v in TEAM KEY_ID ISSUER KEY; do [ -n "${!v}" ] || { echo "::error::$v gizli değeri eksik"; exit 1; }; done
+          for v in TEAM KEY_ID ISSUER KEY DIST_KEY DIST_CERT PROFILE; do [ -n "${!v}" ] || { echo "::error::$v gizli değeri eksik"; exit 1; }; done
           (umask 077; printf '%s\n' "$KEY" > "$RUNNER_TEMP/anahtar.p8")
           xcodebuild -version
       - name: Xcode projesini indir
         run: |
-          gh release download "$TAG" -p xcode.tar.gz -O - | tar xz
+          gh release download "${TAG%-r[0-9]*}" -p xcode.tar.gz -O - | tar xz
           chmod -R u+x xcode
       - name: Derle
         run: |
@@ -37,24 +42,33 @@ jobs:
             -destination generic/platform=iOS -archivePath oyun.xcarchive CODE_SIGNING_ALLOWED=NO \
             | tee derleme.txt | grep -E "error:|warning: The|\*\* " || { grep -B2 -A8 "error:" derleme.txt | tail -60; exit 1; }
       - name: İmzala
+        env:
+          DIST_KEY: ${{ secrets.APPLE_DIST_KEY }}
+          DIST_CERT: ${{ secrets.APPLE_DIST_CERT }}
+          PROFILE: ${{ secrets.APPLE_PROFILE }}
         run: |
-          # İmzasız arşiv dışa aktarılırken eksik imzalanabilir; önce geçici imza alır.
-          app=$(echo oyun.xcarchive/Products/Applications/*.app)
-          for f in "$app"/Frameworks/*; do codesign -f -s - "$f"; done
-          codesign -f -s - "$app"
-          cat > ayar.plist <<X
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>export</string>
-            <key>signingStyle</key><string>automatic</string>
-            <key>teamID</key><string>$TEAM</string>
-            <key>manageAppVersionAndBuildNumber</key><false/>
-          </dict></plist>
-          X
-          xcodebuild -exportArchive -archivePath oyun.xcarchive -exportPath cikti -exportOptionsPlist ayar.plist -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/anahtar.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          # Xcode takım adındaki Ş harfini imzaya yanlış yazar ve Apple reddeder; bu yüzden imzayı takım numarasıyla biz atarız.
+          D="$RUNNER_TEMP/imza"; KC="$RUNNER_TEMP/imza.keychain-db"; PW=$(openssl rand -hex 16); (umask 077; mkdir -p "$D")
+          printf '%s\n' "$DIST_KEY" > "$D/k.pem"; echo "$DIST_CERT" | base64 -d > "$D/c.cer"; echo "$PROFILE" | base64 -d > "$D/p.mobileprovision"
+          security create-keychain -p "$PW" "$KC"; security set-keychain-settings -lut 3600 "$KC"; security unlock-keychain -p "$PW" "$KC"
+          security import "$D/k.pem" -k "$KC" -t priv -f openssl -T /usr/bin/codesign
+          security import "$D/c.cer" -k "$KC" -t cert -f x509
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PW" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution/ {print $2; exit}'); [ -n "$ID" ] || { echo "::error::Sertifika kullanılamıyor"; exit 1; }
+          security cms -D -i "$D/p.mobileprovision" > "$D/p.plist"
+          /usr/libexec/PlistBuddy -x -c "Print :Entitlements" "$D/p.plist" > "$D/izin.plist"
+          /usr/libexec/PlistBuddy -c "Delete :keychain-access-groups" "$D/izin.plist" || true
+          mkdir -p cikti/Payload; cp -R oyun.xcarchive/Products/Applications/*.app cikti/Payload/; app=$(echo cikti/Payload/*.app)
+          cp "$D/p.mobileprovision" "$app/embedded.mobileprovision"
+          imzala() {
+            local f="$1"; shift; local kim; kim=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$f/Info.plist")
+            codesign --force --sign "$ID" --keychain "$KC" --timestamp=none "$@" \
+              --requirements "=designated => anchor apple generic and identifier \"$kim\" and certificate leaf[subject.OU] = \"$TEAM\"" "$f"
+          }
+          for f in "$app"/Frameworks/*.framework; do imzala "$f"; done
+          imzala "$app" --entitlements "$D/izin.plist" --generate-entitlement-der
+          (cd cikti && zip -qry oyun.ipa Payload)
       - name: İmzayı denetle
         run: |
           # Apple'ın reddedeceği imza yüklenmeden burada yakalanır.
@@ -63,17 +77,20 @@ jobs:
             echo "== $(basename "$f")"; codesign -d -vv -r- "$f" 2>&1 | grep -E "Authority|TeamIdentifier|Signature|designated|flags" || true
             codesign --verify --strict --verbose=2 "$f" || sonuc=1
           done
-          codesign -d -r- "$app" 2>/dev/null | xxd | head -20
+          codesign -d --entitlements - "$app" 2>/dev/null
           exit $sonuc
       - name: TestFlight'a yükle
         run: |
           mkdir -p ~/.private_keys; (umask 077; cp "$RUNNER_TEMP/anahtar.p8" ~/.private_keys/"AuthKey_$KEY_ID.p8")
-          xcrun altool --upload-app -t ios -f cikti/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+          xcrun altool --upload-app -t ios -f cikti/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER" 2>&1 | tee yukleme.txt
+          ! grep -qE "UPLOAD FAILED|Failed to upload|ERROR:" yukleme.txt
       - name: Yüklenen paketi depodan kaldır
-        run: gh release delete "$TAG" --yes --cleanup-tag
+        run: |
+          gh release delete "${TAG%-r[0-9]*}" --yes --cleanup-tag
+          gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG" 2>/dev/null || true
       - name: Anahtarı sil
         if: always()
-        run: rm -rf "$RUNNER_TEMP/anahtar.p8" ~/.private_keys
+        run: rm -rf "$RUNNER_TEMP/anahtar.p8" "$RUNNER_TEMP/imza" ~/.private_keys; security delete-keychain "$RUNNER_TEMP/imza.keychain-db" || true
       - name: Hata kaydı
         if: failure()
         uses: actions/upload-artifact@v4
