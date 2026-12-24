@@ -36,14 +36,18 @@ jobs:
           xcodebuild archive -project xcode/Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
             -destination generic/platform=iOS -archivePath oyun.xcarchive CODE_SIGNING_ALLOWED=NO \
             | tee derleme.txt | grep -E "error:|warning: The|\*\* " || { grep -B2 -A8 "error:" derleme.txt | tail -60; exit 1; }
-      - name: İmzala ve TestFlight'a yükle
+      - name: İmzala
         run: |
+          # İmzasız arşiv dışa aktarılırken eksik imzalanabilir; önce geçici imza alır.
+          app=$(echo oyun.xcarchive/Products/Applications/*.app)
+          for f in "$app"/Frameworks/*; do codesign -f -s - "$f"; done
+          codesign -f -s - "$app"
           cat > ayar.plist <<X
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>export</string>
             <key>signingStyle</key><string>automatic</string>
             <key>teamID</key><string>$TEAM</string>
             <key>manageAppVersionAndBuildNumber</key><false/>
@@ -51,11 +55,25 @@ jobs:
           X
           xcodebuild -exportArchive -archivePath oyun.xcarchive -exportPath cikti -exportOptionsPlist ayar.plist -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/anahtar.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+      - name: İmzayı denetle
+        run: |
+          # Apple'ın reddedeceği imza yüklenmeden burada yakalanır.
+          mkdir ac && ditto -x -k cikti/*.ipa ac; app=$(echo ac/Payload/*.app); sonuc=0
+          for f in "$app"/Frameworks/*.framework "$app"; do
+            echo "== $(basename "$f")"; codesign -d -vv -r- "$f" 2>&1 | grep -E "Authority|TeamIdentifier|Signature|designated|flags" || true
+            codesign --verify --strict --verbose=2 "$f" || sonuc=1
+          done
+          codesign -d -r- "$app" 2>/dev/null | xxd | head -20
+          exit $sonuc
+      - name: TestFlight'a yükle
+        run: |
+          mkdir -p ~/.private_keys; (umask 077; cp "$RUNNER_TEMP/anahtar.p8" ~/.private_keys/"AuthKey_$KEY_ID.p8")
+          xcrun altool --upload-app -t ios -f cikti/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
       - name: Yüklenen paketi depodan kaldır
         run: gh release delete "$TAG" --yes --cleanup-tag
       - name: Anahtarı sil
         if: always()
-        run: rm -f "$RUNNER_TEMP/anahtar.p8"
+        run: rm -rf "$RUNNER_TEMP/anahtar.p8" ~/.private_keys
       - name: Hata kaydı
         if: failure()
         uses: actions/upload-artifact@v4
