@@ -13,8 +13,11 @@ namespace Game.Rules
         readonly BinaryWriter writer;
         readonly BinaryReader reader;
 
-        public Archive(BinaryWriter writer) => this.writer = writer;
-        public Archive(BinaryReader reader) => this.reader = reader;
+        /// <summary>Of the file being read or written.</summary>
+        public int Version { get; }
+
+        public Archive(BinaryWriter writer, int version) => (this.writer, Version) = (writer, version);
+        public Archive(BinaryReader reader, int version) => (this.reader, Version) = (reader, version);
 
         public bool Loading => reader != null;
 
@@ -78,8 +81,8 @@ namespace Game.Rules
     /// <summary>A whole match as bytes. A loaded match goes on exactly as the saved one would have.</summary>
     public static class Snapshot
     {
-        /// <summary>Raise it whenever something is added to the file; older files are then turned down.</summary>
-        const int Version = 1;
+        /// <summary>Raise it whenever something is added to the file, and either read older files with <see cref="Archive.Version"/> or raise Oldest too.</summary>
+        const int Version = 4, Oldest = 1;
         const int Magic = 0x33575753, HeaderSize = 5 * 4;
 
         public static byte[] Save(World world, Bots bots, int player, Difficulty difficulty)
@@ -91,7 +94,7 @@ namespace Game.Rules
             writer.Write(0);
             writer.Write(player);
             writer.Write((int)difficulty);
-            var archive = new Archive(writer);
+            var archive = new Archive(writer, Version);
             archive.Int(world.Fingerprint);
             world.Sync(archive);
             bots.Sync(archive);
@@ -107,7 +110,7 @@ namespace Game.Rules
             player = 0;
             difficulty = Difficulty.Normal;
             if (data == null || data.Length < HeaderSize + 4) return false;
-            if (BitConverter.ToInt32(data, 0) != Magic || BitConverter.ToInt32(data, 4) != Version || BitConverter.ToInt32(data, 8) != Sum(data)) return false;
+            if (BitConverter.ToInt32(data, 0) != Magic || BitConverter.ToInt32(data, 4) < Oldest || BitConverter.ToInt32(data, 4) > Version || BitConverter.ToInt32(data, 8) != Sum(data)) return false;
             player = BitConverter.ToInt32(data, 12);
             difficulty = (Difficulty)BitConverter.ToInt32(data, 16);
             return true;
@@ -119,7 +122,7 @@ namespace Game.Rules
         /// <summary>Puts a checked match into a new world and new bots made for the same map, player and difficulty.</summary>
         public static void Load(byte[] data, World world, Bots bots)
         {
-            var archive = new Archive(new BinaryReader(new MemoryStream(data, HeaderSize + 4, data.Length - HeaderSize - 4)));
+            var archive = new Archive(new BinaryReader(new MemoryStream(data, HeaderSize + 4, data.Length - HeaderSize - 4)), BitConverter.ToInt32(data, 4));
             world.Sync(archive);
             bots.Sync(archive);
         }

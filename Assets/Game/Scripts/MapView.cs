@@ -12,6 +12,7 @@ namespace Game
         [SerializeField] Shader lineShader;
         [SerializeField] Shader wireShader;
         [SerializeField] Shader routeShader;
+        [SerializeField] Shader radarShader;
         [SerializeField] Camera cam;
         [SerializeField] GameArt art;
         [SerializeField] Color sea = new(.10f, .19f, .27f);
@@ -27,6 +28,7 @@ namespace Game
         MapLabels labels;
         MapArmies armies;
         MapFlights flights;
+        MapShells shells;
         World world;
         Bounds[] bounds;
         MeshRenderer[] land;
@@ -44,7 +46,7 @@ namespace Game
 
         void Awake()
         {
-            draw = new MapDraw(fillShader, lineShader, routeShader, transform);
+            draw = new MapDraw(fillShader, lineShader, routeShader, radarShader, transform);
             cam.backgroundColor = sea;
             BuildLand();
             borders = new MapBorders(Data, draw, wireShader, colors, sea, shallow);
@@ -53,8 +55,10 @@ namespace Game
             selectLine = draw.Add("Seçim çizgisi", null, draw.Line(new Color(1f, .92f, .6f), .015f, 2.2f), MapDraw.OrderSelect + 1);
             labels = new MapLabels(Data, transform, draw, art, cityLabelZoom, capitalLabelZoom);
             armies = new MapArmies(Data, draw, art, transform);
+            armies.Tidied += () => labels.Cover(armies.Covered);
             armies.StandingChanged += ShowIcons;
             flights = new MapFlights(draw, art, transform);
+            shells = new MapShells(draw, art, transform, armies);
         }
 
         /// <summary>Connects the map to a match. Call once, after Awake.</summary>
@@ -63,6 +67,7 @@ namespace Game
             world = match;
             armies.Bind(match);
             flights.Bind(match);
+            shells.Bind(match);
             world.AirStruck += (f, target, _) => { if (flights.Sees(f)) armies.Burst(new Vector2((float)f.X, (float)f.Y) / 100); };
             world.RelationChanged += OnRelation;
             world.ProvinceCaptured += OnCaptured;
@@ -140,7 +145,7 @@ namespace Game
         /// <summary>Only the player's own buildings and planes are drawn; enemy ones stay secret.</summary>
         public void ShowIconsOf(int country)
         {
-            viewer = armies.Viewer = flights.Viewer = country;
+            viewer = armies.Viewer = flights.Viewer = shells.Viewer = country;
             armies.Refresh();
             Shade();
             for (int i = 0; i < land.Length; i++) ShowIcons(i);
@@ -192,9 +197,11 @@ namespace Game
             float zoom = cam.orthographicSize;
             armies.Tick(zoom);
             flights.Tick(zoom, p => new Vector2(Data.provinces[p].x, Data.provinces[p].y));
+            shells.Tick(zoom, armies.Selected);
             if (Mathf.Approximately(zoom, lastZoom)) return;
             lastZoom = zoom;
             labels.Layout(zoom);
+            labels.Cover(armies.Covered);
         }
 
         public int ProvinceAt(Vector2 point)
@@ -222,6 +229,8 @@ namespace Game
 
         public void Select(int index)
         {
+            labels.Selected = index;
+            lastZoom = -1;
             if (selectLine.sharedMesh) Destroy(selectLine.sharedMesh);
             if (selectFill.sharedMesh) Destroy(selectFill.sharedMesh);
             selectLine.sharedMesh = selectFill.sharedMesh = null;
@@ -236,9 +245,11 @@ namespace Game
         /// <summary>Shows how far planes reach from this province; -1 hides it.</summary>
         public void ShowRange(int province) => flights.ShowRange(province);
         public bool Sees(Flight f) => flights.Sees(f);
+        public bool Sees(Army guns, Army target) => shells.Sees(guns, target);
 
         /// <summary>Where on the map an army is right now.</summary>
         public Vector2 PointOf(Army army) => armies.Point(army);
+        public Vector2 PointOf(int province) => new(Data.provinces[province].x, Data.provinces[province].y);
         public Army ArmyAt(Vector2 point) => armies.At(point);
         public void Select(Army army) => armies.Selected = army;
         /// <summary>Call after an order so the map shows it at once.</summary>

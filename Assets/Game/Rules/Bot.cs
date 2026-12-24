@@ -150,7 +150,7 @@ namespace Game.Rules
 
         // ---- Strength ----
 
-        double Power(Army a) => (a.CountOf(Unit.Infantry) + 2 * a.CountOf(Unit.Tank)) * world.HealthOf(a);
+        double Power(Army a) => (a.CountOf(Unit.Infantry) + 2 * a.CountOf(Unit.Tank) + a.CountOf(Unit.Artillery) + .5 * a.CountOf(Unit.AirDefence)) * world.HealthOf(a);
 
         double PowerOf(int country)
         {
@@ -280,6 +280,10 @@ namespace Game.Rules
                 double odds = power / Math.Max(1, Misjudged(Strength(c)));
                 if (odds < Needed(c)) return;
                 double score = Math.Min(odds, 4) * (playable[c] ? 1 : 1.5) * (.7 + .6 * random.NextDouble()) * ease;
+                // Whoever already fights another great country is left alone, or everyone would jump on the same victim.
+                int rivals = 0;
+                for (int o = 0; o < world.CountryCount; o++) if (o != Country && playable[o] && world.AtWar(o, c)) rivals++;
+                score /= 1 + rivals;
                 if (score <= best) return;
                 best = score;
                 target = c;

@@ -26,6 +26,30 @@ namespace Game.Tests
         }
 
         [Test]
+        public void TroopsCostMoneyButNeverMoreThanTheIncome()
+        {
+            World With(int infantry) => new World(1, new[] { new ProvinceSpec { owner = 0, money = 100, neighbors = new int[0], infantry = infantry } });
+            var small = With(5);
+            Assert.AreEqual(100 - 5 * Balance.Upkeep, small.IncomeOf(0, Resource.Money), 1e-9);
+            small.Advance(World.Hour * 3);
+            Assert.AreEqual(Balance.Start(Resource.Money) + 3 * (100 - 5 * Balance.Upkeep), small.StockOf(0, Resource.Money), 1e-6);
+            var big = With(50);
+            big.Advance(World.Day);
+            Assert.AreEqual(Balance.Start(Resource.Money), big.StockOf(0, Resource.Money), 1e-6);
+        }
+
+        [Test]
+        public void SharesScaleTheIncomeOfACountry()
+        {
+            var owners = new[] { 0, 0, 1 };
+            var kinds = new[] { Resource.Steel, Resource.Oil, Resource.Steel };
+            var w = new World(2, Balance.Distribute(owners, kinds, new[] { true, true }, new[] { 1.3, .75 }));
+            Assert.AreEqual(650, w.IncomeOf(0, Resource.Money), 1e-9);
+            Assert.AreEqual(195, w.IncomeOf(0, Resource.Steel), 1e-9);
+            Assert.AreEqual(375, w.IncomeOf(1, Resource.Money), 1e-9);
+        }
+
+        [Test]
         public void IncomeArrivesWithTime()
         {
             var w = New();

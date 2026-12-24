@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Game
 {
-    /// <summary>Order matches Tools/Art/pack.py. Buildings, units and resources follow their rule enums.</summary>
+    /// <summary>Order matches Tools/Art/pack.py. Buildings, the first units and resources follow their rule enums.</summary>
     public enum Icon
     {
         Industry, Barracks, Factory, Airbase, Fort,
@@ -11,7 +11,9 @@ namespace Game
         Money, Steel, Oil, Manpower,
         War, Peace, Alliance, Capture, Crown, Hammer,
         /// <summary>Raid is a plane seen from above, nose to the right.</summary>
-        Ship, Raid
+        Ship, Raid,
+        Artillery, AirDefence, Warship,
+        Shipyard, Truck
     }
 
     /// <summary>All pictures of the game, cut from two atlases.</summary>
@@ -28,8 +30,8 @@ namespace Game
 
         public Sprite Flag(int country) => Cut(ref flagSprites, flags, country, 128, 96);
         public Sprite Of(Icon icon) => Cut(ref iconSprites, icons, (int)icon, 256, 256);
-        public Sprite Of(Building b) => Of(Icon.Industry + (int)b);
-        public Sprite Of(Unit u) => Of(Icon.Infantry + (int)u);
+        public Sprite Of(Building b) => Of(b == Building.Shipyard ? Icon.Shipyard : Icon.Industry + (int)b);
+        public Sprite Of(Unit u) => Of(u <= Unit.Plane ? Icon.Infantry + (int)u : Icon.Artillery + (u - Unit.Artillery));
         public Sprite Of(Rules.Resource r) => Of(Icon.Money + (int)r);
 
         public Material SpriteMaterial(Texture2D texture) => new(spriteMaterial) { mainTexture = texture };

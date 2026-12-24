@@ -30,16 +30,20 @@ namespace Game.Rules
                 Army best = null;
                 bool busy = false;
                 double bestScore = 0;
-                foreach (var a in world.Armies)
+                foreach (var a in world.Forces)
                 {
                     if (!world.AtWar(Country, a.Owner) || !world.Sees(Country, a) || world.AirDistance(p, a) > Balance.AirRange) continue;
                     busy = true;
                     double left = HitPoints(a) - (planned.TryGetValue(a, out double done) ? done : 0);
                     if (left <= 0) continue;
-                    bool guarded = !a.OnRoad && flak.TryGetValue(a.From, out double seen) && world.Time - seen < World.Day;
+                    bool guarded = !a.OnRoad && !a.IsFleet && flak.TryGetValue(a.From, out double seen) && world.Time - seen < World.Day;
                     if (guarded && skill.sharp && ready < 5) continue;
-                    double score = Math.Min(left, ready * Harm(a)) * (guarded ? .5 : 1);
-                    if (world.OwnerOf(a.Target) == Country || world.OwnerOf(a.To) == Country) score *= 1.6;
+                    int cover = skill.sharp || skill.retreats ? world.AirDefenceOver(a, Country) : 0;
+                    double down = Math.Min(ready, cover * Balance.Massed(cover) * Balance.FlakFire / Balance.HitPoints(Unit.Plane));
+                    // A plane is worth about four infantry.
+                    double score = Math.Min(left, (ready - down) * Harm(a)) * (guarded ? .5 : 1) - down * 4 * Balance.HitPoints(Unit.Infantry);
+                    if (a.IsFleet) score *= 1.6; // dearer than troops of the same size
+                    else if (world.OwnerOf(a.Target) == Country || world.OwnerOf(a.To) == Country) score *= 1.6;
                     if (a.Battle != null) score *= 1.4;
                     if (score <= bestScore) continue;
                     bestScore = score;
@@ -81,8 +85,14 @@ namespace Game.Rules
         /// <summary>Damage one plane does to it.</summary>
         double Harm(Army a)
         {
-            double infantry = a.CountOf(Unit.Infantry) * Balance.HitPoints(Unit.Infantry), tanks = a.CountOf(Unit.Tank) * Balance.HitPoints(Unit.Tank);
-            return (infantry * Balance.Fire(Unit.Plane, Unit.Infantry, true) + tanks * Balance.Fire(Unit.Plane, Unit.Tank, true)) / Math.Max(1, infantry + tanks) * (world.Afloat(a) ? Balance.SeaDamage : 1);
+            double sum = 0, total = 0;
+            for (int u = 0; u < Balance.UnitCount; u++)
+            {
+                double hp = a.CountOf((Unit)u) * Balance.HitPoints((Unit)u);
+                total += hp;
+                sum += hp * Balance.Fire(Unit.Plane, (Unit)u, true);
+            }
+            return sum / Math.Max(1, total) * (world.Afloat(a) ? Balance.SeaDamage : 1);
         }
     }
 }

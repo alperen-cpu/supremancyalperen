@@ -10,7 +10,7 @@ namespace Game
     [RequireComponent(typeof(UIDocument))]
     public class GameHud : MonoBehaviour
     {
-        const float LogSeconds = 6, RefreshSeconds = .2f;
+        const float LogSeconds = 6, AlarmSeconds = 14, RefreshSeconds = .2f;
         static readonly (string button, float speed)[] Speeds = { ("pause", 0), ("speed1", (float)Balance.ClockRate), ("speed60", 60), ("speed3600", 3600) };
 
         [SerializeField] GameSession session;
@@ -27,6 +27,10 @@ namespace Game
         Button war, peace, alliance;
         Label score, rankingTime;
         bool lastDay;
+        /// <summary>How many of <see cref="Alarms"/> have been raised for a country.</summary>
+        int[] alarmed;
+        /// <summary>Provinces at which everybody hears that a country is about to win.</summary>
+        static readonly int[] Alarms = { Balance.VictoryProvinces - 10, Balance.VictoryProvinces - 5 };
         VisualElement ranking, rankingList;
         OfferPanel offers;
         ResourceBar resources;
@@ -171,21 +175,23 @@ namespace Game
                 army.Refresh();
                 if (air.Base >= 0 && session.World.OwnerOf(air.Base) != session.Player) SelectAir(-1);
                 air.Refresh();
-                score.text = $"{session.World.CountProvinces(session.Player)}/{Balance.VictoryProvinces}";
+                score.text = $"{session.World.CountProvinces(session.Player)}/{session.Goal}";
                 if (ranking.style.display == DisplayStyle.Flex) Standings.Fill(rankingList, session, map.Data, art);
                 double left = session.World.MatchLeft;
-                rankingTime.text = session.World.Winner >= 0 ? "Maç bitti" : $"{Balance.VictoryProvinces} eyalet kazandırır · Bitişe {GameText.Duration(left)}";
-                if (!lastDay && left <= World.Day && session.World.Winner < 0)
+                rankingTime.text = session.World.Winner >= 0 ? "Maç bitti" : session.World.Endless ? $"Maçı {map.Data.countries[session.World.Champion].name} kazandı · Süresiz oyun" : $"{Balance.VictoryProvinces} eyalet kazandırır · Bitişe {GameText.Duration(left)}";
+                if (!lastDay && left <= World.Day && session.World.Winner < 0 && !session.World.Endless)
                 {
                     lastDay = true;
                     Warn(Icon.Crown, -1, "Son gün, en büyük ülke kazanacak");
                 }
+                if (session.Playing && !session.Paused) WatchLeaders();
                 RefreshInfo();
             }
-            while (log.Count > 0 && log[0].until < Time.unscaledTime)
+            for (int i = log.Count - 1; i >= 0; i--)
             {
-                log[0].line.RemoveFromHierarchy();
-                log.RemoveAt(0);
+                if (log[i].until >= Time.unscaledTime) continue;
+                log[i].line.RemoveFromHierarchy();
+                log.RemoveAt(i);
             }
             if (safeArea != Screen.safeArea || root.ClassListContains("wide") != Screen.width > Screen.height) ApplySafeArea();
         }
@@ -205,6 +211,8 @@ namespace Game
             menuSafe.style.marginRight = to.x;
             menuSafe.style.marginBottom = to.y;
             root.EnableInClassList("wide", Screen.width > Screen.height);
+            // iPads are nearly square: less room beside things in landscape and below them in portrait.
+            root.EnableInClassList("tablet", Mathf.Max(Screen.width, Screen.height) < Mathf.Min(Screen.width, Screen.height) * 1.6f);
         }
 
         void SetSpeed(float speed)
@@ -340,6 +348,7 @@ namespace Game
         void OnDestroyed(Army a)
         {
             if (army.Army == a) SelectArmy(null);
+            if (a.IsFleet && (a.Owner == session.Player || session.World.AtWar(a.Owner, session.Player))) Warn(Icon.Warship, a.Owner, "Savaş gemisi battı");
         }
 
         void Warn(Icon icon, int country, string text)
@@ -350,14 +359,44 @@ namespace Game
             UiParts.Text(line, text, "log-text");
         }
 
+        /// <summary>Tells the player in time that somebody comes close to winning.</summary>
+        void WatchLeaders()
+        {
+            var w = session.World;
+            if (w.Endless || w.Winner >= 0) return;
+            alarmed ??= new int[w.CountryCount];
+            for (int c = 0; c < alarmed.Length; c++)
+            {
+                int count = w.CountProvinces(c), level = 0;
+                foreach (int limit in Alarms) if (count >= limit) level++;
+                // Some room below each limit, or a front that moves to and fro would raise it again and again.
+                while (alarmed[c] > 0 && count < Alarms[alarmed[c] - 1] - 3) alarmed[c]--;
+                if (level <= alarmed[c]) continue;
+                alarmed[c] = level;
+                int left = Balance.VictoryProvinces - count;
+                bool close = level == Alarms.Length;
+                string text = c == session.Player ? $"Zafere {left} eyalet kaldı"
+                    : close ? $"{map.Data.countries[c].name} kazanmak üzere, {left} eyaleti kaldı"
+                    : $"{map.Data.countries[c].name} {count} eyalete ulaştı, {Balance.VictoryProvinces} olursa kazanır";
+                Warn(Icon.Crown, c, text);
+                var (line, _) = log[^1];
+                line.AddToClassList("log-line--alarm");
+                line.EnableInClassList("log-line--close", close && c != session.Player);
+                log[^1] = (line, Time.unscaledTime + AlarmSeconds);
+                if (close) sound.PlayHorn();
+            }
+        }
+
         VisualElement Log()
         {
             var line = UiParts.Box(logBox, "log-line");
             log.Add((line, Time.unscaledTime + LogSeconds));
             if (log.Count > 4)
             {
-                log[0].line.RemoveFromHierarchy();
-                log.RemoveAt(0);
+                // Alarms stay until their time is up.
+                int old = Mathf.Max(0, log.FindIndex(l => !l.line.ClassListContains("log-line--alarm")));
+                log[old].line.RemoveFromHierarchy();
+                log.RemoveAt(old);
             }
             return line;
         }
@@ -389,6 +428,11 @@ namespace Game
             if (hit != null && hit.Owner == session.Player)
             {
                 SelectArmy(hit == hand ? null : hit);
+                return;
+            }
+            if (hand.IsFleet)
+            {
+                Steer(hand, hit != null ? map.PointOf(hit) : point);
                 return;
             }
             int target = hit != null ? hit.To : map.ProvinceAt(point);
@@ -438,6 +482,32 @@ namespace Game
             map.ShowRange(province);
         }
 
+        /// <summary>Sends ships to a place at sea, or to the harbour of a tapped province.</summary>
+        void Steer(Army fleet, Vector2 point)
+        {
+            var w = session.World;
+            double x = point.x * GameSession.KilometresPerUnit, y = point.y * GameSession.KilometresPerUnit;
+            int province = map.ProvinceAt(point);
+            if (province >= 0)
+            {
+                if (!w.HasHarbour(province))
+                {
+                    sound.PlayError();
+                    Warn(Icon.Warship, -1, "Gemi karaya çıkamaz");
+                    return;
+                }
+                (x, y) = w.HarbourOf(province);
+            }
+            int count = army.Send[(int)Unit.Warship];
+            var moved = fleet;
+            var result = count == 0 ? CommandResult.Invalid : w.Sail(session.Player, fleet, x, y, count, out moved);
+            if (result == CommandResult.Ok) sound.PlayHorn(); else sound.PlayError();
+            if (result == CommandResult.Ok) SelectArmy(moved);
+            else if (result == CommandResult.NoPath) Warn(Icon.Warship, -1, "Oraya deniz yolu yok");
+            else if (result == CommandResult.Invalid) Warn(Icon.Warship, -1, "Gidecek gemi seç");
+            map.RefreshArmies();
+        }
+
         void Send(Army hand, int target)
         {
             var result = session.World.Move(session.Player, hand, target, army.Send, out var moved);
@@ -445,6 +515,7 @@ namespace Game
             if (result == CommandResult.Ok || result == CommandResult.AlreadySo)
             {
                 if (moved.Alive && session.World.BoardingLeft(moved) > 0) sound.PlayHorn(); else sound.PlayOrder();
+                if (moved.Alive && moved.OnRoad && moved.CountOf(Unit.Tank) > 0) sound.PlayTanks();
             }
             else sound.PlayError();
             if (result == CommandResult.Ok) SelectArmy(moved.Alive ? moved : null);

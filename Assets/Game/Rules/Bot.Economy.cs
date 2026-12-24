@@ -6,20 +6,24 @@ namespace Game.Rules
     /// <summary>What a computer country builds and trains.</summary>
     internal sealed partial class Bot
     {
+        /// <summary>Money is being put aside for a plane.</summary>
+        bool saving;
+
         void Spend()
         {
             bool war = foes.Count > 0 || target >= 0;
             for (int i = 0; i < skill.orders; i++)
             {
                 bool unitsFirst = war || world.Time > 14 * World.Hour && random.Next(2) == 0;
-                bool done = unitsFirst ? Train() || Build(war) : Build(war) || Train();
+                saving = false;
+                bool done = Airfield() ?? Dock() ?? (unitsFirst ? Train() || !saving && Build(war) : Build(war) || Train());
                 if (!done) return;
             }
         }
 
         bool Train()
         {
-            int infantry = 0, tanks = 0, planes = 0;
+            int infantry = 0, tanks = 0, planes = 0, guns = 0, flak = 0, raiders = 0, ships = world.WarshipsOf(Country);
             foreach (int p in mine) planes += world.UnitsOf(p, Unit.Plane);
             foreach (var f in world.Flights) if (f.Owner == Country && f.Phase != FlightPhase.Rearming) planes += f.Count;
             foreach (var a in world.Armies)
@@ -27,9 +31,15 @@ namespace Game.Rules
                 {
                     infantry += a.CountOf(Unit.Infantry);
                     tanks += a.CountOf(Unit.Tank);
+                    guns += a.CountOf(Unit.Artillery);
+                    flak += a.CountOf(Unit.AirDefence);
                 }
             var order = new List<Unit> { tanks <= infantry ? Unit.Tank : Unit.Infantry, tanks <= infantry ? Unit.Infantry : Unit.Tank };
+            for (int p = 0; p < world.ProvinceCount; p++) if (world.AtWar(Country, world.OwnerOf(p))) raiders += world.UnitsOf(p, Unit.Plane);
+            if (!neutral && (foes.Count > 0 || target >= 0) && guns < (infantry + tanks) / 7 && GunsHavePrey()) order.Insert(0, Unit.Artillery);
+            if (flak < Math.Min(raiders / 3d, (infantry + tanks) / 8d)) order.Insert(0, Unit.AirDefence);
             if (planes < (infantry + tanks) / 5) order.Insert(0, Unit.Plane);
+            if (!neutral && ships < Math.Min(6, (infantry + tanks) / 12) && SeaFoe()) order.Insert(0, Unit.Warship);
             foreach (var u in order)
             {
                 int best = -1;
@@ -39,9 +49,38 @@ namespace Game.Rules
                     if (level == 0 || world.TrainingOf(p).Active || Threat(p) > 0 && !world.IsCapital(p)) continue;
                     if (best < 0 || level > world.LevelOf(best, Balance.TrainedIn(u))) best = p;
                 }
-                if (best >= 0 && world.Train(Country, best, u) == CommandResult.Ok) return true;
+                if (best < 0) continue;
+                var result = world.Train(Country, best, u);
+                if (result == CommandResult.Ok) return true;
+                // Planes and ships are dear: put money aside for one unless the capital is in danger.
+                if (result == CommandResult.TooExpensive && (u == Unit.Plane && planes < (infantry + tanks) / 8 || u == Unit.Warship && ships < 2) && Calm())
+                {
+                    saving = true;
+                    return false;
+                }
             }
             return false;
+        }
+
+        /// <summary>A grown country at war also wants an airbase, though troops could always use the money.</summary>
+        bool? Airfield()
+        {
+            if (neutral || mine.Count <= 7 || foes.Count == 0 || world.TroopsOf(Country) < 25 || !Calm()) return null;
+            return Raise(Building.Airbase, 1 + mine.Count / 14, 1, false);
+        }
+
+        /// <summary>One shipyard when an enemy could come by sea.</summary>
+        bool? Dock()
+        {
+            if (neutral || mine.Count <= 7 || foes.Count == 0 || world.TroopsOf(Country) < 25 || !Calm() || !SeaFoe()) return null;
+            return Raise(Building.Shipyard, 1, 1, false);
+        }
+
+        /// <summary>Whether the country can afford to wait with other orders.</summary>
+        bool Calm()
+        {
+            foreach (int p in mine) if (world.IsCapital(p) && Threat(p) > 0) return false;
+            return true;
         }
 
         /// <summary>Places the most wanted building. Waits for it rather than buying something less useful.</summary>
@@ -83,6 +122,7 @@ namespace Game.Rules
                     have++;
                     continue;
                 }
+                if (b == Building.Shipyard && !world.HasHarbour(p)) continue;
                 if (world.ConstructionOf(p).Active || world.IsOccupied(p) || !front && Threat(p) > 0) continue;
                 double score = front
                     ? Exposure(p) + (world.IsCapital(p) ? 1.5 : 0)

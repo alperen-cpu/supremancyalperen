@@ -25,7 +25,7 @@ namespace Game
                 UiParts.Picture(row, art.Flag(c), "log-flag");
                 UiParts.Text(row, data.countries[c].name, "rank-name");
                 var fill = UiParts.Box(UiParts.Box(row, "order-bar"), "order-fill");
-                fill.style.width = Length.Percent(Mathf.Min(100, 100f * count / Balance.VictoryProvinces));
+                fill.style.width = Length.Percent(Mathf.Min(100, 100f * count / session.Goal));
                 fill.style.backgroundColor = side.Bright();
                 UiParts.Text(row, count.ToString(), "rank-count");
                 var mark = UiParts.Box(row, "rank-mark");

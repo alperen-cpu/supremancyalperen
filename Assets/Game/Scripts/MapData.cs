@@ -34,6 +34,10 @@ namespace Game
     {
         public string code, name, label, color;
         public bool playable;
+        /// <summary>Starting income as a multiple of the usual one; more for countries in a hard place.</summary>
+        public float income;
+        /// <summary>Through decimal, so that 1.3 is exactly that and the same on every device.</summary>
+        public double Share => (double)(decimal)income;
         public float x, y, size;
     }
 

@@ -33,7 +33,7 @@ namespace Game.Rules
         public bool Alive => alive;
     }
 
-    /// <summary>Planes. They hit armies within range of their base, cannot take land and only fear other planes.</summary>
+    /// <summary>Planes. They hit armies within range of their base, cannot take land and fear other planes and air defence.</summary>
     public sealed partial class World
     {
         readonly List<Flight> flights = new List<Flight>();
@@ -41,7 +41,7 @@ namespace Game.Rules
         double[] planeHp, planeSince;
 
         public event Action<Flight> FlightStarted;
-        /// <summary>Flight, army it hit, own planes lost to interceptors. Raised before a destroyed army disappears.</summary>
+        /// <summary>Flight, army it hit, own planes lost to interceptors and air defence. Raised before a destroyed army disappears.</summary>
         public event Action<Flight, Army, int> AirStruck;
 
         public IReadOnlyList<Flight> Flights => flights;
@@ -166,8 +166,8 @@ namespace Game.Rules
         void Bomb(Flight f)
         {
             var target = f.Target;
-            int lost = 0;
-            if ((!target.OnRoad || AtSea(target) && !Afloat(target)) && planes[target.From] > 0 && AtWar(owner[target.From], f.Owner))
+            int sent = f.Count;
+            if (!target.IsFleet && (!target.OnRoad || AtSea(target) && !Afloat(target)) && planes[target.From] > 0 && AtWar(owner[target.From], f.Owner))
             {
                 // Planes based where the army stands meet the raid first.
                 int p = target.From, before = f.Count, guards = planes[p];
@@ -177,8 +177,13 @@ namespace Game.Rules
                 planeHp[p] = Math.Max(0, planeHp[p] - before * Balance.Fire(Unit.Plane, Unit.Plane, true));
                 f.Count = Math.Min(before, (int)Math.Ceiling(f.hp / size - 1e-9));
                 planes[p] = Math.Min(guards, (int)Math.Ceiling(planeHp[p] / size - 1e-9));
-                lost = before - f.Count;
                 ProvinceChanged?.Invoke(p);
+            }
+            int flak = AirDefenceOver(target, f.Owner);
+            if (flak > 0)
+            {
+                f.hp = Math.Max(0, f.hp - flak * Balance.Massed(flak) * Balance.FlakFire);
+                f.Count = Math.Min(f.Count, (int)Math.Ceiling(f.hp / Balance.HitPoints(Unit.Plane) - 1e-9));
             }
             if (f.Count > 0)
             {
@@ -189,7 +194,7 @@ namespace Game.Rules
                 for (int u = 0; u < damage.Length; u++) damage[u] = f.Count * Balance.Fire(Unit.Plane, (Unit)u, true) * target.hp[u] / total * CoverOf(target);
                 Hit(target, damage);
             }
-            AirStruck?.Invoke(f, target, lost);
+            AirStruck?.Invoke(f, target, sent - f.Count);
             if (target.Size > 0) return;
             var battle = target.Battle;
             Destroy(target);

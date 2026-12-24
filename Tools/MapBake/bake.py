@@ -3,6 +3,8 @@ Kullanım: python3 bake.py <shp klasörü> <çıktı.json>"""
 import sys, math, json, collections
 from shp import dbf, shp
 from provinces import C, MERGE, CENTROID, OIL, STEEL
+# Başlangıç gelirinin katı: konumu zor ülke daha çok kazanır (botlu maçlarla ölçüldü)
+INCOME = {"TUR": 1.3, "RUS": 1.2, "UKR": 0.75, "DEU": 0.9, "FRA": 0.85, "GBR": 0.95, "ITA": 0.75, "EGY": 1.25, "IRN": 1.3, "SAU": 1.5}
 src, out = sys.argv[1], sys.argv[2]
 R = math.radians
 # Lambert konformal konik; 1 birim = 100 km
@@ -189,7 +191,7 @@ for i, p in enumerate(provs):
     J["provinces"].append(dict(name=p["name"], country=p["country"], capital=p["capital"], coast=i in coast, resource=2 if p["name"] in OIL else 1 if p["name"] in STEEL else 3, x=round(city[0], 3), y=round(city[1], 3),
         area=round(tot*10000), verts=fl(V), tris=T, rings=[dict(p=fl(o)) for o in O], neighbors=sorted(nb[i])))
 for c in C:
-    x, y = proj(c[4], c[5]); J["countries"].append(dict(code=c[0], name=c[1], label=c[1].replace('i','İ').replace('ı','I').upper(), color=c[2], playable=bool(c[3]), x=round(x, 3), y=round(y, 3), size=c[6]))
+    x, y = proj(c[4], c[5]); J["countries"].append(dict(code=c[0], name=c[1], label=c[1].replace('i','İ').replace('ı','I').upper(), color=c[2], playable=bool(c[3]), income=INCOME.get(c[0], 1), x=round(x, 3), y=round(y, 3), size=c[6]))
 for r in list(nxt):
     if r <= -2:
         V, T, *_ = mesh(rings_of(r), .05); o = len(J["backVerts"])//2; J["backVerts"] += fl(V); J["backTris"] += [t+o for t in T]

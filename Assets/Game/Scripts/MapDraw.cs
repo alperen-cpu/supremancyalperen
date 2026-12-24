@@ -9,14 +9,15 @@ namespace Game
         public const int OrderShore = 0, OrderOutside = 1, OrderLand = 2, OrderTint = 3, OrderProvince = 4, OrderGlow = 5,
             OrderCountry = 6, OrderSelect = 7, OrderWire = 9, OrderText = 10;
 
-        readonly Shader fillShader, lineShader, routeShader;
+        readonly Shader fillShader, lineShader, routeShader, radarShader;
         readonly Transform parent;
 
-        public MapDraw(Shader fillShader, Shader lineShader, Shader routeShader, Transform parent)
+        public MapDraw(Shader fillShader, Shader lineShader, Shader routeShader, Shader radarShader, Transform parent)
         {
             this.fillShader = fillShader;
             this.lineShader = lineShader;
             this.routeShader = routeShader;
+            this.radarShader = radarShader;
             this.parent = parent;
         }
 
@@ -40,6 +41,14 @@ namespace Game
             m.SetFloat("_Ref", stencil);
             m.SetFloat("_Comp", (float)(stencil > 0 ? CompareFunction.Equal : CompareFunction.Always));
             m.SetFloat("_Op", (float)op);
+            return m;
+        }
+
+        /// <summary>The scope of a radar; its mesh is a square from -1 to 1.</summary>
+        public Material Radar(float radius)
+        {
+            var m = new Material(radarShader);
+            m.SetFloat("_Radius", radius);
             return m;
         }
 

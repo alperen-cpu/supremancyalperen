@@ -154,6 +154,7 @@ MonoBehaviour:
   lineShader: {fileID: 4800000, guid: 83293567e96a224c4bb19d790361b819, type: 3}
   wireShader: {fileID: 4800000, guid: 889c2c74fc26f6cca9ca5ccae10deb3c, type: 3}
   routeShader: {fileID: 4800000, guid: a999938778eb38a7aa4596cc81a72998, type: 3}
+  radarShader: {fileID: 4800000, guid: 2436666e504a1a5629ece435f2b49eea, type: 3}
   cam: {fileID: 2099898036}
   art: {fileID: 11400000, guid: 7b8898d53bbe35ad685578ce583da177, type: 2}
   sea: {r: 0.1, g: 0.19, b: 0.27, a: 1}
@@ -268,6 +269,7 @@ MonoBehaviour:
   hud: {fileID: 237967839}
   sound: {fileID: 1711957586}
   art: {fileID: 11400000, guid: 7b8898d53bbe35ad685578ce583da177, type: 2}
+  mapShader: {fileID: 4800000, guid: 1354a3d9f6192892593153b2d66cfe36, type: 3}
 --- !u!1 &1711957583
 GameObject:
   m_ObjectHideFlags: 0
@@ -336,8 +338,6 @@ MonoBehaviour:
   music: {fileID: 8300000, guid: 0057b208e2e66f52abaffe4fbae991d3, type: 3}
   ambience: {fileID: 8300000, guid: d7f6146e58ae0507f94f1ebfe01ccfa0, type: 3}
   battle: {fileID: 8300000, guid: 8c418677e5354e5dea541cd913a84533, type: 3}
-  march: {fileID: 8300000, guid: 00de8354688e6fbedb8cb5f974ac96dc, type: 3}
-  tanks: {fileID: 8300000, guid: 8f82ebf9311f21a498d63b6f4f2eadd4, type: 3}
   click: {fileID: 8300000, guid: f5afd432c4d0a0ef1acecb390617be90, type: 3}
   panel: {fileID: 8300000, guid: bad7b27e907a8d01188ed64e331b5780, type: 3}
   order: {fileID: 8300000, guid: 18e27f68bbb4c726eb1e4fe6accca2f9, type: 3}
@@ -348,12 +348,28 @@ MonoBehaviour:
   war: {fileID: 8300000, guid: 7c61da40fabc423f0980b54686309c3f, type: 3}
   peace: {fileID: 8300000, guid: ff8463b18f89969388ca5cb6c9472ee3, type: 3}
   captured: {fileID: 8300000, guid: 0d6b38bcefae83328a26197856724105, type: 3}
-  flight: {fileID: 8300000, guid: 8fd0d174a8e63d349a32d4a88b849c7c, type: 3}
   horn: {fileID: 8300000, guid: 30c1ea62164366602a50469602745bcd, type: 3}
+  tankStart: {fileID: 8300000, guid: 8f82ebf9311f21a498d63b6f4f2eadd4, type: 3}
+  airRaid: {fileID: 8300000, guid: 938f5ec1d583deec4952ba8b5e211e34, type: 3}
+  flights:
+  - {fileID: 8300000, guid: 8fd0d174a8e63d349a32d4a88b849c7c, type: 3}
+  - {fileID: 8300000, guid: f22ae78441f3cb26c9f532c21cdd4bb5, type: 3}
   explosions:
   - {fileID: 8300000, guid: 3b35f04b4da4a31629b8c9aeb5345cf4, type: 3}
   - {fileID: 8300000, guid: bd3199186d58642379c5c8c36cf16395, type: 3}
   - {fileID: 8300000, guid: 0f8d8701c1786161da900284047e101a, type: 3}
+  tankShots:
+  - {fileID: 8300000, guid: 09e06f0730ffe77ddb7e81631eda52d7, type: 3}
+  - {fileID: 8300000, guid: b5ea76db318d1cd9993e71c6f910d0c3, type: 3}
+  - {fileID: 8300000, guid: 335689cb3f33a0f20a014dcfc97f188a, type: 3}
+  artillery:
+  - {fileID: 8300000, guid: 24eaf47d3fa84a9a7b8dfa5f98ce5325, type: 3}
+  - {fileID: 8300000, guid: 33562a8f6cb9cd57aaf9d3ef04571930, type: 3}
+  - {fileID: 8300000, guid: cf301f8ef87b2697687b0bb6584f303e, type: 3}
+  rifles:
+  - {fileID: 8300000, guid: af5ed838bc4ef3feda07fd10f0b048df, type: 3}
+  - {fileID: 8300000, guid: 0738ac11e3423c103b0656bf360d4662, type: 3}
+  - {fileID: 8300000, guid: cd600f3684c3a0b72adacbbae779b5ba, type: 3}
 --- !u!1 &2099898034
 GameObject:
   m_ObjectHideFlags: 0

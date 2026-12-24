@@ -92,39 +92,29 @@
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="menu" class="menu">
-        <ui:VisualElement name="menuScene" class="menu-scene" picking-mode="Ignore" />
-        <ui:VisualElement class="menu-shade" picking-mode="Ignore" />
         <ui:VisualElement name="menuSafe" class="menu-safe">
             <ui:VisualElement name="menuMain" class="menu-page">
                 <ui:VisualElement class="logo" />
                 <ui:Label text="AVRUPA VE ORTA DOĞU CEPHESİ" class="game-subtitle" />
-                <ui:Button name="resumeButton" class="menu-item menu-item--main">
-                    <ui:VisualElement name="resumeIcon" class="menu-icon" picking-mode="Ignore" />
-                    <ui:VisualElement picking-mode="Ignore">
-                        <ui:Label text="DEVAM ET" class="menu-text" picking-mode="Ignore" />
-                        <ui:Label name="resumeButtonInfo" text="-" class="menu-info" picking-mode="Ignore" />
+                <ui:Button name="resumeButton" class="resume">
+                    <ui:Label text="DEVAM ET" class="resume-title" picking-mode="Ignore" />
+                    <ui:VisualElement class="resume-row" picking-mode="Ignore">
+                        <ui:VisualElement name="resumeFlag" class="resume-flag" picking-mode="Ignore" />
+                        <ui:Label name="resumeInfo" class="resume-info" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="resume-bar" picking-mode="Ignore">
+                        <ui:VisualElement name="resumeFill" class="resume-fill" picking-mode="Ignore" />
                     </ui:VisualElement>
                 </ui:Button>
-                <ui:Button name="newButton" class="menu-item">
-                    <ui:VisualElement name="newIcon" class="menu-icon" picking-mode="Ignore" />
-                    <ui:VisualElement picking-mode="Ignore">
-                        <ui:Label text="YENİ OYUN" class="menu-text" picking-mode="Ignore" />
-                        <ui:Label name="newButtonInfo" text="10 ülkeden birini yönet" class="menu-info" picking-mode="Ignore" />
-                    </ui:VisualElement>
+                <ui:Button name="newButton" class="line">
+                    <ui:Label text="YENİ OYUN" class="line-text" picking-mode="Ignore" />
+                    <ui:Label name="newInfo" class="line-info" picking-mode="Ignore" />
                 </ui:Button>
-                <ui:Button name="helpButton" class="menu-item">
-                    <ui:VisualElement name="helpIcon" class="menu-icon" picking-mode="Ignore" />
-                    <ui:VisualElement picking-mode="Ignore">
-                        <ui:Label text="NASIL OYNANIR" class="menu-text" picking-mode="Ignore" />
-                        <ui:Label name="helpButtonInfo" text="Ekonomi, ordu ve savaş" class="menu-info" picking-mode="Ignore" />
-                    </ui:VisualElement>
+                <ui:Button name="helpButton" class="line">
+                    <ui:Label text="NASIL OYNANIR" class="line-text" picking-mode="Ignore" />
                 </ui:Button>
-                <ui:Button name="settingsButton" class="menu-item">
-                    <ui:VisualElement name="settingsIcon" class="menu-icon" picking-mode="Ignore" />
-                    <ui:VisualElement picking-mode="Ignore">
-                        <ui:Label text="AYARLAR" class="menu-text" picking-mode="Ignore" />
-                        <ui:Label name="settingsButtonInfo" text="Müzik ve ses efektleri" class="menu-info" picking-mode="Ignore" />
-                    </ui:VisualElement>
+                <ui:Button name="settingsButton" class="line">
+                    <ui:Label text="AYARLAR" class="line-text" picking-mode="Ignore" />
                 </ui:Button>
             </ui:VisualElement>
             <ui:VisualElement name="menuCountries" class="menu-page menu-page--wide">
@@ -161,12 +151,12 @@
                     <ui:Label text="Ses efektleri" class="setting" />
                     <ui:Slider name="effectSlider" low-value="0" high-value="1" class="slider" />
                 </ui:VisualElement>
-                <ui:Button name="settingsBack" text="GERİ" class="menu-item" />
+                <ui:Button name="settingsBack" text="GERİ" class="menu-item menu-item--back" />
             </ui:VisualElement>
             <ui:VisualElement name="menuHelp" class="menu-page menu-page--wide">
                 <ui:Label text="NASIL OYNANIR" class="page-title" />
                 <ui:VisualElement name="helpList" class="sheet help-list" />
-                <ui:Button name="helpBack" text="GERİ" class="menu-item" />
+                <ui:Button name="helpBack" text="GERİ" class="menu-item menu-item--back" />
             </ui:VisualElement>
             <ui:VisualElement name="menuResult" class="menu-page menu-page--help">
                 <ui:VisualElement class="page-head">
@@ -181,6 +171,5 @@
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:Label name="version" class="version" />
     </ui:VisualElement>
 </ui:UXML>

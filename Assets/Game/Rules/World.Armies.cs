@@ -9,6 +9,8 @@ namespace Game.Rules
         internal readonly double[] hp = new double[Balance.UnitCount];
         internal readonly int[] count = new int[Balance.UnitCount];
         internal readonly List<int> path = new List<int>();
+        /// <summary>Only for fleets: x, y pairs from where it set sail to its goal, or just the place it waits at.</summary>
+        internal List<double> course;
         internal double start, end, held, since;
         internal int stamp;
         internal bool alive = true, retiring, boards;
@@ -33,6 +35,9 @@ namespace Game.Rules
         public IReadOnlyList<int> Path => path;
         public bool OnRoad => From != To;
         public bool Alive => alive;
+        public bool IsFleet => course != null;
+        /// <summary>A fleet on its way. Its <see cref="From"/> is the harbour closest to its goal.</summary>
+        public bool UnderWay => course != null && course.Count > 2;
         public int Target => path.Count > 0 ? path[path.Count - 1] : To;
         public int CountOf(Unit u) => count[(int)u];
         public int Size
@@ -103,6 +108,7 @@ namespace Game.Rules
         /// <summary>Game seconds until it reaches its target if nothing stops it.</summary>
         public double TimeLeft(Army a)
         {
+            if (a.IsFleet) return a.UnderWay ? Math.Max(0, a.end - Time) : 0;
             double hours = LegLeft(a), speed = SpeedOf(a);
             int at = a.To;
             foreach (int next in a.path)
@@ -166,7 +172,7 @@ namespace Game.Rules
         public CommandResult Move(int country, Army army, int target, int[] send, out Army moved)
         {
             moved = army;
-            if (army == null || !army.alive || !Valid(country, target)) return CommandResult.Invalid;
+            if (army == null || !army.alive || army.IsFleet || !Valid(country, target)) return CommandResult.Invalid;
             if (army.Owner != country) return CommandResult.NotYours;
             if (!army.OnRoad && army.From == target) return CommandResult.AlreadySo;
             if (!CanEnter(country, target)) return CommandResult.AtPeace;
@@ -463,7 +469,7 @@ namespace Game.Rules
         }
 
         /// <summary>Share of the enemy's fire that hits: less behind a fort, more on a ship.</summary>
-        double CoverOf(Army a) => Afloat(a) ? Balance.SeaDamage : IsAttacking(a) ? 1 : 1 - Balance.FortCover * levels[a.From, (int)Building.Fort];
+        double CoverOf(Army a) => a.IsFleet ? 1 : Afloat(a) ? Balance.SeaDamage : IsAttacking(a) ? 1 : 1 - Balance.FortCover * levels[a.From, (int)Building.Fort];
 
         /// <summary>Damage per unit kind that <paramref name="target"/> takes in one round.</summary>
         double[] FireOn(Battle battle, Army target)
@@ -478,12 +484,16 @@ namespace Game.Rules
                     if (AtWar(from.Owner, foe.Owner))
                         foreach (double h in foe.hp) total += h;
                 bool attacking = IsAttacking(from);
+                int side = 0;
+                foreach (var friend in battle.armies)
+                    if (IsAttacking(friend) == attacking && !AtWar(friend.Owner, from.Owner)) side += friend.Size;
+                double massed = Balance.Massed(side);
                 for (int u = 0; u < damage.Length; u++)
                 {
                     if (target.hp[u] <= 0) continue;
                     double fire = 0;
                     for (int s = 0; s < damage.Length; s++) fire += from.count[s] * Balance.Fire((Unit)s, (Unit)u, attacking);
-                    damage[u] += fire * target.hp[u] / total * cover;
+                    damage[u] += fire * massed * target.hp[u] / total * cover;
                 }
             }
             return damage;
@@ -554,7 +564,7 @@ namespace Game.Rules
         double HitPoints(Army a, int u)
         {
             double full = a.count[u] * Balance.HitPoints((Unit)u);
-            bool resting = !a.OnRoad && a.Battle == null && owner[a.From] == a.Owner;
+            bool resting = a.IsFleet ? InHarbour(a) : !a.OnRoad && a.Battle == null && owner[a.From] == a.Owner;
             return resting ? Math.Min(full, a.hp[u] + full * Balance.HealPerHour * (Time - a.since) / Hour) : a.hp[u];
         }
 
@@ -609,7 +619,7 @@ namespace Game.Rules
             a.Battle = null;
             a.alive = false;
             a.stamp++;
-            armies.Remove(a);
+            if (a.IsFleet) fleets.Remove(a); else armies.Remove(a);
         }
     }
 }

@@ -26,7 +26,7 @@ namespace Game
         {
             for (int i = 0; i < Balance.ResourceCount; i++)
             {
-                amounts[i].text = GameText.Number(session.World.StockOf(session.Player, (Resource)i));
+                amounts[i].text = GameText.Short(session.World.StockOf(session.Player, (Resource)i));
                 incomes[i].text = "+" + GameText.Number(session.World.IncomeOf(session.Player, (Resource)i));
             }
         }

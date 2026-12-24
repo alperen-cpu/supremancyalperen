@@ -5,7 +5,7 @@ namespace Game.Rules
 {
     public enum Relation { Peace, Alliance, War }
 
-    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar }
+    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar, NoCoast }
 
     /// <summary>
     /// The whole match: clock, owners, diplomacy, economy and armies. Knows nothing about Unity, so a server can run the same code.
@@ -17,7 +17,7 @@ namespace Game.Rules
         /// <summary>Game time until a captured province fully belongs to its new owner.</summary>
         public const double IntegrationTime = Day;
 
-        enum Job { Integration, Construction, Training, Arrival, Meeting, Round, Lapse, Fall, Flight, End, Nothing }
+        enum Job { Integration, Construction, Training, Arrival, Meeting, Round, Lapse, Fall, Flight, End, Nothing, Barrage, Sail }
 
         struct Scheduled
         {
@@ -56,9 +56,11 @@ namespace Game.Rules
             fallen = new bool[countryCount];
             InitEconomy(provinces);
             InitSea(lanes);
+            InitFleets(lanes);
             InitAir();
             InitArmies();
             Schedule(new Scheduled { at = Balance.MatchLength, job = Job.End });
+            Schedule(new Scheduled { at = Hour, job = Job.Barrage });
         }
 
         public int CountryCount { get; }
@@ -154,9 +156,17 @@ namespace Game.Rules
             {
                 if (job.flight.alive) Land(job.flight);
             }
+            else if (job.job == Job.Barrage) Barrage();
+            else if (job.job == Job.Sail)
+            {
+                if (job.stamp == job.army.stamp) DropAnchor(job.army);
+            }
             else if (job.job == Job.Lapse) DropOffers(o => o.until <= Time);
             else if (job.job == Job.Fall) Fall(p);
-            else if (job.job == Job.End) Win(Largest());
+            else if (job.job == Job.End)
+            {
+                if (!Endless) Win(Largest());
+            }
             else if (job.job == Job.Construction)
             {
                 if (job.stamp == constructionStamp[p]) FinishConstruction(p);

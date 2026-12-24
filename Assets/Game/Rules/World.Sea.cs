@@ -45,7 +45,7 @@ namespace Game.Rules
         }
     }
 
-    /// <summary>Armies board transports by themselves wherever a sea lane leads. There are no warships.</summary>
+    /// <summary>Armies board transports by themselves wherever a sea lane leads. Warships are in World.Fleets.</summary>
     public sealed partial class World
     {
         /// <summary>A port that can be reached by ship.</summary>
@@ -103,6 +103,11 @@ namespace Game.Rules
         /// <summary>Where it is right now, in kilometres.</summary>
         public (double x, double y) PointOf(Army a)
         {
+            if (a.IsFleet)
+            {
+                var left = CourseLeft(a);
+                return (left[0], left[1]);
+            }
             double t = ProgressOf(a);
             var lane = lanes[a.From, a.To];
             if (lane != null) return lane.At(lane.a == a.From ? t : 1 - t);

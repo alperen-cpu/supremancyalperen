@@ -10,13 +10,24 @@ namespace Game
     {
         class Piece
         {
-            public Transform root, plane;
-            public SpriteRenderer sprite, shadow;
+            public Transform root;
+            // The leader and up to two wingmen.
+            public Transform[] planes;
+            public SpriteRenderer[] shadows, trails;
             public TextMeshPro count;
             public float angle;
+            public Vector2 goal;
         }
 
-        const float Size = 10, MaxScale = .2f, MarkRadius = .42f, Kilometre = 1 / 100f;
+        /// <summary>A mark on the radar that lights up when the beam passes.</summary>
+        class Blip
+        {
+            public Transform root;
+            public Material material;
+        }
+
+        const float RadarTurns = .22f, WaySeconds = .05f;
+        const float Size = 7.6f, MaxScale = .2f, MarkRadius = .42f, Kilometre = 1 / 100f;
         const int Order = MapDraw.OrderText + 16;
 
         readonly GameArt art;
@@ -24,8 +35,14 @@ namespace Game
         readonly Dictionary<Flight, Piece> pieces = new();
         readonly List<Flight> gone = new();
         readonly GameObject range;
-        readonly List<GameObject> marks = new();
-        readonly System.Func<GameObject> makeMark;
+        readonly Material radar;
+        readonly List<Blip> bases = new(), targets = new();
+        readonly MeshFilter[] ways = new MeshFilter[2];
+        readonly Mesh bracket, ring;
+        readonly MapDraw draw;
+        readonly Transform[] rings = new Transform[4];
+        readonly Sprite trail;
+        float opened, nextWays;
         int rangeOf = -1;
         World world;
 
@@ -34,17 +51,30 @@ namespace Game
         public MapFlights(MapDraw draw, GameArt art, Transform parent)
         {
             this.art = art;
+            this.draw = draw;
             this.parent = parent;
-            var line = draw.Line(new Color(1f, .84f, .35f, .9f), .02f, 2.6f);
-            range = draw.Add("Menzil", Circle((float)Balance.AirRange * Kilometre), line, MapDraw.OrderSelect + 1, parent).gameObject;
-            var ring = Circle(MarkRadius);
-            makeMark = () => draw.Add("Hedef üs", ring, line, MapDraw.OrderSelect + 1, parent).gameObject;
+            float reach = (float)Balance.AirRange * Kilometre;
+            radar = draw.Radar(reach);
+            var square = new Mesh { name = "Radar", vertices = new[] { new Vector3(-1, -1), new Vector3(-1, 1), new Vector3(1, 1), new Vector3(1, -1) }, triangles = new[] { 0, 1, 2, 0, 2, 3 }, bounds = new Bounds(Vector3.zero, Vector3.one * reach * 3) };
+            range = draw.Add("Radar", square, radar, MapDraw.OrderSelect, parent).gameObject;
+            for (int k = 1; k <= 4; k++)
+            {
+                var km = MapLabels.Text($"{Balance.AirRange * k / 4:0} km", range.transform, 2.6f, new Color(.62f, 1f, .74f, .9f));
+                km.rectTransform.localPosition = new Vector3(0, reach * k / 4 - .16f);
+                km.sortingOrder = MapDraw.OrderSelect + 2;
+                rings[k - 1] = km.transform;
+            }
+            ring = Circle(MarkRadius);
+            bracket = Brackets(MarkRadius * 1.1f);
+            trail = Trail();
+            ways[0] = draw.Add("Uçuş yolu", null, draw.Route(new Color(.25f, .52f, .62f), new Color(.82f, .97f, 1f), 7, .75f, 1.6f), MapDraw.OrderSelect + 1, parent);
+            ways[1] = draw.Add("Düşman uçuşu", null, draw.Route(new Color(.72f, .10f, .06f), new Color(1f, .72f, .55f), 7, .85f, 1.6f), MapDraw.OrderSelect + 1, parent);
             range.SetActive(false);
         }
 
         public void Bind(World match) => world = match;
 
-        static Mesh Circle(float radius)
+        internal static Mesh Circle(float radius)
         {
             var circle = new float[2 * 96];
             for (int i = 0; i < 96; i++)
@@ -58,25 +88,105 @@ namespace Game
             return strip.Build("Çember");
         }
 
-        /// <summary>Draws how far planes reach from this base and rings the bases they can move to; -1 hides it.</summary>
-        public void ShowRange(int province) => rangeOf = province;
+        /// <summary>Four corners around a target.</summary>
+        static Mesh Brackets(float r)
+        {
+            var strip = new StripBuilder();
+            float leg = r * .55f;
+            foreach (var (x, y) in new[] { (1, 1), (-1, 1), (-1, -1), (1, -1) })
+                strip.Add(new[] { x * (r - leg), y * r, x * r, y * r, x * r, y * (r - leg) }, -1, 1, false);
+            return strip.Build("Hedef köşeleri");
+        }
+
+        /// <summary>Two exhaust streaks, hot at the right end.</summary>
+        static Sprite Trail()
+        {
+            const int w = 128, h = 32;
+            var texture = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "Uçak izi", wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float along = (x + .5f) / w, v = (y + .5f) / h, spread = Mathf.Lerp(.11f, .045f, along);
+                    float a = Mathf.Exp(-Mathf.Pow((v - .4f) / spread, 2)) + Mathf.Exp(-Mathf.Pow((v - .6f) / spread, 2));
+                    float hot = Mathf.InverseLerp(.86f, 1, along);
+                    var c = Color.Lerp(new Color(.93f, .95f, .98f), new Color(1f, .62f, .22f), hot);
+                    c.a = Mathf.Clamp01(a) * Mathf.Pow(along, 1.6f) * Mathf.Lerp(.55f, 1, hot);
+                    texture.SetPixel(x, y, c);
+                }
+            texture.Apply(false, true);
+            return Sprite.Create(texture, new Rect(0, 0, w, h), new Vector2(1, .5f), w, 0, SpriteMeshType.FullRect);
+        }
+
+        /// <summary>Opens the radar of this base; -1 closes it.</summary>
+        public void ShowRange(int province)
+        {
+            if (province != rangeOf) opened = Time.unscaledTime;
+            rangeOf = province;
+        }
 
         void DrawRange(System.Func<int, Vector2> center)
         {
             range.SetActive(rangeOf >= 0);
-            int used = 0;
+            int friends = 0, enemies = 0;
             if (rangeOf >= 0)
             {
-                range.transform.localPosition = center(rangeOf);
-                for (int p = 0; p < world.ProvinceCount; p++)
+                float open = Mathf.SmoothStep(0, 1, (Time.unscaledTime - opened) / .45f), clock = Time.unscaledTime - opened;
+                Vector2 middle = center(rangeOf);
+                range.transform.localPosition = middle;
+                radar.SetFloat("_Open", open);
+                radar.SetFloat("_Clock", clock);
+                void Mark(List<Blip> list, ref int used, Mesh mesh, Color color, Vector2 at)
                 {
-                    if (p == rangeOf || world.OwnerOf(p) != Viewer || world.LevelOf(p, Building.Airbase) == 0 || world.AirDistance(rangeOf, p) > Balance.AirRange) continue;
-                    if (used == marks.Count) marks.Add(makeMark());
-                    marks[used].transform.localPosition = center(p);
-                    marks[used++].SetActive(true);
+                    if (used == list.Count)
+                    {
+                        var material = draw.Line(color, .018f, 2.4f);
+                        list.Add(new Blip { material = material, root = draw.Add("Radar izi", mesh, material, MapDraw.OrderSelect + 1, parent).transform });
+                    }
+                    var blip = list[used++];
+                    var d = at - middle;
+                    // The same turn as in MapRadar.shader: bright under the beam, then fading.
+                    float behind = Mathf.Repeat(Mathf.Atan2(d.y, d.x) / (2 * Mathf.PI) + clock * RadarTurns, 1);
+                    float glow = Mathf.Exp(-behind * 4);
+                    color.a = Mathf.Lerp(.5f, 1, glow) * open;
+                    blip.material.color = Color.Lerp(color, new Color(1, 1, 1, color.a), glow * .45f);
+                    blip.material.SetColor("_FadeColor", blip.material.color);
+                    blip.root.localPosition = at;
+                    blip.root.localScale = Vector3.one * (1 + .22f * glow);
+                    blip.root.gameObject.SetActive(true);
+                }
+                for (int p = 0; p < world.ProvinceCount; p++)
+                    if (p != rangeOf && world.OwnerOf(p) == Viewer && world.LevelOf(p, Building.Airbase) > 0 && world.AirDistance(rangeOf, p) <= Balance.AirRange)
+                        Mark(bases, ref friends, ring, new Color(1f, .84f, .35f), center(p));
+                foreach (var a in world.Forces)
+                {
+                    if (!world.AtWar(Viewer, a.Owner) || !world.Sees(Viewer, a)) continue;
+                    var (x, y) = world.PointOf(a);
+                    var at = new Vector2((float)x, (float)y) * Kilometre;
+                    if ((at - middle).magnitude <= Balance.AirRange * Kilometre) Mark(targets, ref enemies, bracket, new Color(1f, .30f, .18f), at);
                 }
             }
-            for (int i = used; i < marks.Count; i++) marks[i].SetActive(false);
+            for (int i = friends; i < bases.Count; i++) bases[i].root.gameObject.SetActive(false);
+            for (int i = enemies; i < targets.Count; i++) targets[i].root.gameObject.SetActive(false);
+        }
+
+        /// <summary>The way each plane still has to go.</summary>
+        void DrawWays(System.Func<int, Vector2> center)
+        {
+            if (Time.unscaledTime < nextWays) return;
+            nextWays = Time.unscaledTime + WaySeconds;
+            var strips = new[] { new StripBuilder(), new StripBuilder() };
+            foreach (var pair in pieces)
+            {
+                var f = pair.Key;
+                if (f.Phase != FlightPhase.Out) continue;
+                Vector2 at = pair.Value.root.localPosition, goal = pair.Value.goal;
+                if ((goal - at).sqrMagnitude > .01f) strips[f.Owner == Viewer ? 0 : 1].Add(new[] { goal.x, goal.y, at.x, at.y }, -1, 1, false);
+            }
+            for (int i = 0; i < ways.Length; i++)
+            {
+                if (ways[i].sharedMesh) Object.Destroy(ways[i].sharedMesh);
+                ways[i].sharedMesh = strips[i].IsEmpty ? null : strips[i].Build("Uçuş yolu");
+            }
         }
 
         public bool Sees(Flight f) => world.Knows(Viewer, f.Owner) || f.Target?.Owner == Viewer;
@@ -84,6 +194,7 @@ namespace Game
         public void Tick(float zoom, System.Func<int, Vector2> center)
         {
             if (world == null) return;
+            foreach (var km in rings) km.localScale = Vector3.one * (zoom / 7.5f);
             DrawRange(center);
             foreach (var pair in pieces) if (!pair.Key.Alive || pair.Key.Phase == FlightPhase.Rearming) gone.Add(pair.Key);
             foreach (var f in gone)
@@ -112,12 +223,25 @@ namespace Game
                 p.root.localScale = Vector3.one * scale;
                 // Low over the airfield, high in between.
                 float height = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t)) * 2.2f + .6f;
-                p.plane.localPosition = new Vector3(0, height);
-                p.plane.localRotation = p.shadow.transform.localRotation = Quaternion.Euler(0, 0, p.angle);
-                p.shadow.transform.localPosition = new Vector3(height * .5f, -height * .5f);
+                p.goal = to;
+                float flown = Vector2.Distance(from, to) * t / scale;
+                var turn = Quaternion.Euler(0, 0, p.angle);
+                for (int i = 0; i < p.planes.Length; i++)
+                {
+                    bool shown = i < f.Count;
+                    p.planes[i].gameObject.SetActive(shown);
+                    p.shadows[i].enabled = shown;
+                    if (!shown) continue;
+                    Vector3 place = turn * new Vector3(i == 0 ? 0 : -Size * .55f, i == 0 ? 0 : i == 1 ? Size * .5f : -Size * .5f);
+                    p.planes[i].localPosition = place + new Vector3(0, height);
+                    p.planes[i].localRotation = p.shadows[i].transform.localRotation = turn;
+                    p.shadows[i].transform.localPosition = place + new Vector3(height * .5f, -height * .5f);
+                    p.trails[i].transform.localScale = new Vector3(Mathf.Min(1.7f, flown / Size), 1.1f, 1);
+                }
                 p.count.rectTransform.localPosition = new Vector3(Size * .42f, height - Size * .38f);
                 p.count.text = f.Count > 1 ? f.Count.ToString() : "";
             }
+            DrawWays(center);
         }
 
         Piece Make(Flight f)
@@ -125,15 +249,20 @@ namespace Game
             var root = new GameObject("Uçak").transform;
             root.SetParent(parent, false);
             root.gameObject.AddComponent<UnityEngine.Rendering.SortingGroup>().sortingOrder = Order;
-            var p = new Piece { root = root };
-            p.shadow = art.Place(art.Of(Icon.Raid), root, Vector2.zero, Size, 0);
-            p.shadow.color = new Color(0, 0, 0, .35f);
-            p.sprite = art.Place(art.Of(Icon.Raid), root, Vector2.zero, Size, 1);
-            p.sprite.color = Color.Lerp(Sides.Of(world, Viewer, f.Owner).Bright(), Color.white, .55f);
-            p.plane = p.sprite.transform;
-            p.count = MapLabels.Text("", root, 34, Color.Lerp(Sides.Of(world, Viewer, f.Owner).Bright(), Color.white, .4f));
+            var p = new Piece { root = root, planes = new Transform[3], shadows = new SpriteRenderer[3], trails = new SpriteRenderer[3] };
+            for (int i = 0; i < 3; i++)
+            {
+                float size = i == 0 ? Size : Size * .82f;
+                p.shadows[i] = art.Place(art.Of(Icon.Raid), root, Vector2.zero, size, 0);
+                p.shadows[i].color = new Color(0, 0, 0, .35f);
+                var sprite = art.Place(art.Of(Icon.Raid), root, Vector2.zero, size, 2);
+                sprite.color = Color.Lerp(Sides.Of(world, Viewer, f.Owner).Bright(), Color.white, .72f);
+                p.planes[i] = sprite.transform;
+                p.trails[i] = art.Place(trail, p.planes[i], new Vector2(-.36f, 0), 1, 1);
+            }
+            p.count = MapLabels.Text("", root, 30, Color.Lerp(Sides.Of(world, Viewer, f.Owner).Bright(), Color.white, .4f));
             p.count.fontStyle = FontStyles.Bold;
-            p.count.sortingOrder = 2;
+            p.count.sortingOrder = 3;
             return p;
         }
     }

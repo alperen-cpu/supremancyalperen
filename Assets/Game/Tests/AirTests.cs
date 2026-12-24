@@ -5,11 +5,11 @@ namespace Game.Tests
 {
     public class AirTests
     {
-        // Üsler 0'da ve 1'de; ülke 0: 0,2  ülke 1: 1,3. 0-1 arası 600 km, 3 menzil dışında
+        // Üsler 0'da ve 1'de; ülke 0: 0,2  ülke 1: 1,3. 0-1 arası 480 km, 3 menzil dışında
         static World New(int planes, int enemyPlanes, int infantry, int tanks = 0)
         {
             var specs = new ProvinceSpec[4];
-            for (int i = 0; i < 4; i++) specs[i] = new ProvinceSpec { owner = i % 2, money = 200, x = new[] { 0, 600, -300, 1000 }[i], neighbors = i == 0 ? new[] { 1, 2 } : i == 1 ? new[] { 0, 3 } : new[] { i - 2 } };
+            for (int i = 0; i < 4; i++) specs[i] = new ProvinceSpec { owner = i % 2, money = 200, x = new[] { 0, 480, -240, 880 }[i], neighbors = i == 0 ? new[] { 1, 2 } : i == 1 ? new[] { 0, 3 } : new[] { i - 2 } };
             specs[1].infantry = infantry;
             specs[1].tanks = tanks;
             specs[3].infantry = 1;
@@ -42,7 +42,7 @@ namespace Game.Tests
             Assert.AreEqual(CommandResult.Ok, w.Strike(0, 0, a, 2));
             Assert.AreEqual(0, w.PlanesReady(0));
             Assert.AreEqual(1, w.HealthOf(a));
-            w.Advance(World.Hour + 1);
+            w.Advance(World.Hour * .8 + 1);
             Assert.AreEqual(1 - 12 / 100d, w.HealthOf(a), 1e-4);
             w.Advance(World.Hour);
             Assert.AreEqual(FlightPhase.Rearming, w.Flights[0].Phase);
@@ -80,7 +80,7 @@ namespace Game.Tests
             int lost = -1;
             w.AirStruck += (_, __, n) => lost = n;
             w.Strike(0, 0, At(w, 1), 2);
-            w.Advance(World.Hour + 1);
+            w.Advance(World.Hour * .8 + 1);
             // 3 savunan 30 hasar verir: 50 candan 20 kalır, bir uçak düşer
             Assert.AreEqual(1, lost);
             Assert.AreEqual(1 - 6 / 100d, w.HealthOf(At(w, 1)), 1e-4);
@@ -131,7 +131,7 @@ namespace Game.Tests
         [Test]
         public void PlanesMoveToAnotherBaseAndRearm()
         {
-            var w = Bases(600);
+            var w = Bases(450);
             Assert.AreEqual(CommandResult.NeedsBuilding, w.Transfer(0, 0, 1, 2));
             Assert.AreEqual(CommandResult.NotYours, w.Transfer(0, 0, 2, 1));
             w.Advance(World.Hour * 12);
@@ -151,13 +151,13 @@ namespace Game.Tests
         [Test]
         public void MovingPlanesNeedRangeAndTurnBackWhenTheBaseFalls()
         {
-            var far = Bases(900);
+            var far = Bases(550);
             far.Advance(World.Hour * 12);
             far.Build(0, 1, Building.Airbase);
             far.Advance(World.Hour * 12);
             Assert.AreEqual(CommandResult.TooFar, far.Transfer(0, 0, 1, 1));
 
-            var w = Bases(600);
+            var w = Bases(450);
             w.Advance(World.Hour * 12);
             w.Build(0, 1, Building.Airbase);
             w.Advance(World.Hour * 12);

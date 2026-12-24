@@ -41,7 +41,8 @@ namespace Game
         const float TextPadding = .2f;
         const float FadeIn = .028f, FullIn = .045f, FullOut = .16f, FadeOut = .26f;
 
-        const float IconSize = 8f, IconBottom = 1.7f, FlagWidth = 4.2f, CountryFlag = 1.9f;
+        const int PerRow = 3;
+        const float BuildingSize = 5.4f, PlaneSize = 6.4f, IconSize = 8f, IconBottom = 1.7f, FlagWidth = 4.2f, CountryFlag = 1.9f;
 
         readonly List<City> cities = new();
         readonly City[] byProvince;
@@ -53,6 +54,9 @@ namespace Game
         readonly List<Rect> placed = new();
         readonly HashSet<int> gone = new();
         readonly float cityLabelZoom, capitalLabelZoom;
+
+        /// <summary>The province whose buildings find room first; -1 for none.</summary>
+        public int Selected { get; set; } = -1;
 
         public MapLabels(MapData data, Transform parent, MapDraw draw, GameArt art, float cityZoom, float capitalZoom)
         {
@@ -144,22 +148,22 @@ namespace Game
             c.icons.transform.SetParent(c.root, false);
             c.iconArea = army ? new Vector2(IconSize, MapArmies.Height) : Vector2.zero;
 
-            Row(c, levels, (i, at) =>
+            Row(c, levels, BuildingSize, (i, at) =>
             {
-                art.Place(art.Of((Building)i), c.icons.transform, at, IconSize, MapDraw.OrderText);
+                art.Place(art.Of((Building)i), c.icons.transform, at, BuildingSize, MapDraw.OrderText);
                 for (int k = 0; k < levels[i]; k++)
                 {
-                    var p = at + new Vector2((k - (levels[i] - 1) / 2f) * 1.2f, -IconSize * .42f);
-                    Pip(c.icons, pipBack, 1, p, 1.4f);
-                    Pip(c.icons, pipFront, 2, p, .95f);
+                    var p = at + new Vector2((k - (levels[i] - 1) / 2f) * 1.05f, -BuildingSize * .42f);
+                    Pip(c.icons, pipBack, 1, p, 1.2f);
+                    Pip(c.icons, pipFront, 2, p, .8f);
                 }
             });
-            Row(c, units, (i, at) =>
+            Row(c, units, PlaneSize, (i, at) =>
             {
-                art.Place(art.Of((Unit)i), c.icons.transform, at, IconSize, MapDraw.OrderText);
-                var count = Text(units[i].ToString(), c.icons.transform, 42, Color.white);
+                art.Place(art.Of((Unit)i), c.icons.transform, at, PlaneSize, MapDraw.OrderText);
+                var count = Text(units[i].ToString(), c.icons.transform, 32, Color.white);
                 count.fontStyle = FontStyles.Bold;
-                count.rectTransform.localPosition = at + new Vector2(IconSize * .32f, -IconSize * .28f);
+                count.rectTransform.localPosition = at + new Vector2(PlaneSize * .36f, -PlaneSize * .26f);
                 count.sortingOrder = MapDraw.OrderText + 3;
             });
             return true;
@@ -171,19 +175,21 @@ namespace Game
             return true;
         }
 
-        static void Row(City c, int[] amounts, System.Action<int, Vector2> place)
+        /// <summary>Rows of at most <see cref="PerRow"/> pictures, stacked on what the city shows already.</summary>
+        static void Row(City c, int[] amounts, float size, System.Action<int, Vector2> place)
         {
             int count = 0;
             foreach (int a in amounts) if (a > 0) count++;
             if (count == 0) return;
-            var at = new Vector2(-(count - 1) * IconSize / 2, IconBottom + c.iconArea.y + IconSize / 2);
+            int rows = (count + PerRow - 1) / PerRow, k = 0;
             for (int i = 0; i < amounts.Length; i++)
             {
                 if (amounts[i] == 0) continue;
-                place(i, at);
-                at.x += IconSize;
+                int row = k / PerRow, inRow = Mathf.Min(PerRow, count - row * PerRow);
+                place(i, new Vector2((k % PerRow - (inRow - 1) / 2f) * size, IconBottom + c.iconArea.y + (rows - row - .5f) * size));
+                k++;
             }
-            c.iconArea = new Vector2(Mathf.Max(c.iconArea.x, count * IconSize), c.iconArea.y + IconSize);
+            c.iconArea = new Vector2(Mathf.Max(c.iconArea.x, Mathf.Min(count, PerRow) * size), c.iconArea.y + rows * size);
         }
 
         void Pip(GameObject under, Material material, int order, Vector2 at, float size)
@@ -208,14 +214,16 @@ namespace Game
             {
                 bool show = zoom < (c.capital ? capitalLabelZoom : cityLabelZoom);
                 if (c.root.gameObject.activeSelf != show) c.root.gameObject.SetActive(show);
+                if (c.army) placed.Add(Above(c, 0, new Vector2(IconSize, MapArmies.Height), scale));
                 if (!show) continue;
                 c.root.localScale = Vector3.one * scale;
                 var marker = (c.capital ? new Vector2(FlagWidth, FlagWidth * .75f) : Vector2.one * 1.6f) * scale;
                 placed.Add(new Rect((Vector2)c.root.localPosition - marker / 2, marker));
-                if (c.iconArea.x <= 0) continue;
-                var icons = c.iconArea * scale;
-                placed.Add(new Rect((Vector2)c.root.localPosition + new Vector2(-icons.x / 2, IconBottom * scale), icons));
             }
+            // Buildings that would cover a neighbour's stay hidden until the player zooms in or picks the province.
+            if (Selected >= 0) PlaceIcons(byProvince[Selected], scale);
+            foreach (var c in cities)
+                if (Selected < 0 || c != byProvince[Selected]) PlaceIcons(c, scale);
             foreach (var c in countryLabels)
             {
                 float relative = c.text.fontSize / 6.5f / zoom;
@@ -236,6 +244,34 @@ namespace Game
                 if (c.capital && c.root.gameObject.activeSelf) PlaceCity(c, scale);
             foreach (var c in cities)
                 if (!c.capital && c.root.gameObject.activeSelf) PlaceCity(c, scale);
+        }
+
+        static Rect Above(City c, float from, Vector2 size, float scale) =>
+            new((Vector2)c.root.localPosition + new Vector2(-size.x / 2, IconBottom + from) * scale, size * scale);
+
+        void PlaceIcons(City c, float scale)
+        {
+            if (!c.icons || !c.root.gameObject.activeSelf) return;
+            float from = c.army ? MapArmies.Height : 0;
+            var size = c.iconArea - new Vector2(0, from);
+            bool show = size.y > .1f && Reserve(Above(c, from + .1f, size - new Vector2(0, .1f), scale));
+            if (c.icons.activeSelf != show) c.icons.SetActive(show);
+        }
+
+        /// <summary>A name half under an army is worse than none.</summary>
+        public void Cover(IReadOnlyList<Rect> armies)
+        {
+            foreach (var c in cities)
+            {
+                if (!c.root.gameObject.activeSelf || !c.label.enabled) continue;
+                float scale = c.root.localScale.x;
+                var size = c.size * (.8f * scale);
+                var box = new Rect((Vector2)c.root.localPosition + (Vector2)c.label.rectTransform.localPosition * scale - size / 2, size);
+                bool under = false;
+                for (int i = 0; i < armies.Count && !under; i++) under = armies[i].Overlaps(box);
+                float alpha = under ? 0 : 1;
+                if (c.label.alpha != alpha) c.label.alpha = alpha;
+            }
         }
 
         void PlaceCity(City c, float scale)

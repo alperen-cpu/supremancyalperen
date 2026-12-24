@@ -7,13 +7,16 @@ namespace Game
     public static class GameText
     {
         static readonly NumberFormatInfo Numbers = new() { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
-        static readonly string[] Buildings = { "Sanayi", "Kışla", "Tank fabrikası", "Hava üssü", "Tahkimat" };
-        static readonly string[] Units = { "Piyade", "Tank", "Uçak" };
+        static readonly string[] Buildings = { "Sanayi", "Kışla", "Tank fabrikası", "Hava üssü", "Tahkimat", "Tersane" };
+        static readonly string[] Units = { "Piyade", "Tank", "Uçak", "Topçu", "Hava sav.", "Savaş gem." };
 
         public static string Of(Building b) => Buildings[(int)b];
         public static string Of(Unit u) => Units[(int)u];
 
         public static string Number(double value) => System.Math.Floor(value + 1e-6).ToString("#,0", Numbers);
+
+        /// <summary>Millions are cut short so that they fit the top bar.</summary>
+        public static string Short(double value) => value < 1e6 ? Number(value) : (System.Math.Floor(value / 1e4) / 100).ToString("0.##", Numbers) + " mn";
 
         public static string Duration(double seconds)
         {

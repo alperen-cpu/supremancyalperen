@@ -15,7 +15,7 @@ namespace Game
         }
 
         // Uçak ordu yürüyüşüne katılmaz.
-        static readonly Unit[] Kinds = { Unit.Infantry, Unit.Tank };
+        static readonly Unit[] Kinds = { Unit.Infantry, Unit.Tank, Unit.Artillery, Unit.AirDefence, Unit.Warship };
 
         readonly GameSession session;
         readonly MapData data;
@@ -113,9 +113,9 @@ namespace Game
                 if (known[i] != Army.CountOf((Unit)i)) { SendAll(); break; }
 
             UiParts.SetPicture(flag, art.Flag(Army.Owner));
-            title.text = Army.OnRoad ? $"{Name(Army.From)} → {Name(Army.Target)}" : Name(Army.From);
+            title.text = Army.IsFleet ? (Army.UnderWay ? "→ " : "") + Name(Army.From) + " açıkları" : Army.OnRoad ? $"{Name(Army.From)} → {Name(Army.Target)}" : Name(Army.From);
             var side = Sides.Of(w, session.Player, Army.Owner);
-            status.text = data.countries[Army.Owner].name + (side == Side.Own ? " ordusu" : side == Side.Ally ? " · Müttefik ordu" : " · Düşman ordu");
+            status.text = data.countries[Army.Owner].name + (Army.IsFleet ? side == Side.Own ? " donanması" : side == Side.Ally ? " · Müttefik donanma" : " · Düşman donanma" : side == Side.Own ? " ordusu" : side == Side.Ally ? " · Müttefik ordu" : " · Düşman ordu");
             double boarding = w.BoardingLeft(Army);
             if (w.AtSea(Army)) status.text += boarding > 0 ? $" · Gemiye biniyor, {GameText.Duration(boarding)}" : " · Denizde";
             status.style.color = Color.Lerp(side.Bright(), Color.white, .25f);
@@ -124,7 +124,7 @@ namespace Game
             health.EnableInClassList("order-fill--low", share < .4f);
             healthText.text = "%" + Mathf.RoundToInt(share * 100);
 
-            bool canSplit = mine && !fighting && !Army.OnRoad && Army.Size > 1;
+            bool canSplit = mine && !fighting && !Army.OnRoad && !Army.UnderWay && Army.Size > 1;
             foreach (var u in Kinds)
             {
                 int i = (int)u, have = Army.CountOf(u);
@@ -136,13 +136,16 @@ namespace Game
             UiParts.Show(foes, fighting);
             if (fighting) RefreshFoes(w);
 
-            UiParts.Show(road, mine && Army.OnRoad && !fighting);
+            UiParts.Show(road, mine && (Army.OnRoad || Army.UnderWay) && !fighting);
             double left = w.TimeLeft(Army);
             roadTime.text = GameText.Duration(left);
             roadClock.text = session.ClockText(w.Time + left);
             UiParts.Show(hint, mine);
-            hint.text = fighting ? "Çekilmek için güvenli bir yere dokun, çıkarken bir tur hasar yersin" : w.AtSea(Army) ? "Denizde iki kat hasar yer, uçaklara dikkat et" : "Göndermek için haritada hedefe dokun";
-            UiParts.Show(province, mine && !Army.OnRoad && w.OwnerOf(Army.From) == Army.Owner);
+            hint.text = Army.IsFleet ? $"Göndermek için denize ya da limana dokun\nDenizde {Balance.FleetRange:0}, kıyıda {Balance.CoastRange:0} km içindeki düşmanı her saat vurur" + (share < .995f ? w.InHarbour(Army) ? "\nLimanda onarılıyor" : "\nKendi limanında onarılır" : "") : fighting ? "Çekilmek için güvenli bir yere dokun, çıkarken bir tur hasar yersin" : w.AtSea(Army) ? "Denizde iki kat hasar yer, uçaklara dikkat et" : "Göndermek için haritada hedefe dokun";
+            if (Army.CountOf(Unit.Artillery) > 0) hint.text += $"\nTopçu dururken {Balance.ShellRange:0} km içindeki en yakın düşmanı her saat vurur";
+            // What a crowd loses is told where the player can still split it.
+            hint.text += Army.Size > Balance.CrowdFrom ? $"\n{Balance.CrowdFrom} birlikten sonrası çeyrek güçle vurur · Bakım {Army.Size * (Army.IsFleet ? Balance.WarshipUpkeep : Balance.Upkeep):0} para/saat" : $"\nBakım {Army.Size * (Army.IsFleet ? Balance.WarshipUpkeep : Balance.Upkeep):0} para/saat";
+            UiParts.Show(province, mine && !Army.IsFleet && !Army.OnRoad && w.OwnerOf(Army.From) == Army.Owner);
         }
 
         void RefreshFoes(World w)

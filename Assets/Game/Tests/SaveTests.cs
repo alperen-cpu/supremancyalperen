@@ -33,6 +33,33 @@ namespace Game.Tests
             }
         }
 
+        // Biten maç da kaydedilir; açılınca kaldığı yerden sürebilmeli.
+        [Test]
+        public void AFinishedMatchCanBeSavedAndGoOn([Range(1, 3)] int seed)
+        {
+            var a = Map(seed);
+            var x = Brains(a, seed);
+            x.Advance(Balance.MatchLength * 2);
+            Assert.GreaterOrEqual(a.Winner, 0);
+            var level = (Difficulty)(seed % 3);
+            for (int part = 0; part < 2; part++)
+            {
+                var save = Snapshot.Save(a, x, 0, level);
+                var b = Map(seed);
+                var y = new Bots(b, BotTests.Playable, c => c == 0, level, seed + 1000);
+                Snapshot.Load(save, b, y);
+                Assert.AreEqual((a.Winner, a.Champion), (b.Winner, b.Champion));
+                a.Resume();
+                b.Resume();
+                Assert.IsTrue(a.Endless);
+                double before = a.Time;
+                x.Advance(World.Day * 2);
+                y.Advance(World.Day * 2);
+                Assert.AreEqual(before + World.Day * 2, a.Time, 1e-3);
+                CollectionAssert.AreEqual(Snapshot.Save(a, x, 0, level), Snapshot.Save(b, y, 0, level));
+            }
+        }
+
         [Test]
         public void DamagedOrForeignSavesAreTurnedDown()
         {

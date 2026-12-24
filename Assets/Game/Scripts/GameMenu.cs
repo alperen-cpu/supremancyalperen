@@ -21,16 +21,20 @@ namespace Game
         [SerializeField] GameHud hud;
         [SerializeField] GameAudio sound;
         [SerializeField] GameArt art;
+        [SerializeField, Tooltip("Game/MenuMap")] Shader mapShader;
 
         VisualElement screen, menu;
         VisualElement[] pages;
         Button resume, start;
-        MenuScene scene;
+        /// <summary>Made when the menu first opens; a new match starts without it.</summary>
+        MenuMap scene;
+        MenuShade shade;
         CountryMap countryMap;
         VisualElement root;
         int choice = -1;
         /// <summary>The player has been told that a running match will be lost.</summary>
         bool warned;
+        bool won;
 
         /// <summary>The menu covers the map.</summary>
         public bool IsOpen { get; private set; }
@@ -44,13 +48,13 @@ namespace Game
             screen = root.Q("screen");
             menu = root.Q("menu");
             pages = new[] { root.Q("menuMain"), root.Q("menuCountries"), root.Q("menuSettings"), root.Q("menuHelp"), root.Q("menuResult") };
-            scene = new MenuScene(root.Q("menuScene"), sound);
-            root.Q<Label>("version").text = "Geliştirme sürümü";
-            foreach (var (box, icon) in new[] { ("resumeIcon", Icon.Capture), ("newIcon", Icon.War), ("helpIcon", Icon.Manpower), ("settingsIcon", Icon.Hammer) })
-                UiParts.SetPicture(root.Q(box), art.Of(icon));
+            shade = new MenuShade();
+            menu.Insert(0, shade);
             resume = root.Q<Button>("resumeButton");
+            resume.Add(new PlayMark());
+            root.Q<Label>("newInfo").text = $"{System.Array.FindAll(map.Data.countries, c => c.playable).Length} ülke";
             start = root.Q<Button>("startButton");
-            resume.clicked += Close;
+            resume.clicked += Continue;
             start.clicked += StartChosen;
             root.Q<Button>("newButton").clicked += () => Show(1);
             root.Q<Button>("settingsButton").clicked += () => Show(2);
@@ -66,9 +70,10 @@ namespace Game
             Volume(root.Q<Slider>("effectSlider"), sound.Effects, v => sound.Effects = v);
             FillCountries(root.Q("countryList"));
             FillLevels(root.Q("levels"));
-            root.Q<Button>("resultMap").clicked += Close;
+            root.Q<Button>("resultMap").clicked += Continue;
             root.Q<Button>("resultNew").clicked += () => Show(1);
-            session.World.MatchWon += winner => ShowResult(winner == session.Player ? "ZAFER" : "YENİLDİN", map.Data.countries[winner].name + (session.World.CountProvinces(winner) >= Balance.VictoryProvinces ? $" {Balance.VictoryProvinces} eyalete ulaştı" : " süre dolunca en büyük ülkeydi"), winner);
+            // Shown from Update: the event comes in the middle of a step, too early to save the match.
+            session.World.MatchWon += _ => won = true;
             session.World.CountryFell += country =>
             {
                 if (country == session.Player) ShowResult("ELENDİN", "Son eyaletini kaybettin", country);
@@ -86,7 +91,25 @@ namespace Game
             {
                 if (session.Playing) LookHome();
                 Open();
+                won = session.Playing && session.World.Winner >= 0;
             }
+        }
+
+        void ShowWinner()
+        {
+            int winner = session.World.Winner;
+            ShowResult(winner == session.Player ? "ZAFER" : "YENİLDİN", map.Data.countries[winner].name + (session.World.CountProvinces(winner) >= Balance.VictoryProvinces ? $" {Balance.VictoryProvinces} eyalete ulaştı" : " süre dolunca en büyük ülkeydi"), winner);
+        }
+
+        /// <summary>Back to the map. A match that has been won goes on without an end.</summary>
+        void Continue()
+        {
+            if (session.World.Winner >= 0)
+            {
+                session.World.Resume();
+                session.Save();
+            }
+            Close();
         }
 
         void LookHome()
@@ -138,8 +161,8 @@ namespace Game
             root.Q<Label>("resultText").text = $"{text} · {session.ClockText()}";
             UiParts.SetPicture(root.Q("resultFlag"), art.Flag(flag));
             Standings.Fill(root.Q("resultList"), session, map.Data, art);
-            // Someone who is out may go on watching the others.
-            root.Q<Button>("resultMap").text = session.World.Winner >= 0 ? "HARİTAYA BAK" : "İZLEMEYE DEVAM";
+            // Someone who is out may go on watching the others, everybody else may play on.
+            root.Q<Button>("resultMap").text = session.World.HasFallen(session.Player) ? "İZLEMEYE DEVAM" : "OYNAMAYA DEVAM ET";
             sound.PlayResult(title == "ZAFER");
             Show(4);
         }
@@ -214,6 +237,8 @@ namespace Game
             root.Q<Label>("detailInfo").text = $"{count} eyalet · {GameText.Number(area)} km²";
             var resources = root.Q("detailResources");
             resources.Clear();
+            UiParts.Picture(resources, art.Of(Rules.Resource.Money), "yield-icon");
+            UiParts.Text(resources, "+" + GameText.Number(Balance.CountryIncome(Rules.Resource.Money) * data.countries[country].Share), "yield-text");
             for (int i = 0; i < kinds.Length; i++)
             {
                 if (kinds[i] == 0) continue;
@@ -230,12 +255,17 @@ namespace Game
                 (Icon.Barracks, "Eyaletine dokun, kışla ya da tank fabrikası kur, sonra birlik yetiştir."),
                 (Icon.War, "Karanlık ülkenin ordusunu göremezsin. Savaş ilan edince ortaya çıkar."),
                 (Icon.Tank, "Orduna dokun, sonra hedefe dokun. Düşmanla karşılaşınca her saat bir tur savaşılır."),
+                (Icon.Manpower, $"Her birlik saatte {Balance.Upkeep:0} para bakım ister. Bir savaşta tarafın {Balance.CrowdFrom} birlikten sonrası çeyrek güçle vurur."),
                 (Icon.Ship, "Kıyıdan kıyıya ordu kendiliğinden gemiye biner: 2 saat biniş, denizde iki kat hasar."),
-                (Icon.Plane, "Hava üssündeki uçaklar 800 km içindeki orduyu bir kez vurup döner. Başka üssüne dokunursan oraya taşınır."),
+                (Icon.Plane, $"Hava üssündeki uçaklar {Balance.AirRange:0} km içindeki orduyu bir kez vurup döner. Başka üssüne dokunursan oraya taşınır."),
+                (Icon.Artillery, $"Topçu dururken {Balance.ShellRange:0} km içindeki en yakın düşmanı her saat vurur. Yakalanırsa zayıftır, yanına asker koy."),
+                (Icon.AirDefence, "Hava savunması bulunduğu yerdeki orduları korur, uçakları bomba atmadan düşürür."),
+                (Icon.Shipyard, "Tersane yalnız kıyı eyaletine kurulur. Yaralı gemi kendi limanında onarılır."),
+                (Icon.Warship, $"Savaş gemisi denizde {Balance.FleetRange:0}, kıyıda {Balance.CoastRange:0} km içindeki düşmanı vurur. Denizde istediğin yerde bekler."),
                 (Icon.Fort, "Tahkimat savunanı korur. Yaralı ordu kendi toprağında yavaşça toparlanır."),
                 (Icon.Capture, "Savunması kalmayan eyalet senin olur, tam verim için bir gün geçmesi gerekir."),
                 (Icon.Alliance, "Barış ve ittifak için karşı tarafın kabul etmesi gerekir. İlk gün botlar saldırmaz."),
-                (Icon.Crown, $"{Balance.VictoryProvinces} eyalete ilk ulaşan kazanır. {Balance.MatchLength / World.Day:0} oyun günü dolarsa en büyük ülke kazanır."),
+                (Icon.Crown, $"{Balance.VictoryProvinces} eyalete ilk ulaşan kazanır. {Balance.MatchLength / World.Day:0} oyun günü dolarsa en büyük ülke kazanır. Maç bitince istersen süresiz devam edersin."),
                 (Icon.Hammer, $"Normal hızda saat gerçeğin {Balance.ClockRate:0} katı akar. Son eyaletini kaybeden elenir.")
             })
             {
@@ -247,12 +277,18 @@ namespace Game
 
         void Update()
         {
+            if (won)
+            {
+                won = false;
+                ShowWinner();
+            }
             if (IsOpen) scene.Tick(Mathf.Min(Time.unscaledDeltaTime, .1f));
         }
 
         void Show(int page)
         {
             warned = false;
+            shade.Full = page != 0;
             start.text = "SAVAŞA BAŞLA";
             start.RemoveFromClassList("menu-item--warn");
             for (int i = 0; i < pages.Length; i++)
@@ -272,7 +308,16 @@ namespace Game
             UiParts.Show(menu, true);
             UiParts.Show(screen, false);
             UiParts.Show(resume, session.Playing);
-            if (session.Playing) root.Q<Label>("resumeButtonInfo").text = $"{map.Data.countries[session.Player].name} · {session.ClockText()} · {session.World.CountProvinces(session.Player)} eyalet";
+            root.Q("newButton").EnableInClassList("line--first", !session.Playing);
+            if (session.Playing)
+            {
+                int own = session.World.CountProvinces(session.Player);
+                UiParts.SetPicture(root.Q("resumeFlag"), art.Flag(session.Player));
+                root.Q<Label>("resumeInfo").text = $"{map.Data.countries[session.Player].name} · {session.DayText()}\n{own} / {session.Goal} eyalet";
+                root.Q("resumeFill").style.width = Length.Percent(Mathf.Clamp01((float)own / session.Goal) * 100);
+            }
+            scene ??= new MenuMap(map.Data, session, art, sound, mapShader, mapCamera.GetComponent<Camera>());
+            scene.Show(true);
             Show(0);
         }
 
@@ -280,6 +325,7 @@ namespace Game
         {
             IsOpen = false;
             session.Paused = false;
+            scene?.Show(false);
             UiParts.Show(menu, false);
             UiParts.Show(screen, true);
         }

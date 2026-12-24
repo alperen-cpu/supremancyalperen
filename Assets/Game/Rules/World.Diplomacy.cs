@@ -39,7 +39,12 @@ namespace Game.Rules
 
         public IReadOnlyList<Offer> Offers => offers;
         /// <summary>The country that won, or -1 while the match is on. After that nothing moves any more.</summary>
+        /// <summary>Set while the match stands still because somebody won.</summary>
         public int Winner { get; private set; } = -1;
+        /// <summary>Who won before the match went on without an end.</summary>
+        public int Champion { get; private set; } = -1;
+        /// <summary>The match has been won and goes on for its own sake; nobody can win it again.</summary>
+        public bool Endless => Champion >= 0;
         public bool HasFallen(int country) => fallen[country];
 
         public bool HasOffer(int from, int to) => offers.Exists(o => o.from == from && o.to == to);
@@ -93,7 +98,7 @@ namespace Game.Rules
         /// <summary>After a province changed hands: did somebody win, did somebody lose everything?</summary>
         void Judge(int loser, int taker)
         {
-            if (CountProvinces(taker) >= Balance.VictoryProvinces)
+            if (!Endless && CountProvinces(taker) >= Balance.VictoryProvinces)
                 Win(taker);
             // On its own turn, so that the army that took the last province finishes its step first.
             else if (CountProvinces(loser) == 0) Schedule(new Scheduled { at = Time, job = Job.Fall, province = loser });
@@ -103,6 +108,17 @@ namespace Game.Rules
         {
             Winner = country;
             MatchWon?.Invoke(country);
+        }
+
+        /// <summary>Lets a won match go on, without a goal or a time limit.</summary>
+        public void Resume()
+        {
+            if (Winner < 0) return;
+            Champion = Winner;
+            Winner = -1;
+            // The province that won the match may have been somebody's last.
+            for (int c = 0; c < CountryCount; c++)
+                if (!fallen[c] && CountProvinces(c) == 0) Schedule(new Scheduled { at = Time, job = Job.Fall, province = c });
         }
 
         /// <summary>Game seconds until the largest country wins.</summary>
@@ -124,7 +140,7 @@ namespace Game.Rules
         {
             if (fallen[country] || CountProvinces(country) > 0) return;
             fallen[country] = true;
-            foreach (var a in armies.ToArray())
+            foreach (var a in new System.Collections.Generic.List<Army>(Forces))
                 if (a.Owner == country) Destroy(a);
             foreach (var f in flights.ToArray())
                 if (f.Owner == country) Lose(f);

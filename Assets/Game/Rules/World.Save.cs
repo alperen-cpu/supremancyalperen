@@ -34,6 +34,7 @@ namespace Game.Rules
         {
             Time = s.Number(Time);
             Winner = s.Int(Winner);
+            Champion = s.Version < 4 ? -1 : s.Int(Champion);
             s.All(owner);
             s.All(core);
             s.All(stamp);
@@ -44,7 +45,9 @@ namespace Game.Rules
             s.List(offers, o => new Offer(s.Int(o.from), s.Int(o.to), (Relation)s.Int((int)o.wants), s.Number(o.until)));
 
             s.All(stock);
-            s.All(levels);
+            int buildings = s.Version < 3 ? 5 : Balance.BuildingCount;
+            for (int p = 0; p < owner.Length; p++)
+                for (int b = 0; b < buildings; b++) levels[p, b] = s.Int(levels[p, b]);
             Sync(s, construction);
             Sync(s, training);
             s.All(constructionStamp);
@@ -55,9 +58,17 @@ namespace Game.Rules
 
             nextArmy = s.Int(nextArmy);
             s.List(armies, a => Sync(s, a));
+            if (s.Version >= 3) s.List(fleets, a =>
+            {
+                a = Sync(s, a);
+                a.course ??= new List<double>();
+                s.List(a.course, s.Number);
+                return a;
+            });
             s.List(battles, b => Sync(s, b));
             s.List(flights, f => Sync(s, f));
             s.List(queue, j => Sync(s, j));
+            if (s.Loading && s.Version < 2) Schedule(new Scheduled { at = (Math.Floor(Time / Hour) + 1) * Hour, job = Job.Barrage });
             if (s.Loading) UpdateIncome();
         }
 
@@ -74,8 +85,9 @@ namespace Game.Rules
             a.From = s.Int(a.From);
             a.To = s.Int(a.To);
             a.Origin = s.Int(a.Origin);
-            s.All(a.hp);
-            s.All(a.count);
+            int kinds = s.Version < 2 ? 3 : s.Version < 3 ? 5 : Balance.UnitCount;
+            for (int u = 0; u < kinds; u++) a.hp[u] = s.Number(a.hp[u]);
+            for (int u = 0; u < kinds; u++) a.count[u] = s.Int(a.count[u]);
             s.List(a.path, s.Int);
             a.start = s.Number(a.start);
             a.end = s.Number(a.end);
@@ -110,7 +122,7 @@ namespace Game.Rules
                 int foe = s.Int(f.Target?.Owner ?? 0);
                 f.Target ??= new Army(-1, foe, 0) { alive = false };
             }
-            else f.Target = Place(s, armies, f.Target);
+            else f.Target = PlaceForce(s, f.Target);
             f.Count = s.Int(f.Count);
             f.Phase = (FlightPhase)s.Int((int)f.Phase);
             f.X = s.Number(f.X);
@@ -136,11 +148,18 @@ namespace Game.Rules
                 province = s.Int(j.province),
                 stamp = s.Int(j.stamp),
                 otherStamp = s.Int(j.otherStamp),
-                army = Place(s, armies, j.army),
+                army = PlaceForce(s, j.army),
                 other = Place(s, armies, j.other),
                 battle = Place(s, battles, j.battle),
                 flight = Place(s, flights, j.flight)
             };
+        }
+
+        /// <summary>An army like any other reference, or a fleet, counted down from -2.</summary>
+        Army PlaceForce(Archive s, Army a)
+        {
+            int i = s.Int(a == null ? -1 : a.IsFleet ? -2 - fleets.IndexOf(a) : armies.IndexOf(a));
+            return i == -1 ? null : i < 0 ? fleets[-2 - i] : armies[i];
         }
 
         /// <summary>A reference, kept as the place in its list; -1 stands for none.</summary>

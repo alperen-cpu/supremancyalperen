@@ -1,3 +1,4 @@
+using System.Linq;
 using Game.Rules;
 using NUnit.Framework;
 
@@ -39,6 +40,24 @@ namespace Game.Tests
             var left = At(w, 2);
             return ((at - end.Started) / World.Hour, left?.CountOf(Unit.Infantry) ?? 0, left?.CountOf(Unit.Tank) ?? 0, w.OwnerOf(2));
         }
+
+        [Test]
+        public void UnitsBeyondTheCrowdFightAtAQuarter()
+        {
+            Assert.AreEqual(1, Balance.Massed(20));
+            Assert.AreEqual(35, Balance.Massed(80) * 80, 1e-9);
+            // 80 piyadenin ilk turu 35 piyadelik vurur.
+            var w = New(80, 0, 40);
+            w.SetRelation(0, 1, Relation.War);
+            Go(w, At(w, 1), 2);
+            while (w.Battles.Count == 0) w.Advance(World.Hour / 4);
+            w.Advance(World.Hour * 1.1);
+            double lost = 40 * Balance.HitPoints(Unit.Infantry) - Hp(w.Armies.First(a => a.Owner == 1));
+            Assert.AreEqual(0, lost % (35 * Balance.Fire(Unit.Infantry, Unit.Infantry, true)), 1e-6);
+            Assert.Greater(lost, 0);
+        }
+
+        static double Hp(Army a) { double sum = 0; foreach (double h in a.hp) sum += h; return sum; }
 
         [Test]
         public void EqualInfantryFavoursTheDefender() => Assert.AreEqual((7d, 3, 0, 1), Storm(New(5, 0, 5)));
@@ -141,8 +160,8 @@ namespace Game.Tests
         {
             var w = New(5, 2);
             var a = At(w, 1);
-            Assert.AreEqual(CommandResult.Invalid, w.Move(0, a, 0, new[] { 6, 0, 0 }, out _));
-            Assert.AreEqual(CommandResult.Ok, w.Move(0, a, 0, new[] { 2, 1, 0 }, out var part));
+            Assert.AreEqual(CommandResult.Invalid, w.Move(0, a, 0, new[] { 6, 0, 0, 0, 0, 0 }, out _));
+            Assert.AreEqual(CommandResult.Ok, w.Move(0, a, 0, new[] { 2, 1, 0, 0, 0, 0 }, out var part));
             Assert.AreNotSame(a, part);
             Assert.AreEqual(4, a.Size);
             Assert.AreEqual(3, part.Size);
@@ -224,7 +243,7 @@ namespace Game.Tests
             var w = New(5, 0, 5);
             w.SetRelation(0, 1, Relation.War);
             var a = At(w, 1);
-            w.Move(0, a, 2, new[] { 3, 0, 0 }, out _);
+            w.Move(0, a, 2, new[] { 3, 0, 0, 0, 0, 0 }, out _);
             w.Advance(World.Hour * 1.5);
             Go(w, a, 2);
             w.Advance(World.Hour * 5.2);

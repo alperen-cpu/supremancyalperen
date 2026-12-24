@@ -114,6 +114,9 @@ namespace Game
             var w = session.World;
             var building = w.ConstructionOf(province);
             var unit = w.TrainingOf(province);
+            bool coast = w.HasHarbour(province);
+            UiParts.Show(buildings[(int)Building.Shipyard].button, coast);
+            UiParts.Show(units[(int)Unit.Warship].button, coast);
             for (int i = 0; i < buildings.Length; i++)
             {
                 int level = w.LevelOf(province, (Building)i);

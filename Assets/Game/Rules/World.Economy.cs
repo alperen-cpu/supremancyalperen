@@ -41,13 +41,39 @@ namespace Game.Rules
 
         public double StockOf(int country, Resource r) => stock[country, (int)r];
         /// <summary>Per game hour.</summary>
-        public double IncomeOf(int country, Resource r) => income[country, (int)r];
+        /// <summary>What comes in per game hour, after the upkeep of the troops.</summary>
+        public double IncomeOf(int country, Resource r) => income[country, (int)r] - (r == Resource.Money ? UpkeepOf(country) : 0);
+
+        /// <summary>Money the troops of a country cost per game hour; at most everything it earns.</summary>
+        public double UpkeepOf(int country) => Math.Min(income[country, (int)Resource.Money], Balance.Upkeep * TroopsOf(country) + (Balance.WarshipUpkeep - Balance.Upkeep) * WarshipsOf(country));
+
+        public int WarshipsOf(int country)
+        {
+            int sum = 0;
+            foreach (var f in fleets) if (f.Owner == country) sum += f.Size;
+            return sum;
+        }
+
+        /// <summary>All units of a country, planes and ships included.</summary>
+        public int TroopsOf(int country)
+        {
+            int sum = WarshipsOf(country);
+            foreach (var a in armies) if (a.Owner == country) sum += a.Size;
+            for (int p = 0; p < owner.Length; p++) if (owner[p] == country) sum += PlanesOf(p);
+            foreach (var f in flights) if (f.Owner == country && f.Phase != FlightPhase.Rearming) sum += f.Count;
+            return sum;
+        }
         public int LevelOf(int province, Building b) => levels[province, (int)b];
         /// <summary>Units of the province's owner that are stationed there.</summary>
         public int UnitsOf(int province, Unit u)
         {
             if (u == Unit.Plane) return PlanesOf(province);
             int sum = 0;
+            if (u == Unit.Warship)
+            {
+                foreach (var f in fleets) if (f.From == province && InHarbour(f)) sum += f.Size;
+                return sum;
+            }
             foreach (var a in armies)
                 if (!a.OnRoad && a.From == province && a.Owner == owner[province]) sum += a.CountOf(u);
             return sum;
@@ -76,6 +102,7 @@ namespace Game.Rules
         {
             if (!Valid(country, province)) return CommandResult.Invalid;
             if (owner[province] != country) return CommandResult.NotYours;
+            if (b == Building.Shipyard && !HasHarbour(province)) return CommandResult.NoCoast;
             int level = levels[province, (int)b];
             if (level >= Balance.MaxLevel) return CommandResult.MaxLevel;
             if (construction[province].Active) return CommandResult.Busy;
@@ -130,6 +157,7 @@ namespace Game.Rules
         {
             var u = (Unit)training[province].what;
             if (u == Unit.Plane) AddPlanes(province, 1, Balance.HitPoints(u));
+            else if (u == Unit.Warship) Launch(province);
             else
             {
                 var army = Reinforce(province, u, 1);
@@ -153,7 +181,7 @@ namespace Game.Rules
         {
             if (seconds <= 0) return;
             for (int c = 0; c < CountryCount; c++)
-                for (int r = 0; r < Balance.ResourceCount; r++) stock[c, r] += income[c, r] * seconds / Hour;
+                for (int r = 0; r < Balance.ResourceCount; r++) stock[c, r] += IncomeOf(c, (Resource)r) * seconds / Hour;
         }
 
         void UpdateIncome()

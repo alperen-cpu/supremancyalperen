@@ -17,7 +17,15 @@ namespace Game.Rules
                 return this;
             }
 
-            public double Total => hp[0] + hp[1] + hp[2];
+            public double Total
+            {
+                get
+                {
+                    double sum = 0;
+                    foreach (double h in hp) sum += h;
+                    return sum;
+                }
+            }
         }
 
         /// <summary>Marches longer than this many hours are not worth planning, and the pace it plans with.</summary>
@@ -50,11 +58,14 @@ namespace Game.Rules
         static double[] Fire(double[] from, double[] to, double total, bool attacking, double cover)
         {
             var damage = new double[from.Length];
+            double units = 0;
+            for (int s = 0; s < from.Length; s++) units += Math.Ceiling(from[s] / Balance.HitPoints((Unit)s) - 1e-9);
+            double massed = Balance.Massed(units);
             for (int u = 0; u < damage.Length; u++)
             {
                 double fire = 0;
                 for (int s = 0; s < damage.Length; s++) fire += Math.Ceiling(from[s] / Balance.HitPoints((Unit)s) - 1e-9) * Balance.Fire((Unit)s, (Unit)u, attacking);
-                damage[u] = fire * to[u] / total * cover;
+                damage[u] = fire * massed * to[u] / total * cover;
             }
             return damage;
         }
@@ -73,9 +84,11 @@ namespace Game.Rules
             reach.Clear();
             Raid();
             free.Clear();
-            foreach (var a in world.Armies) if (a.Owner == Country && a.Battle == null) free.Add(a);
+            foreach (var a in world.Armies) if (a.Owner == Country && a.Battle == null && !OnlyGuns(a)) free.Add(a);
             foreach (var b in new List<Battle>(world.Battles)) Lead(b);
             if (foes.Count > 0) Defend();
+            if (foes.Count > 0 && !neutral) PlaceGuns();
+            SendFleets();
             if (neutral) return;
             free.RemoveAll(a => world.HealthOf(a) < .5);
             if (foes.Count > 0) Attack();
@@ -89,6 +102,8 @@ namespace Game.Rules
         {
             if (reach.TryGetValue(goal, out var hours)) return hours;
             int n = world.ProvinceCount;
+            bool perils = false;
+            foreach (var f in world.Fleets) perils |= world.AtWar(Country, f.Owner);
             hours = new double[n];
             var done = new bool[n];
             for (int i = 0; i < n; i++) hours[i] = Never;
@@ -104,6 +119,7 @@ namespace Game.Rules
                 {
                     double leg = Balance.BoardingHours + port.km / Balance.ShipSpeed;
                     if (hours[at] + leg > Horizon) break;
+                    if (perils) leg += Peril(at, port.province);
                     Try(port.province, leg);
                 }
                 void Try(int next, double leg)
@@ -128,16 +144,16 @@ namespace Game.Rules
             return world.Move(Country, a, to, part, out _) == CommandResult.Ok;
         }
 
-        /// <summary>The army leaves, except for a guard in the capital.</summary>
+        /// <summary>The army leaves, except for a guard in the capital and the guns, which go their own ways.</summary>
         void March(Army a, int to)
         {
-            if (!a.OnRoad && a.From != to && world.IsCapital(a.From) && world.OwnerOf(a.From) == Country)
+            if (!a.OnRoad && a.From != to && world.OwnerOf(a.From) == Country)
             {
-                int guard = Math.Min(By(1, 2, 4), a.CountOf(Unit.Infantry));
-                if (guard == a.Size) return;
-                if (guard > 0)
+                int guard = world.IsCapital(a.From) ? Math.Min(By(1, 2, 4), a.CountOf(Unit.Infantry)) : 0, stay = guard + a.CountOf(Unit.Artillery);
+                if (stay == a.Size) return;
+                if (stay > 0)
                 {
-                    Send(a, to, new[] { a.CountOf(Unit.Infantry) - guard, a.CountOf(Unit.Tank), 0 });
+                    Send(a, to, new[] { a.CountOf(Unit.Infantry) - guard, a.CountOf(Unit.Tank), 0, 0, a.CountOf(Unit.AirDefence), 0 });
                     return;
                 }
             }
@@ -300,7 +316,7 @@ namespace Game.Rules
             if (a.OnRoad || a.Size < 8 || force.Total <= 0) return false;
             for (int k = 2; k <= 4; k++)
             {
-                int[] part = { a.CountOf(Unit.Infantry) * k / 6, a.CountOf(Unit.Tank) * k / 6, 0 };
+                int[] part = { a.CountOf(Unit.Infantry) * k / 6, a.CountOf(Unit.Tank) * k / 6, 0, 0, a.CountOf(Unit.AirDefence) * k / 6, 0 };
                 var us = new Force();
                 for (int u = 0; u < part.Length; u++) us.hp[u] = part[u] * Balance.HitPoints((Unit)u) * world.HealthOf(a);
                 if (Forecast(us, force, 1) >= Math.Max(.5, skill.margin)) return Send(a, goal, part);
@@ -315,7 +331,7 @@ namespace Game.Rules
             {
                 if (a.OnRoad || a.Size < 6) continue;
                 int tanks = Math.Min(1, a.CountOf(Unit.Tank)), infantry = Math.Min(2 - 2 * tanks, a.CountOf(Unit.Infantry));
-                return tanks + infantry > 0 && Send(a, goal, new[] { infantry, tanks, 0 });
+                return tanks + infantry > 0 && Send(a, goal, new[] { infantry, tanks, 0, 0, 0, 0 });
             }
             return false;
         }

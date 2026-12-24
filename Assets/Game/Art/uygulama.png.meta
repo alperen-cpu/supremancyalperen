@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 0e4f624de4591a386addb66ab0834ec8
+guid: 79d4a03270d81851ba29ac5293b0c416
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 8625433292866235999
-    second: jet_0
+      213: 8373568392189913639
+    second: uygulama_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -54,12 +54,12 @@ TextureImporter:
   spritePixelsToUnits: 100
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
-  alphaUsage: 1
-  alphaIsTransparency: 1
+  alphaUsage: 0
+  alphaIsTransparency: 0
   spriteTessellationMethod: 0
   spriteTessellationDetail: -1
   spriteGeometrySubdivision: -1
-  textureType: 2
+  textureType: 0
   textureShape: 1
   singleChannelComponent: 0
   flipbookRows: 1
@@ -74,10 +74,10 @@ TextureImporter:
   platformSettings:
   - serializedVersion: 4
     buildTarget: DefaultTexturePlatform
-    maxTextureSize: 2048
+    maxTextureSize: 1024
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 2
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -115,13 +115,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: jet_0
+      name: uygulama_0
       rect:
         serializedVersion: 2
-        x: 252
-        y: 227
-        width: 508
-        height: 262
+        x: 0
+        y: 0
+        width: 1024
+        height: 1024
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -130,8 +130,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: f5eae1f51e1b3b770800000000000000
-      internalID: 8625433292866235999
+      spriteID: 72a2bee6614e43470800000000000000
+      internalID: 8373568392189913639
       vertices: []
       indices: 
       edges: []
@@ -150,7 +150,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      jet_0: 8625433292866235999
+      uygulama_0: 8373568392189913639
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

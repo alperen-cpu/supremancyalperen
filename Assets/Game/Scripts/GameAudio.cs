@@ -17,15 +17,19 @@ namespace Game
         [SerializeField] UIDocument document;
         [Header("Döngüler")]
         [SerializeField] AudioClip music;
-        [SerializeField] AudioClip ambience, battle, march, tanks;
+        [SerializeField] AudioClip ambience, battle;
         [Header("Tek sesler")]
         [SerializeField] AudioClip click;
-        [SerializeField] AudioClip panel, order, error, building, built, trained, war, peace, captured, flight, horn;
-        [SerializeField] AudioClip[] explosions;
+        [SerializeField] AudioClip panel, order, error, building, built, trained, war, peace, captured, horn, tankStart, airRaid;
+        [SerializeField] AudioClip[] flights, explosions;
+        [Header("Savaş")]
+        [SerializeField] AudioClip[] tankShots, artillery, rifles;
 
         readonly Dictionary<AudioClip, float> last = new();
-        AudioSource musicLoop, ambienceLoop, battleLoop, marchLoop, tankLoop, effects;
-        float musicVolume, effectVolume, nextExplosion;
+        AudioSource musicLoop, ambienceLoop, battleLoop, effects;
+        readonly AudioSource[] shots = new AudioSource[8];
+        float musicVolume, effectVolume, nextShot, nextFlight, nextNews, nextShell;
+        int shot;
 
         public float Music
         {
@@ -46,10 +50,13 @@ namespace Game
             musicLoop = Loop(music);
             ambienceLoop = Loop(ambience);
             battleLoop = Loop(battle);
-            marchLoop = Loop(march);
-            tankLoop = Loop(tanks);
             effects = gameObject.AddComponent<AudioSource>();
             effects.playOnAwake = false;
+            for (int i = 0; i < shots.Length; i++)
+            {
+                shots[i] = gameObject.AddComponent<AudioSource>();
+                shots[i].playOnAwake = false;
+            }
         }
 
         void Start()
@@ -62,14 +69,26 @@ namespace Game
                 Play(next == Relation.War ? war : peace, .9f);
             };
             w.ProvinceCaptured += (_, from, to) => { if (to == session.Player || from == session.Player) Play(captured, .8f); };
-            w.BuildingFinished += (p, _) => { if (w.OwnerOf(p) == session.Player) Play(built, .7f); };
-            w.UnitFinished += (p, _) => { if (w.OwnerOf(p) == session.Player) Play(trained, .8f); };
-            w.FlightStarted += f => { if (map.Sees(f)) Play(flight, .5f); };
+            w.BuildingFinished += (p, _) => { if (w.OwnerOf(p) == session.Player) News(built, .6f); };
+            w.UnitFinished += (p, _) => { if (w.OwnerOf(p) == session.Player) News(trained, .5f); };
+            w.FlightStarted += f =>
+            {
+                if (!map.Sees(f) || Time.unscaledTime < nextFlight) return;
+                nextFlight = Time.unscaledTime + 5;
+                Vector2 at = map.PointOf(f.Base);
+                Fire(Any(flights), at, f.Owner == session.Player ? .45f : 0, .75f);
+            };
             w.AirStruck += (f, target, _) =>
             {
-                if (map.Sees(f)) Play(explosions[Random.Range(0, explosions.Length)], .35f + .65f * Near(new Vector2((float)f.X, (float)f.Y) / 100));
+                if (map.Sees(f)) Fire(airRaid, new Vector2((float)f.X, (float)f.Y) / 100, .25f, .95f);
             };
-            w.BattleStarted += b => { if (Seen(b)) Play(explosions[0], .9f); };
+            w.Shelled += (guns, target) =>
+            {
+                if (Time.unscaledTime < nextShell || !map.Sees(guns, target)) return;
+                nextShell = Time.unscaledTime + .5f;
+                Fire(Any(artillery), map.PointOf(guns), .1f, .85f);
+            };
+            w.BattleStarted += b => { if (Seen(b) && b.Armies.Count > 0) Fire(Any(artillery), map.PointOf(b.Armies[0]), .3f, .9f); };
         }
 
         void OnClick(ClickEvent e)
@@ -84,6 +103,8 @@ namespace Game
 
         public void PlayPanel() => Play(panel, .5f);
         public void PlayOrder() => Play(order, .6f);
+        /// <summary>Tanks set off once; marches make no lasting noise.</summary>
+        public void PlayTanks() => Play(tankStart, .55f);
         /// <summary>Troops board their ships.</summary>
         public void PlayHorn() => Play(horn, .6f);
         public void PlayError() => Play(error, .6f);
@@ -92,9 +113,34 @@ namespace Game
         public void PlayResult(bool won) => Play(won ? captured : war, 1);
 
         /// <summary>Jets passing over the title screen.</summary>
-        public void PlayFlight() => Play(flight, .55f);
+        public void PlayFlight() => Play(Any(flights), .55f);
         /// <summary>Shelling behind the horizon.</summary>
-        public void PlayFar(float volume) => Play(explosions[Random.Range(0, explosions.Length)], volume);
+        public void PlayFar(float volume) => Play(Any(explosions), volume);
+
+        static AudioClip Any(AudioClip[] clips) => clips[Random.Range(0, clips.Length)];
+
+        /// <summary>Reports of finished work; at high speed they come by the dozen, so most stay silent.</summary>
+        void News(AudioClip clip, float volume)
+        {
+            if (Time.unscaledTime < nextNews) return;
+            nextNews = Time.unscaledTime + 6;
+            Play(clip, volume);
+        }
+
+        /// <summary>A sound from a place on the map: from its side, and duller and quieter the farther it is.</summary>
+        void Fire(AudioClip clip, Vector2 at, float least, float volume)
+        {
+            float near = Near(at);
+            volume *= Mathf.Lerp(least, 1, near) * effectVolume;
+            if (volume < .01f) return;
+            var source = shots[shot++ % shots.Length];
+            source.Stop();
+            source.clip = clip;
+            source.panStereo = Mathf.Clamp((at.x - cam.transform.position.x) / (cam.orthographicSize * cam.aspect), -1, 1) * .8f;
+            source.pitch = Random.Range(.93f, 1.07f);
+            source.volume = volume;
+            source.Play();
+        }
 
         void Play(AudioClip clip, float volume)
         {
@@ -123,29 +169,27 @@ namespace Game
         void Update()
         {
             bool open = menu.IsOpen;
-            float fight = 0, feet = 0, tracks = 0;
-            if (!open)
-            {
+            float fight = 0;
+            Battle loudest = null;
+            if (!open && session.Speed > 0)
                 foreach (var b in session.World.Battles)
-                    if (b.Armies.Count > 0 && Seen(b)) fight = Mathf.Max(fight, Near(map.PointOf(b.Armies[0])));
-                if (session.Speed > 0)
-                    foreach (var a in session.World.Armies)
-                    {
-                        if (!a.OnRoad || a.Battle != null || session.World.AtSea(a) || !session.World.Sees(session.Player, a)) continue;
-                        float near = Near(map.PointOf(a));
-                        if (a.CountOf(Unit.Tank) > 0) tracks = Mathf.Max(tracks, near); else feet = Mathf.Max(feet, near);
-                    }
-            }
+                {
+                    if (b.Armies.Count == 0 || !Seen(b)) continue;
+                    float near = Near(map.PointOf(b.Armies[0]));
+                    if (near <= fight) continue;
+                    fight = near;
+                    loudest = b;
+                }
             Fade(musicLoop, (open ? .8f : .16f) * musicVolume);
-            Fade(ambienceLoop, open ? 0 : .45f * effectVolume);
-            Fade(battleLoop, fight * .75f * effectVolume);
-            Fade(marchLoop, feet * .5f * effectVolume);
-            Fade(tankLoop, tracks * .4f * effectVolume);
-            if (fight > .05f && Time.unscaledTime >= nextExplosion)
-            {
-                nextExplosion = Time.unscaledTime + Random.Range(1.6f, 5f);
-                effects.PlayOneShot(explosions[Random.Range(0, explosions.Length)], fight * Random.Range(.35f, .8f) * effectVolume);
-            }
+            Fade(ambienceLoop, open ? 0 : .3f * effectVolume);
+            Fade(battleLoop, fight * .45f * effectVolume);
+            if (fight <= .05f || Time.unscaledTime < nextShot) return;
+            nextShot = Time.unscaledTime + Random.Range(.7f, 2.6f);
+            bool tanks = false;
+            foreach (var a in loudest.Armies) tanks |= a.CountOf(Unit.Tank) > 0;
+            float dice = Random.value;
+            var weapon = tanks && dice < .4f ? tankShots : dice < .62f ? rifles : dice < .85f ? artillery : explosions;
+            Fire(Any(weapon), map.PointOf(loudest.Armies[0]), 0, Random.Range(.5f, .9f));
         }
 
         /// <summary>1 right under the camera and close up, 0 off screen; quiet when the whole continent is in view.</summary>

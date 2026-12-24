@@ -11,7 +11,7 @@ namespace Game
         [SerializeField, Tooltip("Oyuncunun ülke kodu")] string playerCode = "TUR";
         [SerializeField, Tooltip("Maçın başladığı saat")] int startHour = 8;
 
-        const double KilometresPerUnit = 100;
+        public const double KilometresPerUnit = 100;
         /// <summary>Real seconds between two saves while a match runs.</summary>
         const float SaveEvery = 30;
 
@@ -34,13 +34,18 @@ namespace Game
         /// <summary>Game seconds per real second. Zero pauses.</summary>
         public float Speed { get; set; } = (float)Balance.ClockRate;
 
+        System.Func<World> makeWorld;
+
         void Awake()
         {
+            // Phones draw only 30 pictures a second unless asked.
+            if (Application.isMobilePlatform) Application.targetFrameRate = 60;
             var data = map.Data;
             var specs = Balance.Distribute(
                 System.Array.ConvertAll(data.provinces, p => p.country),
                 System.Array.ConvertAll(data.provinces, p => (Rules.Resource)p.resource),
-                System.Array.ConvertAll(data.countries, c => c.playable));
+                System.Array.ConvertAll(data.countries, c => c.playable),
+                System.Array.ConvertAll(data.countries, c => c.Share));
             for (int i = 0; i < specs.Length; i++)
             {
                 var p = data.provinces[i];
@@ -51,7 +56,7 @@ namespace Game
                 (specs[i].infantry, specs[i].tanks) = Balance.StartingArmy(data.countries[p.country].playable, p.capital);
             }
             var lanes = System.Array.ConvertAll(map.Lanes, l => new SeaLane(l.a, l.b, System.Array.ConvertAll(l.p, v => v * KilometresPerUnit)));
-            World NewWorld() => new World(data.countries.Length, specs, lanes);
+            makeWorld = () => new World(data.countries.Length, specs, lanes);
             World = NewWorld();
             player = Mathf.Max(0, System.Array.FindIndex(data.countries, c => c.code == playerCode));
             if (GameMenu.Starting) return;
@@ -76,9 +81,14 @@ namespace Game
         void Start()
         {
             map.Bind(World);
-            World.MatchWon += _ => SaveFile.Delete();
             map.ShowIconsOf(player);
         }
+
+        /// <summary>Provinces to aim for: those that win, or all of them once the match has been won.</summary>
+        public int Goal => World.Endless ? World.ProvinceCount : Balance.VictoryProvinces;
+
+        /// <summary>A fresh match on the same map, apart from the one being played.</summary>
+        public World NewWorld() => makeWorld();
 
         /// <summary>The player takes a country and computers take all the others.</summary>
         public void Begin(int country, Difficulty difficulty)
@@ -93,11 +103,11 @@ namespace Game
         Bots MakeBots(int country, Difficulty difficulty) =>
             new Bots(World, System.Array.ConvertAll(map.Data.countries, c => c.playable), c => c == country, difficulty, Random.Range(1, int.MaxValue));
 
-        /// <summary>Keeps the match for the next time the game is opened. A finished one is not kept.</summary>
+        /// <summary>Keeps the match for the next time the game is opened. A finished one is kept too: the player may go on with it.</summary>
         public void Save()
         {
             nextSave = Time.unscaledTime + SaveEvery;
-            if (Playing && World.Winner < 0) SaveFile.Write(Snapshot.Save(World, bots, player, level));
+            if (Playing) SaveFile.Write(Snapshot.Save(World, bots, player, level));
         }
 
         // Phones close a game in the background without a word, so it is saved on the way there.
@@ -119,6 +129,8 @@ namespace Game
             bots.Advance(Time.unscaledDeltaTime * (double)Speed);
             if (Time.unscaledTime >= nextSave) Save();
         }
+
+        public string DayText() => $"{(int)((World.Time + startHour * World.Hour) / World.Day) + 1}. gün";
 
         public string ClockText() => ClockText(World.Time);
 

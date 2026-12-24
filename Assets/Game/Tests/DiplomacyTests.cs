@@ -119,5 +119,42 @@ namespace Game.Tests
             Assert.AreEqual(10, w.Time, 1e-9);
             Assert.AreEqual(CommandResult.Invalid, w.Propose(1, 0, Relation.Peace));
         }
+
+        [Test]
+        public void AWonMatchCanGoOnWithoutAnEnd()
+        {
+            var owners = new int[Balance.VictoryProvinces + 5];
+            for (int i = Balance.VictoryProvinces - 1; i < owners.Length; i++) owners[i] = 1;
+            var w = New(owners);
+            int wins = 0;
+            w.MatchWon += _ => wins++;
+            w.Resume();
+            Assert.IsFalse(w.Endless, "kazanan yokken bir şey değişmez");
+            w.DeclareWar(0, 1);
+            w.Advance(10);
+            w.Capture(Balance.VictoryProvinces - 1, 0);
+            w.Resume();
+            Assert.AreEqual((-1, 0, true), (w.Winner, w.Champion, w.Endless));
+            w.Capture(Balance.VictoryProvinces, 0);
+            w.Advance(Balance.MatchLength + World.Day);
+            Assert.AreEqual(1, wins);
+            Assert.AreEqual(-1, w.Winner);
+            Assert.AreEqual(10 + Balance.MatchLength + World.Day, w.Time, 1e-6);
+            Assert.AreEqual(CommandResult.Ok, w.Propose(1, 0, Relation.Peace));
+        }
+
+        [Test]
+        public void ACountryWhoseLastProvinceEndedTheMatchFallsWhenItGoesOn()
+        {
+            var owners = new int[Balance.VictoryProvinces];
+            owners[^1] = 1;
+            var w = New(owners);
+            w.DeclareWar(0, 1);
+            w.Capture(owners.Length - 1, 0);
+            Assert.IsFalse(w.HasFallen(1));
+            w.Resume();
+            w.Advance(1);
+            Assert.IsTrue(w.HasFallen(1));
+        }
     }
 }
