@@ -15,6 +15,7 @@ namespace Game.Rules
         ProvinceSpec[] specs;
         double[,] stock, income;
         int[,] levels;
+        int[] troops, warships;
         Order[] construction, training;
         int[] constructionStamp, trainingStamp;
 
@@ -30,6 +31,8 @@ namespace Game.Rules
             stock = new double[CountryCount, Balance.ResourceCount];
             income = new double[CountryCount, Balance.ResourceCount];
             levels = new int[n, Balance.BuildingCount];
+            troops = new int[CountryCount];
+            warships = new int[CountryCount];
             construction = new Order[n];
             training = new Order[n];
             constructionStamp = new int[n];
@@ -45,7 +48,10 @@ namespace Game.Rules
         public double IncomeOf(int country, Resource r) => income[country, (int)r] - (r == Resource.Money ? UpkeepOf(country) : 0);
 
         /// <summary>Money the troops of a country cost per game hour; at most everything it earns.</summary>
-        public double UpkeepOf(int country) => Math.Min(income[country, (int)Resource.Money], Balance.Upkeep * TroopsOf(country) + (Balance.WarshipUpkeep - Balance.Upkeep) * WarshipsOf(country));
+        public double UpkeepOf(int country) => Upkeep(country, TroopsOf(country), WarshipsOf(country));
+
+        double Upkeep(int country, int troops, int warships) =>
+            Math.Min(income[country, (int)Resource.Money], Balance.Upkeep * troops + (Balance.WarshipUpkeep - Balance.Upkeep) * warships);
 
         public int WarshipsOf(int country)
         {
@@ -180,8 +186,16 @@ namespace Game.Rules
         void Earn(double seconds)
         {
             if (seconds <= 0) return;
+            // Runs at every step of the clock, so all troops are counted in one go; the same sum as TroopsOf.
+            Array.Clear(troops, 0, troops.Length);
+            Array.Clear(warships, 0, warships.Length);
+            foreach (var f in fleets) warships[f.Owner] += f.Size;
+            foreach (var a in armies) troops[a.Owner] += a.Size;
+            for (int p = 0; p < owner.Length; p++) troops[owner[p]] += PlanesOf(p);
+            foreach (var f in flights) if (f.Phase != FlightPhase.Rearming) troops[f.Owner] += f.Count;
             for (int c = 0; c < CountryCount; c++)
-                for (int r = 0; r < Balance.ResourceCount; r++) stock[c, r] += IncomeOf(c, (Resource)r) * seconds / Hour;
+                for (int r = 0; r < Balance.ResourceCount; r++)
+                    stock[c, r] += (income[c, r] - (r == (int)Resource.Money ? Upkeep(c, troops[c] + warships[c], warships[c]) : 0)) * seconds / Hour;
         }
 
         void UpdateIncome()

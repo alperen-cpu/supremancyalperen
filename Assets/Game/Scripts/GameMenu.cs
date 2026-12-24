@@ -13,6 +13,9 @@ namespace Game
         static int next = -1;
         /// <summary>A new match is about to begin, so the saved one is not wanted.</summary>
         public static bool Starting => next >= 0;
+        /// <summary>Real seconds between two copies to the cloud while a match runs.</summary>
+        const float CloudEvery = 180;
+        const int MainPage = 0, AccountPageIndex = 5;
         static readonly string[] Levels = { "Kolay", "Normal", "Zor" };
 
         [SerializeField] GameSession session;
@@ -30,6 +33,9 @@ namespace Game
         MenuMap scene;
         MenuShade shade;
         CountryMap countryMap;
+        AccountPage account;
+        float nextCloud;
+        int page;
         VisualElement root;
         int choice = -1;
         /// <summary>The player has been told that a running match will be lost.</summary>
@@ -47,7 +53,11 @@ namespace Game
             root = GetComponent<UIDocument>().rootVisualElement;
             screen = root.Q("screen");
             menu = root.Q("menu");
-            pages = new[] { root.Q("menuMain"), root.Q("menuCountries"), root.Q("menuSettings"), root.Q("menuHelp"), root.Q("menuResult") };
+            pages = new[] { root.Q("menuMain"), root.Q("menuCountries"), root.Q("menuSettings"), root.Q("menuHelp"), root.Q("menuResult"), root.Q("menuAccount") };
+            account = new AccountPage(root, session, map.Data, art, Restore);
+            Account.Changed += OnAccount;
+            root.Q<Button>("accountButton").clicked += () => Show(AccountPageIndex);
+            root.Q<Button>("accountBack").clicked += () => Show(MainPage);
             shade = new MenuShade();
             menu.Insert(0, shade);
             resume = root.Q<Button>("resumeButton");
@@ -94,6 +104,28 @@ namespace Game
                 won = session.Playing && session.World.Winner >= 0;
             }
         }
+
+        void OnDestroy()
+        {
+            Account.Changed -= OnAccount;
+            account?.Dispose();
+        }
+
+        void OnAccount()
+        {
+            if (Account.Other != null && IsOpen && page == MainPage) Show(AccountPageIndex);
+        }
+
+        /// <summary>Goes on with the match of another device.</summary>
+        void Restore(byte[] save)
+        {
+            session.Drop();
+            SaveFile.Write(save);
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        // Leaving: the copy goes up. Coming back: another device may have gone on.
+        void OnApplicationPause(bool paused) => account?.Sync();
 
         void ShowWinner()
         {
@@ -282,11 +314,17 @@ namespace Game
                 won = false;
                 ShowWinner();
             }
+            if (Time.unscaledTime >= nextCloud)
+            {
+                nextCloud = Time.unscaledTime + CloudEvery;
+                if (!IsOpen) account.Sync();
+            }
             if (IsOpen) scene.Tick(Mathf.Min(Time.unscaledDeltaTime, .1f));
         }
 
         void Show(int page)
         {
+            this.page = page;
             warned = false;
             shade.Full = page != 0;
             start.text = "SAVAŞA BAŞLA";
@@ -318,7 +356,8 @@ namespace Game
             }
             scene ??= new MenuMap(map.Data, session, art, sound, mapShader, mapCamera.GetComponent<Camera>());
             scene.Show(true);
-            Show(0);
+            Show(Account.Other != null ? AccountPageIndex : MainPage);
+            account.Sync();
         }
 
         void Close()

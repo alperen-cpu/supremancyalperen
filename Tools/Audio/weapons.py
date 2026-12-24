@@ -77,4 +77,27 @@ eng = band(pulse*(1+.7*rng.standard_normal(N)), 28, 330); x = eng/np.abs(eng).ma
 at = .7
 while at < L-.3: c = band(rng.standard_normal(int(.09*SR)), 700, 4200)*env(int(.09*SR), .002, .018)+clank(rng.uniform(280, 420), .02, .5)[:int(.08*SR)].mean(); j = int(at*SR); x[j:j+len(c)] += c*.4; at += .085*rng.uniform(.93, 1.07)
 x = sat(x*1.2, 1.4); x = x+conv(x, room(1.2, 60, 900))[:N]*.12; save("tank", stereo(x*np.minimum(1, t/.08)*np.minimum(1, (L-t)/1.9)), .6)
+# İnşaat emri: telsiz mandalı, yüklenen dizel, yere oturan beton blok ve dökülen çakıl. Çınlayan metal yok.
+rng = np.random.default_rng(33)
+def thud(sec, f, d):
+    """Ağır ve sönük darbe: toprağın yuttuğu kütle."""
+    n = int(sec*SR); t = np.arange(n)/SR
+    m = band(rng.standard_normal(n), 160, 1100); m /= np.abs(m).max(); k = band(rng.standard_normal(n), 220, 520); k /= np.abs(k).max()   # telefon hoparlörünün duyurduğu kısım
+    return sat(np.sin(2*np.pi*(f*t+f*.05*(1-np.exp(-t/.02))))*env(n, .003, d)*.7+m*env(n, .002, d*.45)*1.5+k*env(n, .004, d*.9)*1.1, 1.6)
+L = 1.7; N = int(L*SR); t = np.arange(N)/SR; x = np.zeros(N)
+def lay(p, at, g): j = int(at*SR); m = min(len(p), N-j); x[j:j+m] += p[:m]*g
+k = int(.09*SR); lay(band(rng.standard_normal(k), 700, 2600)*env(k, .001, .03), 0, .3)
+u = np.clip((t-.06)/.42, 0, 1); hz = 26+22*u-12*np.clip((t-.6)/.4, 0, 1); ph = np.cumsum(hz)/SR; pulse = np.exp(-(ph % 1)*5)
+eng = band(pulse*(1+.6*rng.standard_normal(N)), 45, 260)*.5; e2 = band(pulse*rng.standard_normal(N), 180, 1300); eng = eng/np.abs(eng).max()*.6+e2/np.abs(e2).max(); x += eng/np.abs(eng).max()*np.minimum(1, t/.12)*np.exp(-np.maximum(0, t-.55)/.22)*.6
+lay(thud(1., 62, .16), .58, 1.); lay(thud(.6, 60, .08), .74, .35)
+g = np.zeros(int(.8*SR))
+for _ in range(70): i = int(min(.9, abs(rng.normal(0, .3)))*len(g)); m = min(len(g)-i, 700); g[i:i+m] += (band(rng.standard_normal(700), 500, 2800)*env(700, .001, .004))[:m]*rng.uniform(.1, 1)
+lay(g/np.abs(g).max(), .62, .3)
+x = x+conv(low(x, 700), room(.9, 50, 600))[:N]*.14; save("insaat", stereo(x*np.minimum(1, (L-t)/.5)), .62)
+# İnşaat bitti: boğuk trampet, iki vuruş ve ağır bir kapanış
+L = 1.5; N = int(L*SR); t = np.arange(N)/SR; x = np.zeros(N)
+def snare(g_): k = int(.2*SR); return (np.sin(2*np.pi*178*np.arange(k)/SR)*env(k, .001, .03)*.7+band(rng.standard_normal(k), 300, 3600)*env(k, .001, .045))*g_
+for at, v in ((0, .25), (.055, .32), (.11, .8), (.36, 1.)): lay(snare(v), at, .75)
+lay(thud(.9, 66, .13), .36, .6)
+x = x+conv(low(x, 1800), room(.8, 80, 1200))[:N]*.16; save("insaatbitti", stereo(x*np.minimum(1, (L-t)/.5)), .55)
 print("tamam")

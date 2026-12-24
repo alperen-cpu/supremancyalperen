@@ -1,6 +1,7 @@
 """Apple'dan kalıcı dağıtım sertifikası ve App Store profili alır; yalnız sertifika.yml çalıştırır.
 Kullanım: sertifika.py <istek.csr> <uygulama kimliği> <çıktı klasörü>. ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 ortamdan gelir.
-Aynı anahtarla açılmış sertifika varsa yenisini açmaz; hiçbir sertifikayı silmez."""
+Aynı anahtarla açılmış sertifika varsa yenisini açmaz; hiçbir sertifikayı silmez.
+Uygulama kimliğinde "Apple ile giriş" yetkisi yoksa açar; bu yüzden geçersizleşen kendi profilini yeniler."""
 import base64, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 CSR, APP, OUT = sys.argv[1:4]; NAME = "Dunya Savasi App Store"
 
@@ -21,7 +22,7 @@ def api(method, path, data=None):
     q = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/"+path, method=method, data=json.dumps({"data": data}).encode() if data else None,
         headers={"Authorization": "Bearer "+TOKEN, "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(q, timeout=60) as r: return json.load(r)["data"]
+        with urllib.request.urlopen(q, timeout=60) as r: return json.loads(r.read() or b'{"data": null}')["data"]
     except urllib.error.HTTPError as e: sys.exit(f"Apple {e.code}: {e.read().decode()[:1500]}")
 def pub(kind, data):   # açık anahtar
     a = ["openssl", kind, "-noout", "-pubkey"]+(["-inform", "DER"] if kind == "x509" else [])
@@ -34,8 +35,17 @@ print("Sertifika zaten var." if cert else "Sertifika açılıyor.")
 cert = cert or api("POST", "certificates", {"type": "certificates", "attributes": {"certificateType": "DISTRIBUTION", "csrContent": csr.decode()}})
 ids = [b for b in api("GET", "bundleIds?limit=200&filter[identifier]="+urllib.parse.quote(APP)) if b["attributes"]["identifier"] == APP]
 if not ids: sys.exit(APP+" kimliği Apple'da yok")
+caps = api("GET", f"bundleIds/{ids[0]['id']}/bundleIdCapabilities")
+if not any(c["attributes"]["capabilityType"] == "APPLE_ID_AUTH" for c in caps):
+    api("POST", "bundleIdCapabilities", {"type": "bundleIdCapabilities", "attributes": {"capabilityType": "APPLE_ID_AUTH",
+        "settings": [{"key": "APPLE_ID_AUTH_APP_CONSENT", "options": [{"key": "PRIMARY_APP_CONSENT"}]}]},
+        "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": ids[0]["id"]}}}})
+    print("Apple ile giriş yetkisi açıldı.")
 name = f"{NAME} {cert['id']}"
-prof = next((p for p in api("GET", "profiles?limit=200&filter[name]="+urllib.parse.quote(name)) if p["attributes"]["name"] == name and p["attributes"]["profileState"] == "ACTIVE"), None)
+old = [p for p in api("GET", "profiles?limit=200&filter[name]="+urllib.parse.quote(name)) if p["attributes"]["name"] == name]
+prof = next((p for p in old if p["attributes"]["profileState"] == "ACTIVE"), None)
+if not prof:
+    for p in old: api("DELETE", "profiles/"+p["id"])   # yalnız bu betiğin açtığı, artık geçersiz profil
 prof = prof or api("POST", "profiles", {"type": "profiles", "attributes": {"name": name, "profileType": "IOS_APP_STORE"}, "relationships": {
     "bundleId": {"data": {"type": "bundleIds", "id": ids[0]["id"]}}, "certificates": {"data": [{"type": "certificates", "id": cert["id"]}]}}})
 os.makedirs(OUT, exist_ok=True)

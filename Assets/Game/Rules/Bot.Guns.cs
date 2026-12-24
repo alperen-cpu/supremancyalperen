@@ -35,23 +35,28 @@ namespace Game.Rules
                     if (world.AtWar(Country, a.Owner) && world.AirDistance(p, a) <= Balance.ShellRange) prey += HitPoints(a);
                 worth[p] = Math.Min(prey, 400) / 400 + 100 / (100 + Front(p));
             }
+            var threats = Threats();
+            var shields = new double[world.ProvinceCount];
             foreach (var guns in batteries)
             {
-                double Score(int p)
-                {
-                    double shield = 0;
-                    foreach (var a in world.Armies) if (a != guns && a.Owner == Country && !a.OnRoad && a.From == p) shield += Power(a);
-                    if (p == guns.From) shield += Power(guns) - guns.CountOf(Unit.Artillery) * world.HealthOf(guns);
-                    return Threat(p) > 1.2 * shield ? 0 : worth[p];
-                }
+                // Counted anew for every battery: the one before may have left.
+                Array.Clear(shields, 0, shields.Length);
+                foreach (var a in world.Armies) if (a != guns && a.Owner == Country && !a.OnRoad) shields[a.From] += Power(a);
+                shields[guns.From] += Power(guns) - guns.CountOf(Unit.Artillery) * world.HealthOf(guns);
+                double Score(int p) => threats[p] > 1.2 * shields[p] ? 0 : worth[p];
                 int best = -1;
                 // Moving has to be worth the hours in which they cannot fire.
                 double most = worth.ContainsKey(guns.From) ? 1.25 * Score(guns.From) : 0;
                 foreach (int p in mine)
                 {
-                    double hours = p == guns.From ? Never : Hours(guns, p);
+                    // The way there only lowers the score, and finding it is slow in a big country.
+                    double score = Score(p);
+                    if (p == guns.From || score <= most) continue;
+                    double least = .99 * world.Distance(guns.From, p) / Math.Max(Pace, Balance.ShipSpeed);
+                    if (least > 24 || score / (1 + least / 12) <= most) continue;
+                    double hours = Hours(guns, p);
                     if (hours > 24) continue;
-                    double score = Score(p) / (1 + hours / 12);
+                    score /= 1 + hours / 12;
                     if (score <= most) continue;
                     most = score;
                     best = p;

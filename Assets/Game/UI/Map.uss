@@ -186,6 +186,25 @@ Label { padding: 0; margin: 0; }
 .menu-item--warn:hover { background-color: rgb(190, 56, 34); }
 .menu-item--main:active { background-color: rgb(196, 142, 32); }
 
+/* --- hesap --- */
+.wide .menu-page--account { width: 860px; }
+.account-text { margin: 0 0 12px 0; font-size: 25px; white-space: normal; }
+.account-note { margin: 0 0 8px 0; font-size: 20px; white-space: normal; color: rgb(143, 152, 156); }
+.account-problem { margin: 0 0 12px 0; font-size: 22px; white-space: normal; color: rgb(240, 130, 96); }
+.account-row { flex-direction: row; margin-top: 10px; }
+.account-row .menu-item { background-color: rgb(44, 58, 68); }
+.account-row .menu-item--warn { background-color: rgb(168, 44, 26); }
+.apple { flex-direction: row; align-items: center; justify-content: center; height: 88px; margin: 10px 0 0 0; padding: 0 26px; background-image: none; background-color: rgb(255, 255, 255); border-width: 0; border-radius: 10px; }
+.apple:active { background-color: rgb(214, 214, 214); }
+.apple-logo { width: 38px; height: 44px; margin: 0 12px 4px 0; -unity-background-scale-mode: scale-to-fit; }
+.apple-text { margin: 0; padding: 0; font-size: 32px; color: rgb(0, 0, 0); }
+.pick { flex-direction: row; align-items: center; margin-top: 10px; padding: 14px; background-color: rgba(44, 58, 68, 0.6); }
+.pick-flag { width: 84px; height: 63px; margin-right: 18px; flex-shrink: 0; }
+.pick .names { flex-grow: 1; }
+.pick-where { margin: 0; padding: 0; font-size: 26px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.pick-info { margin: 0; padding: 0; font-size: 20px; white-space: normal; color: rgb(185, 189, 180); }
+.pick-button { flex-shrink: 0; width: 220px; margin: 0 0 0 14px; padding: 0; font-size: 21px; -unity-text-align: middle-center; }
+
 /* --- sıralama, teklifler, sonuç --- */
 .score { flex-direction: row; align-items: center; height: 52px; margin: 0 14px 0 0; padding: 0 14px 0 6px; background-image: url("Metal/kuyu.png"); -unity-slice-left: 12; -unity-slice-right: 12; -unity-slice-top: 12; -unity-slice-bottom: 12; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .score-icon { width: 36px; height: 36px; margin-right: 6px; }

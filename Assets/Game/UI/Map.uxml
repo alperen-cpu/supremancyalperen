@@ -116,6 +116,10 @@
                 <ui:Button name="settingsButton" class="line">
                     <ui:Label text="AYARLAR" class="line-text" picking-mode="Ignore" />
                 </ui:Button>
+                <ui:Button name="accountButton" class="line">
+                    <ui:Label text="HESAP" class="line-text" picking-mode="Ignore" />
+                    <ui:Label name="accountInfo" class="line-info" picking-mode="Ignore" />
+                </ui:Button>
             </ui:VisualElement>
             <ui:VisualElement name="menuCountries" class="menu-page menu-page--wide">
                 <ui:VisualElement class="page-head">
@@ -152,6 +156,11 @@
                     <ui:Slider name="effectSlider" low-value="0" high-value="1" class="slider" />
                 </ui:VisualElement>
                 <ui:Button name="settingsBack" text="GERİ" class="menu-item menu-item--back" />
+            </ui:VisualElement>
+            <ui:VisualElement name="menuAccount" class="menu-page menu-page--account">
+                <ui:Label name="accountTitle" class="page-title" />
+                <ui:VisualElement name="accountBody" class="sheet" />
+                <ui:Button name="accountBack" text="GERİ" class="menu-item menu-item--back" />
             </ui:VisualElement>
             <ui:VisualElement name="menuHelp" class="menu-page menu-page--wide">
                 <ui:Label text="NASIL OYNANIR" class="page-title" />

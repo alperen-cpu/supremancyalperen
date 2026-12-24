@@ -106,12 +106,12 @@ namespace Game.Rules
         /// <summary>Hours a voyage counts longer because enemy warships lie along the lane.</summary>
         double Peril(int from, int to)
         {
-            double sum = 0;
+            if (peril.TryGetValue((from, to), out double sum)) return sum;
+            var lane = world.LaneOf(from, to);
             foreach (var f in world.Fleets)
             {
                 if (!world.AtWar(Country, f.Owner)) continue;
                 var (x, y) = world.PointOf(f);
-                var lane = world.LaneOf(from, to);
                 for (int i = 0; i <= 4; i++)
                 {
                     var (u, v) = lane.At(i / 4d);
@@ -120,7 +120,7 @@ namespace Game.Rules
                     break;
                 }
             }
-            return sum;
+            return peril[(from, to)] = sum;
         }
     }
 }

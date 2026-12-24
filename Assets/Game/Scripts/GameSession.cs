@@ -34,6 +34,11 @@ namespace Game
         /// <summary>Game seconds per real second. Zero pauses.</summary>
         public float Speed { get; set; } = (float)Balance.ClockRate;
 
+        /// <summary>Milliseconds of a picture the match may take before the rest waits, and real seconds the clock may lag behind.</summary>
+        const double Budget = 6, MostOwed = .5;
+        /// <summary>Game seconds the clock still has to catch up.</summary>
+        double owed;
+
         System.Func<World> makeWorld;
 
         void Awake()
@@ -64,7 +69,7 @@ namespace Game
             if (!Snapshot.Check(save, out int country, out var difficulty) || !Snapshot.Fits(save, World)) return;
             try
             {
-                var brains = MakeBots(country, difficulty);
+                var brains = MakeBots(World, country, difficulty);
                 Snapshot.Load(save, World, brains);
                 bots = brains;
                 player = country;
@@ -95,19 +100,31 @@ namespace Game
         {
             Player = country;
             level = difficulty;
-            bots = MakeBots(country, difficulty);
+            bots = MakeBots(World, country, difficulty);
             Playing = true;
             Save();
         }
 
-        Bots MakeBots(int country, Difficulty difficulty) =>
-            new Bots(World, System.Array.ConvertAll(map.Data.countries, c => c.playable), c => c == country, difficulty, Random.Range(1, int.MaxValue));
+        Bots MakeBots(World world, int country, Difficulty difficulty) =>
+            new Bots(world, System.Array.ConvertAll(map.Data.countries, c => c.playable), c => c == country, difficulty, Random.Range(1, int.MaxValue));
 
         /// <summary>Keeps the match for the next time the game is opened. A finished one is kept too: the player may go on with it.</summary>
         public void Save()
         {
             nextSave = Time.unscaledTime + SaveEvery;
             if (Playing) SaveFile.Write(Snapshot.Save(World, bots, player, level));
+        }
+
+        /// <summary>Forgets the running match without saving it; another one is about to be loaded.</summary>
+        public void Drop() => Playing = false;
+
+        /// <summary>A saved match just to look at.</summary>
+        public World Preview(byte[] save, out int country)
+        {
+            Snapshot.Check(save, out country, out var difficulty);
+            var world = NewWorld();
+            Snapshot.Load(save, world, MakeBots(world, country, difficulty));
+            return world;
         }
 
         // Phones close a game in the background without a word, so it is saved on the way there.
@@ -123,14 +140,31 @@ namespace Game
         /// <summary>The menu is open.</summary>
         public bool Paused { get; set; } = true;
 
+        /// <summary>
+        /// Moves the clock in small steps and stops when the picture would have to wait. What is left follows in the next
+        /// pictures; when the device cannot keep up at all, the clock runs slower instead of the game freezing.
+        /// </summary>
+        void Advance()
+        {
+            owed = System.Math.Min(owed + Time.unscaledDeltaTime * (double)Speed, MostOwed * Speed);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (owed > 0 && World.Winner < 0 && watch.Elapsed.TotalMilliseconds < Budget)
+            {
+                double step = System.Math.Min(owed, 60);
+                bots.Advance(step);
+                owed -= step;
+            }
+        }
+
         void Update()
         {
             if (!Playing || Paused) return;
-            bots.Advance(Time.unscaledDeltaTime * (double)Speed);
+            Advance();
             if (Time.unscaledTime >= nextSave) Save();
         }
 
-        public string DayText() => $"{(int)((World.Time + startHour * World.Hour) / World.Day) + 1}. gün";
+        public string DayText() => DayText(World.Time);
+        public string DayText(double time) => $"{(int)((time + startHour * World.Hour) / World.Day) + 1}. gün";
 
         public string ClockText() => ClockText(World.Time);
 

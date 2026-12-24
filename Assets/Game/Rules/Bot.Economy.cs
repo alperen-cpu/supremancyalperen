@@ -149,6 +149,20 @@ namespace Game.Rules
             return sum;
         }
 
+        /// <summary><see cref="Threat"/> of every province.</summary>
+        double[] Threats()
+        {
+            var all = new double[world.ProvinceCount];
+            foreach (var a in world.Armies)
+            {
+                if (!world.AtWar(Country, a.Owner)) continue;
+                double power = Power(a);
+                all[a.To] += power;
+                if (a.Target != a.To) all[a.Target] += power;
+            }
+            return all;
+        }
+
         /// <summary>Strength of the enemies in the province or on their way to it.</summary>
         double Threat(int province)
         {

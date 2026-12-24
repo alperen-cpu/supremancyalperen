@@ -47,6 +47,13 @@ namespace Game.Editor
             plist.root.SetString("CFBundleDisplayName", Name);
             plist.root.SetString("CFBundleDevelopmentRegion", "tr");
             plist.WriteToFile(path);
+
+            // Apple's sign-in sheet. Its permission comes with the provisioning profile, see testflight.yml.
+            string projectPath = PBXProject.GetPBXProjectPath(folder);
+            var project = new PBXProject();
+            project.ReadFromFile(projectPath);
+            project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(), "AuthenticationServices.framework", false);
+            project.WriteToFile(projectPath);
         }
 #endif
     }

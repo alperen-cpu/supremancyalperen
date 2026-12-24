@@ -20,7 +20,8 @@ rsync -a --delete --exclude /Assets/Welcome --exclude /Assets/Welcome.meta --exc
 python3 - "$KOPYA/proje/Packages/manifest.json" <<'P'
 import json, sys
 m = json.load(open(sys.argv[1])); M = "com.unity.modules."
-keep = {"com.unity.inputsystem", "com.unity.render-pipelines.universal", "com.unity.ugui", "com.unity.2d.sprite"} | {M+x for x in
+keep = {"com.unity.inputsystem", "com.unity.render-pipelines.universal", "com.unity.ugui", "com.unity.2d.sprite", "com.unity.services.authentication",
+    "com.unity.services.cloudsave"} | {M+x for x in
     ("animation", "audio", "imageconversion", "imgui", "jsonserialize", "particlesystem", "physics2d", "ui", "uielements", "vectorgraphics")}
 m["dependencies"] = {k: v for k, v in m["dependencies"].items() if k in keep}; json.dump(m, open(sys.argv[1], "w"), indent=2)
 P

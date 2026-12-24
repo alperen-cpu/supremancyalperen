@@ -33,6 +33,8 @@ namespace Game.Rules
 
         readonly List<Army> free = new List<Army>();
         readonly Dictionary<int, double[]> reach = new Dictionary<int, double[]>();
+        /// <summary>Extra hours of lanes looked at in this turn, by both ends.</summary>
+        readonly Dictionary<(int from, int to), double> peril = new Dictionary<(int from, int to), double>();
 
         double FortCover(int province) => 1 - Balance.FortCover * world.LevelOf(province, Building.Fort);
 
@@ -82,6 +84,7 @@ namespace Game.Rules
         void Command()
         {
             reach.Clear();
+            peril.Clear();
             Raid();
             free.Clear();
             foreach (var a in world.Armies) if (a.Owner == Country && a.Battle == null && !OnlyGuns(a)) free.Add(a);
@@ -108,25 +111,59 @@ namespace Game.Rules
             var done = new bool[n];
             for (int i = 0; i < n; i++) hours[i] = Never;
             hours[goal] = 0;
-            while (true)
+            nearest.Clear();
+            Push(0, goal);
+            while (nearest.Count > 0)
             {
-                int at = -1;
-                for (int i = 0; i < n; i++) if (!done[i] && hours[i] <= Horizon && (at < 0 || hours[i] < hours[at])) at = i;
-                if (at < 0) return reach[goal] = hours;
+                int at = Pop();
+                if (done[at]) continue;
                 done[at] = true;
                 foreach (int next in world.NeighborsOf(at)) Try(next, world.Distance(at, next) / Pace);
                 foreach (var port in world.PortsOf(at))
                 {
                     double leg = Balance.BoardingHours + port.km / Balance.ShipSpeed;
                     if (hours[at] + leg > Horizon) break;
+                    if (done[port.province] || hours[at] + leg >= hours[port.province]) continue;
                     if (perils) leg += Peril(at, port.province);
                     Try(port.province, leg);
                 }
                 void Try(int next, double leg)
                 {
-                    if (!done[next] && hours[at] + leg < hours[next] && Friendly(next)) hours[next] = hours[at] + leg;
+                    double sum = hours[at] + leg;
+                    if (done[next] || sum >= hours[next] || !Friendly(next)) return;
+                    hours[next] = sum;
+                    if (sum <= Horizon) Push(sum, next);
                 }
             }
+            return reach[goal] = hours;
+        }
+
+        /// <summary>Provinces the search has yet to look at, the nearest on top of the heap.</summary>
+        readonly List<(double hours, int province)> nearest = new List<(double hours, int province)>();
+
+        void Push(double hours, int province)
+        {
+            int i = nearest.Count;
+            nearest.Add((hours, province));
+            for (int up; i > 0 && nearest[up = (i - 1) / 2].hours > hours; i = up) nearest[i] = nearest[up];
+            nearest[i] = (hours, province);
+        }
+
+        int Pop()
+        {
+            int top = nearest[0].province, last = nearest.Count - 1;
+            var moved = nearest[last];
+            nearest.RemoveAt(last);
+            if (last == 0) return top;
+            int i = 0;
+            for (int next; (next = 2 * i + 1) < last; i = next)
+            {
+                if (next + 1 < last && nearest[next + 1].hours < nearest[next].hours) next++;
+                if (nearest[next].hours >= moved.hours) break;
+                nearest[i] = nearest[next];
+            }
+            nearest[i] = moved;
+            return top;
         }
 
         bool Friendly(int province) => world.OwnerOf(province) == Country || world.RelationOf(world.OwnerOf(province), Country) == Relation.Alliance;
