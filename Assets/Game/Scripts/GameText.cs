@@ -10,6 +10,9 @@ namespace Game
         static readonly string[] Buildings = { "Sanayi", "Kışla", "Tank fabrikası", "Hava üssü", "Tahkimat", "Tersane" };
         static readonly string[] Units = { "Piyade", "Tank", "Uçak", "Topçu", "Hava sav.", "Savaş gem." };
 
+        /// <summary>In capitals, with the dots where Turkish has them.</summary>
+        public static string Upper(string text) => text.Replace('i', 'İ').Replace('ı', 'I').ToUpperInvariant();
+
         public static string Of(Building b) => Buildings[(int)b];
         public static string Of(Unit u) => Units[(int)u];
 

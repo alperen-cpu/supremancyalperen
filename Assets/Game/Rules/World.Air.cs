@@ -31,6 +31,11 @@ namespace Game.Rules
         public double X { get; internal set; }
         public double Y { get; internal set; }
         public bool Alive => alive;
+        /// <summary>Planes that met it over its target, and how many of those it shot down; for whoever shows the strike, never saved.</summary>
+        public int Met { get; internal set; }
+        public int Downed { get; internal set; }
+        /// <summary>How many of its own losses were to those planes; the rest fell to air defence.</summary>
+        public int LostToPlanes { get; internal set; }
     }
 
     /// <summary>Planes. They hit armies within range of their base, cannot take land and fear other planes and air defence.</summary>
@@ -90,11 +95,8 @@ namespace Game.Rules
         /// <summary>Sends planes against an army.</summary>
         public CommandResult Strike(int country, int from, Army target, int count)
         {
-            if (!Valid(country, from) || target == null || !target.alive || count < 1) return CommandResult.Invalid;
-            if (owner[from] != country) return CommandResult.NotYours;
-            if (!AtWar(country, target.Owner)) return CommandResult.AtPeace;
-            if (count > planes[from]) return CommandResult.Busy;
-            if (AirDistance(from, target) > Balance.AirRange) return CommandResult.TooFar;
+            var can = CanStrike(country, from, target, count);
+            if (can != CommandResult.Ok) return can;
             var f = TakeOff(from, new Flight(country, from, target), count);
             (f.X, f.Y) = PointOf(target);
             Fly(f, FlightPhase.Out, AirDistance(from, target) / Balance.Speed(Unit.Plane));
@@ -103,14 +105,29 @@ namespace Game.Rules
             return CommandResult.Ok;
         }
 
-        /// <summary>Moves planes to another airbase of the same country; they rearm there before they can strike.</summary>
-        public CommandResult Transfer(int country, int from, int to, int count)
+        CommandResult CanStrike(int country, int from, Army target, int count)
+        {
+            if (!Valid(country, from) || target == null || !target.alive || count < 1) return CommandResult.Invalid;
+            if (owner[from] != country) return CommandResult.NotYours;
+            if (!AtWar(country, target.Owner)) return CommandResult.AtPeace;
+            if (count > planes[from]) return CommandResult.Busy;
+            return AirDistance(from, target) > AirRangeOf(country) ? CommandResult.TooFar : CommandResult.Ok;
+        }
+
+        CommandResult CanTransfer(int country, int from, int to, int count)
         {
             if (!Valid(country, from) || !Valid(country, to) || from == to || count < 1) return CommandResult.Invalid;
             if (owner[from] != country || owner[to] != country) return CommandResult.NotYours;
             if (levels[to, (int)Building.Airbase] == 0) return CommandResult.NeedsBuilding;
             if (count > planes[from]) return CommandResult.Busy;
-            if (AirDistance(from, to) > Balance.AirRange) return CommandResult.TooFar;
+            return AirDistance(from, to) > AirRangeOf(country) ? CommandResult.TooFar : CommandResult.Ok;
+        }
+
+        /// <summary>Moves planes to another airbase of the same country; they rearm there before they can strike.</summary>
+        public CommandResult Transfer(int country, int from, int to, int count)
+        {
+            var can = CanTransfer(country, from, to, count);
+            if (can != CommandResult.Ok) return can;
             var f = TakeOff(from, new Flight(country, to, null) { X = specs[from].x, Y = specs[from].y }, count);
             Fly(f, FlightPhase.Back, AirDistance(from, to) / Balance.Speed(Unit.Plane));
             FlightStarted?.Invoke(f);
@@ -152,7 +169,7 @@ namespace Game.Rules
             }
             else if (f.Phase == FlightPhase.Back)
             {
-                Fly(f, FlightPhase.Rearming, Balance.RearmHours);
+                Fly(f, FlightPhase.Rearming, RearmHoursOf(f.Owner));
                 ProvinceChanged?.Invoke(f.Base);
             }
             else
@@ -177,28 +194,35 @@ namespace Game.Rules
                 planeHp[p] = Math.Max(0, planeHp[p] - before * Balance.Fire(Unit.Plane, Unit.Plane, true));
                 f.Count = Math.Min(before, (int)Math.Ceiling(f.hp / size - 1e-9));
                 planes[p] = Math.Min(guards, (int)Math.Ceiling(planeHp[p] / size - 1e-9));
+                (f.Met, f.Downed, f.LostToPlanes) = (guards, guards - planes[p], before - f.Count);
                 ProvinceChanged?.Invoke(p);
             }
-            int flak = AirDefenceOver(target, f.Owner);
+            double flak = FlakOver(target, f.Owner);
             if (flak > 0)
             {
-                f.hp = Math.Max(0, f.hp - flak * Balance.Massed(flak) * Balance.FlakFire);
+                f.hp = Math.Max(0, f.hp - flak);
                 f.Count = Math.Min(f.Count, (int)Math.Ceiling(f.hp / Balance.HitPoints(Unit.Plane) - 1e-9));
             }
             if (f.Count > 0)
             {
                 Rest(target);
-                double total = 0;
-                foreach (double h in target.hp) total += h;
-                var damage = new double[Balance.UnitCount];
-                for (int u = 0; u < damage.Length; u++) damage[u] = f.Count * Balance.Fire(Unit.Plane, (Unit)u, true) * target.hp[u] / total * CoverOf(target);
-                Hit(target, damage);
+                Hit(target, BombsOn(f.Owner, target, f.Count));
             }
             AirStruck?.Invoke(f, target, sent - f.Count);
             if (target.Size > 0) return;
             var battle = target.Battle;
             Destroy(target);
             if (battle != null) Settle(battle);
+        }
+
+        double[] BombsOn(int raider, Army target, int count, int fort = -1)
+        {
+            double total = 0;
+            foreach (double h in target.hp) total += h;
+            var damage = new double[Balance.UnitCount];
+            double fire = count * Force(raider, Unit.Plane);
+            for (int u = 0; u < damage.Length; u++) damage[u] = fire * Balance.Fire(Unit.Plane, (Unit)u, true) * target.hp[u] / total * CoverOf(target, fort);
+            return damage;
         }
 
         void AddPlanes(int province, int count, double hp)
@@ -233,7 +257,7 @@ namespace Game.Rules
                 int next = -1;
                 if (f.Phase != FlightPhase.Rearming)
                     for (int p = 0; p < owner.Length; p++)
-                        if (owner[p] == f.Owner && levels[p, (int)Building.Airbase] > 0 && Kilometres(p, f.X, f.Y) <= Balance.AirRange
+                        if (owner[p] == f.Owner && levels[p, (int)Building.Airbase] > 0 && Kilometres(p, f.X, f.Y) <= AirRangeOf(f.Owner)
                             && (next < 0 || Kilometres(p, f.X, f.Y) < Kilometres(next, f.X, f.Y))) next = p;
                 if (next < 0) Lose(f); else f.Base = next;
             }

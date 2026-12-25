@@ -15,3 +15,15 @@ MonoBehaviour:
   flags: {fileID: 2800000, guid: 9812bf86108dae4f19359bcdd918b92d, type: 3}
   icons: {fileID: 2800000, guid: e250dd36483f551c4a31067dc37f9f9d, type: 3}
   spriteMaterial: {fileID: 2100000, guid: 68750150295b40380a06af7963c2791c, type: 2}
+  glowShader: {fileID: 4800000, guid: 946919485f4a5ed56a93c41405e85df0, type: 3}
+  sceneShader: {fileID: 4800000, guid: f37b50a460ac459fa6d30e980ecf1a2a, type: 3}
+  lampShader: {fileID: 4800000, guid: 28a11484b7254507bbdb481f4ffd7672, type: 3}
+  jets: {fileID: 2800000, guid: 7400a98a296a4386b8c6c42861775f81, type: 3}
+  city: {fileID: 2800000, guid: 7e1f40d4fa2f4ebf991fa634aa38aa5b, type: 3}
+  cityLights: {fileID: 2800000, guid: 7560f52b0aa44c628d0c8424877be5cc, type: 3}
+  cityTable: {fileID: 4900000, guid: 10e5bbc843a3b6139bd7cf468fb6300a, type: 3}
+  cityShader: {fileID: 4800000, guid: d0e17b7a57c616b59921da5b0e101afd, type: 3}
+  arrowShader: {fileID: 4800000, guid: a0152a4f46d643928ceaa243bdd2622b, type: 3}
+  generals: {fileID: 2800000, guid: fc27b225fdcea3c248a4c67902687648, type: 3}
+  faceShader: {fileID: 4800000, guid: e030a55c0415270469236c37a96933f0, type: 3}
+  ground: {fileID: 2800000, guid: 6a788cd83d3819942bce00d8db59b66a, type: 3}

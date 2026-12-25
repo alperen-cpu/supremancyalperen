@@ -26,9 +26,21 @@ Label { padding: 0; margin: 0; }
 .wide .resource-amount { font-size: 20px; }
 .resource-income { margin-top: -3px; font-size: 17px; color: rgb(150, 190, 112); }
 
+.resource--button { margin: 0; padding: 0; background-color: rgba(0, 0, 0, 0); background-image: none; border-width: 0; -unity-text-align: upper-left; }
+.resource--button:active { opacity: 0.7; }
+.wide .resource--button { margin-right: 10px; }
+.resource-income--none { color: rgb(232, 96, 70); }
+.budget { background-color: rgb(14, 20, 25); position: absolute; top: 10px; left: 12px; width: 400px; padding: 18px 22px; }
+.wide .budget { left: auto; right: 12px; }
+.budget-row { flex-direction: row; justify-content: space-between; height: 38px; align-items: center; }
+.budget-row--sum { height: 46px; margin-top: 4px; border-top-width: 2px; border-color: rgb(70, 76, 78); }
+.budget-name { font-size: 21px; }
+.budget-value { font-size: 23px; color: rgb(150, 190, 112); }
+.budget-value--cost { color: rgb(232, 96, 70); }
+
 /* --- haberler --- */
 .log-area { height: 0; }
-.log { position: absolute; top: 10px; left: 12px; }
+.log { position: absolute; top: 10px; left: 174px; }
 .log-line { flex-direction: row; align-items: center; align-self: flex-start; margin-bottom: 3px; padding: 3px 12px 3px 6px; background-color: rgba(14, 16, 16, 0.84); border-left-width: 4px; border-color: rgb(196, 146, 46); }
 .log-line--alarm { padding: 8px 18px 8px 10px; border-color: rgb(227, 169, 47); background-color: rgba(14, 16, 16, 0.94); }
 .log-line--alarm .log-text { font-size: 24px; color: rgb(238, 196, 104); }
@@ -208,6 +220,9 @@ Label { padding: 0; margin: 0; }
 /* --- sıralama, teklifler, sonuç --- */
 .score { flex-direction: row; align-items: center; height: 52px; margin: 0 14px 0 0; padding: 0 14px 0 6px; background-image: url("Metal/kuyu.png"); -unity-slice-left: 12; -unity-slice-right: 12; -unity-slice-top: 12; -unity-slice-bottom: 12; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .score-icon { width: 36px; height: 36px; margin-right: 6px; }
+.score-glow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: rgba(255, 190, 70, 0.2); opacity: 0; transition-property: opacity; transition-duration: 1s; }
+.score-glow--lost { background-color: rgba(255, 70, 40, 0.45); }
+.score-glow--on { opacity: 1; transition-duration: 0s; }
 .score-text { font-size: 22px; color: rgb(238, 196, 104); }
 .offers { position: absolute; top: 10px; right: 12px; align-items: flex-end; }
 .offer { flex-direction: row; align-items: center; margin-bottom: 6px; padding: 6px 8px; background-color: rgba(14, 16, 16, 0.92); border-left-width: 4px; border-color: rgb(64, 158, 255); }
@@ -245,3 +260,119 @@ Label { padding: 0; margin: 0; }
 .tablet .help-list { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 .tablet .help { width: 48%; }
 .tablet .help-text { font-size: 20px; }
+
+/* Sürüklenen emrin yanındaki kutu */
+.aim { position: absolute; align-items: stretch; padding-bottom: 6px; background-color: rgba(29, 34, 37, 0.96); border-width: 2px; border-radius: 6px; overflow: hidden; -unity-font-definition: url("Fonts/Lato-Bold.ttf"); color: rgb(236, 234, 222); }
+.aim--word { padding-bottom: 0; }
+.aim-title { margin: 0 0 4px 0; padding: 4px 20px 5px 20px; font-size: 25px; -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.aim--word .aim-title { margin: 0; padding: 6px 20px 7px 20px; font-size: 23px; }
+.aim-row { flex-direction: row; align-items: center; justify-content: center; padding: 2px 16px; }
+.aim-flag { width: 38px; height: 28px; margin-right: 9px; }
+.aim-icon { width: 38px; height: 38px; margin: 0 8px 0 12px; }
+.aim-text { margin: 0; padding: 0; font-size: 28px; white-space: pre; }
+.aim-note { margin: 0; padding: 0; font-size: 21px; }
+.aim-clock { width: 26px; height: 26px; margin-right: 7px; color: rgb(238, 196, 104); }
+.aim-time { margin: 0; padding: 0; font-size: 22px; color: rgb(238, 196, 104); }
+.aim-swords { width: 26px; height: 26px; margin: 0 12px 0 16px; color: rgb(217, 212, 196); }
+.aim-help { flex-direction: row; align-items: center; margin: 5px 13px 0 13px; padding: 6px 0 0 0; border-top-width: 1px; border-color: rgb(61, 70, 74); }
+.aim-face { width: 42px; height: 38px; margin-right: 8px; }
+.aim-aid { margin: 0; padding: 0; font-size: 21px; color: rgb(255, 214, 104); }
+
+/* --- generaller: soldaki sıra --- */
+.dock { position: absolute; top: 32px; left: 0; width: 138px; }
+.dock-slot { width: 118px; height: 118px; margin: 14px 0 15px 10px; align-items: center; justify-content: center; }
+.dock-fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.dock-day { font-size: 22px; color: rgb(201, 199, 187); -unity-text-align: middle-center; }
+.dock-time { position: absolute; left: 50%; flex-direction: row; align-items: center; height: 29px; padding: 0 9px 0 5px; background-color: rgba(18, 22, 24, 0.92); border-radius: 6px; }
+.dock-time .aim-time { font-size: 20px; }
+.dock-ghost { position: absolute; width: 1px; height: 1px; }
+.dock-hint { position: absolute; left: 146px; height: 52px; padding: 0 18px; justify-content: center; background-color: rgba(18, 22, 24, 0.94); border-left-width: 4px; border-color: rgb(227, 169, 47); }
+.dock-hint-text { font-size: 22px; color: rgb(255, 233, 176); }
+.dock-card { position: absolute; left: 176px; width: 330px; padding: 14px 20px 16px 20px; background-color: rgba(29, 34, 37, 0.97); border-width: 2px; border-color: rgb(89, 98, 95); border-radius: 8px; }
+.dock-name { font-size: 25px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(236, 234, 222); }
+.dock-row { flex-direction: row; align-items: center; margin-top: 8px; }
+.dock-value { margin-right: 10px; font-size: 32px; color: rgb(255, 214, 104); }
+.dock-what { flex-shrink: 1; font-size: 19px; white-space: normal; color: rgb(201, 199, 187); }
+.star-icon { width: 28px; height: 28px; flex-shrink: 0; }
+.dock-bar { flex-grow: 1; height: 12px; margin: 0 12px 0 8px; background-color: rgb(12, 14, 14); }
+.dock-bar-fill { height: 100%; background-color: rgb(227, 169, 47); }
+.dock-kills { font-size: 20px; color: rgb(238, 196, 104); }
+
+/* --- generaller: seçme --- */
+.general-veil { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; background-color: rgba(8, 11, 13, 0.78); -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }
+.general-veil--out { opacity: 0; transition-property: opacity; transition-duration: 0.35s; }
+.general-title { margin-bottom: 44px; font-size: 48px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(255, 233, 176); }
+.general-row { flex-direction: row; justify-content: center; }
+.general-card { width: 304px; height: 588px; margin: 0 8px; align-items: center; background-color: rgb(29, 34, 37); border-width: 2px; border-color: rgb(89, 98, 95); border-radius: 12px; overflow: hidden; opacity: 0; translate: 0 55px; transition-property: opacity, translate, scale; transition-duration: 0.4s, 0.4s, 0.2s; transition-timing-function: ease-out-cubic; }
+.wide .general-card { width: 333px; height: 600px; margin: 0 17px; }
+.general-card--in { opacity: 1; translate: 0 0; }
+.general-card--on { border-width: 6px; border-color: rgb(255, 214, 104); scale: 1.05 1.05; }
+.general-card--off { opacity: 0.35; }
+.general-picture { width: 100%; height: 388px; flex-shrink: 0; }
+.general-name { margin-top: 14px; font-size: 40px; color: rgb(236, 234, 222); }
+.general-value { font-size: 44px; color: rgb(255, 214, 104); }
+.general-what { font-size: 21px; color: rgb(201, 199, 187); }
+
+/* --- generaller: yıldız ve yara haberi --- */
+.general-banner { position: absolute; top: 209px; left: 50%; width: 1111px; max-width: 100%; height: 138px; translate: -50% 0; -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }
+.general-banner-face { position: absolute; left: 50%; top: 50%; width: 1px; height: 1px; margin-left: -189px; }
+.general-banner-name { position: absolute; left: 50%; top: 17px; margin-left: -73px; font-size: 42px; color: rgb(236, 234, 222); }
+.general-banner-text { position: absolute; left: 50%; top: 72px; margin-left: -73px; font-size: 31px; }
+
+/* ---- Savaşın filmi ---- */
+.menu-item--film { margin: 12px 10px 0 0; justify-content: center; -unity-text-align: middle-center; border-width: 3px; border-color: rgb(227, 169, 47); color: rgb(255, 233, 176); }
+.film, .film-layer, .film-close, .film-veil, .film-end { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -unity-font-definition: url("Fonts/Lato-Bold.ttf"); color: rgb(236, 234, 222); }
+.film { overflow: hidden; }
+.film-day { position: absolute; top: 28px; left: 50%; translate: -50% 0; height: 74px; padding: 0 30px; justify-content: center; background-color: rgba(16, 19, 20, 0.86); border-radius: 9px; }
+.film-day-text { font-size: 40px; color: rgb(255, 233, 176); -unity-text-align: middle-center; }
+.film-falls { position: absolute; left: 40px; top: 28px; width: 520px; flex-direction: row; flex-wrap: wrap; }
+.film-fallen { width: 80px; height: 60px; margin: 0 22px 20px 0; justify-content: center; }
+.film-strike { position: absolute; left: -8px; right: -8px; top: 26px; height: 9px; border-radius: 4px; background-color: rgb(226, 62, 34); rotate: -36deg; }
+.film-strip { position: absolute; left: 66px; right: 66px; bottom: 30px; height: 112px; background-color: rgba(16, 19, 20, 0.86); }
+.film-strip-clip { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden; }
+.film-strip-fill { height: 100%; background-size: 100% 100%; }
+.film-strip-mark { position: absolute; top: -11px; bottom: -11px; width: 4px; margin-left: -2px; background-color: rgb(255, 233, 176); }
+.film-close { background-color: rgb(11, 13, 14); justify-content: center; }
+.film-view { width: 100%; height: 100%; background-size: 100% 100%; }
+.film-view--tall { height: auto; aspect-ratio: 0.8333; }
+.film-bar { position: absolute; left: 0; right: 0; top: 0; height: 106px; flex-direction: row; align-items: center; justify-content: center; background-color: rgb(11, 13, 14); }
+.film-bar--low { top: auto; bottom: 0; }
+.film-place { font-size: 54px; color: rgb(255, 233, 176); }
+.film-side-flag { width: 80px; height: 60px; }
+.film-side { width: 150px; font-size: 56px; -unity-text-align: middle-center; color: rgb(236, 234, 222); }
+.film-side--none { color: rgb(226, 62, 34); }
+.film-versus { width: 80px; height: 80px; }
+.film-verdict { position: absolute; left: 0; right: 0; top: 160px; font-size: 78px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); -unity-text-align: middle-center; color: rgb(255, 214, 104); text-shadow: 0 4px 12px rgba(0, 0, 0, 0.9); }
+.film-verdict--bad { color: rgb(255, 122, 92); }
+.film-veil { background-color: rgba(8, 11, 13, 0.5); align-items: center; justify-content: center; }
+.film-title { font-size: 92px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(255, 233, 176); }
+.film-end { background-color: rgba(8, 11, 13, 0.82); align-items: center; justify-content: center; }
+.film-end-flag { width: 212px; height: 159px; }
+.film-end-title { margin: 18px 0 26px 0; font-size: 84px; white-space: normal; -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(255, 214, 104); }
+.film-numbers { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: center; }
+.film-number { width: 180px; align-items: center; }
+.film-number-value { font-size: 74px; }
+.film-number-name { font-size: 29px; color: rgb(201, 199, 187); }
+.film-hero { width: 210px; height: 190px; }
+.film-hero-face { position: absolute; left: 50%; top: 68px; width: 1px; height: 1px; }
+.film-buttons { flex-direction: row; margin-top: 34px; }
+.film-buttons .menu-item { width: 260px; margin: 0 12px; justify-content: center; -unity-text-align: middle-center; }
+.film-skip { position: absolute; right: 24px; top: 28px; width: 150px; height: 62px; margin: 0; padding: 0; font-size: 28px; color: rgb(226, 224, 210); background-color: rgba(16, 19, 20, 0.86); border-width: 0; border-radius: 9px; -unity-text-align: middle-center; }
+.film-skip:active { background-color: rgb(58, 74, 86); }
+
+/* ---- İlk maç rehberi ---- */
+.guide { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }
+.guide-pill { position: absolute; height: 80px; padding: 0 36px 0 30px; justify-content: center; translate: -50% -50%; background-color: rgba(16, 19, 20, 0.95); border-left-width: 7px; border-color: rgb(227, 169, 47); border-radius: 11px; }
+.guide-words { margin: 0; padding: 0; font-size: 42px; white-space: nowrap; color: rgb(255, 233, 176); -unity-text-align: middle-center; }
+.guide-cheer { position: absolute; top: 211px; left: 50%; width: 1111px; max-width: 100%; height: 144px; translate: -50% 0; justify-content: center; }
+.guide-cheer-text { font-size: 69px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); -unity-text-align: middle-center; color: rgb(255, 214, 104); }
+
+/* --- geliştirme ağacı --- */
+.research { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.research-sheet, .research-head { position: absolute; transform-origin: left top; }
+.research-fill { position: absolute; left: 0; top: 0; }
+.research-card, .research-show, .research-button, .research-close { position: absolute; }
+.research-word { position: absolute; white-space: nowrap; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.research-scene { position: absolute; overflow: hidden; border-width: 3px; border-radius: 8px; border-color: rgb(74, 84, 84); }
+.research-open { position: absolute; width: 124px; height: 124px; }
+.research-banner { position: absolute; top: 233px; left: 50%; width: 1067px; max-width: 100%; height: 167px; translate: -50% 0; }

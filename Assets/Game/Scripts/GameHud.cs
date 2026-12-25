@@ -26,17 +26,28 @@ namespace Game
         Label clock, playerName, title, country;
         Button war, peace, alliance;
         Label score, rankingTime;
+        VisualElement scoreGlow;
         bool lastDay;
         /// <summary>How many of <see cref="Alarms"/> have been raised for a country.</summary>
         int[] alarmed;
         /// <summary>Provinces at which everybody hears that a country is about to win.</summary>
         static readonly int[] Alarms = { Balance.VictoryProvinces - 10, Balance.VictoryProvinces - 5 };
-        VisualElement ranking, rankingList;
+        VisualElement ranking, rankingList, dockBox;
         OfferPanel offers;
         ResourceBar resources;
+        VisualElement budget;
         EconomyPanel economy;
         ArmyPanel army;
         AirPanel air;
+        OrderDrag drag;
+        GeneralDock dock;
+        GeneralChoice choice;
+        GeneralBanner banner;
+        FirstMatch guide;
+        ResearchPanel research;
+        ResearchButton researchButton;
+        ResearchBanner researchBanner;
+        VisualElement[] sheets;
         Button airButton;
         Rect safeArea;
         float nextRefresh;
@@ -48,6 +59,7 @@ namespace Game
             root.pickingMode = PickingMode.Ignore;
             screen = root.Q("screen");
             menuSafe = root.Q("menuSafe");
+            dockBox = root.Q("dock");
             card = root.Q("card");
             flag = root.Q("flag");
             playerFlag = root.Q("playerFlag");
@@ -73,13 +85,19 @@ namespace Game
             var scoreButton = Bind("scoreButton", ToggleRanking);
             UiParts.Picture(scoreButton, art.Of(Icon.Crown), "score-icon");
             score = UiParts.Text(scoreButton, "", "score-text");
+            scoreGlow = UiParts.Box(scoreButton, "score-glow");
+            scoreGlow.pickingMode = PickingMode.Ignore;
+            scoreGlow.SendToBack();
             ranking = root.Q("ranking");
             rankingList = root.Q("rankingList");
             rankingTime = root.Q<Label>("rankingTime");
             Bind("rankingClose", ToggleRanking);
             UiParts.Show(ranking, false);
             offers = new OfferPanel(root.Q("offers"), session, art);
-            resources = new ResourceBar(root.Q("resources"), session, art);
+            resources = new ResourceBar(root, session, art, ToggleBudget);
+            budget = root.Q("budget");
+            Bind("budgetClose", ToggleBudget);
+            UiParts.Show(budget, false);
             economy = new EconomyPanel(root, session, art, sound);
             army = new ArmyPanel(root, session, map.Data, art, () => SelectArmy(null), Select);
             air = new AirPanel(root, session, map.Data, art, () => SelectAir(-1));
@@ -89,6 +107,29 @@ namespace Game
                 var (id, speed) = Speeds[i];
                 Bind(id, () => SetSpeed(speed)).Add(new SpeedIcon(i));
             }
+            var aim = new OrderBox(root, art);
+            researchButton = new ResearchButton(root, session, art, OpenResearch);
+            sheets = new[] { card, root.Q("armyCard"), root.Q("airCard") };
+            banner = new GeneralBanner(root, map, art);
+            choice = new GeneralChoice(root, session, art, sound);
+            dock = new GeneralDock(root, session, map, mapCamera, art, sound, aim) { Arriving = g => g == choice.Coming };
+            choice.PlaceOf = dock.PlaceOf;
+            guide = new FirstMatch(this, root, session, map, mapCamera, dock, choice, economy, sound);
+            dock.May = guide.MayGive;
+            research = new ResearchPanel(root, session, art, sound);
+            researchBanner = new ResearchBanner(root, art);
+            drag = new OrderDrag(session, map, aim)
+            {
+                Taken = () => Select(-1),
+                March = (a, target, units) => { if (guide.MayMarch(a, target)) Send(a, target, units, false); },
+                Sail = (fleet, point, ships) => Steer(fleet, point, ships, false),
+                Strike = Strike,
+                Transfer = Transfer,
+                Refused = OnRefused
+            };
+            mapCamera.Grab = at => guide.MayGrab && drag.Take(at, a => a == army.Army ? (int[])army.Send.Clone() : null, p => p == air.Base ? air.Count : session.World.PlanesReady(p));
+            mapCamera.Dropped += OnDropped;
+            mapCamera.Released += drag.Cancel;
             mapCamera.Tapped += OnTapped;
             mapCamera.IsOverUI = IsOver;
         }
@@ -110,22 +151,45 @@ namespace Game
             session.World.OffersChanged += OnOffers;
             session.World.CountryFell += OnFell;
             session.World.AirStruck += OnStrike;
+            session.World.GeneralPromoted += OnPromoted;
+            session.World.GeneralWounded += OnWounded;
+            session.World.ResearchFinished += OnResearched;
+            map.Conquests.Counted += OnCounted;
             SetSpeed(session.Speed);
             offers.Refresh();
             Refresh();
         }
+
+        /// <summary>The count of provinces lights up as the new flag reaches the top.</summary>
+        void OnCounted(bool won)
+        {
+            nextRefresh = 0;
+            scoreGlow.EnableInClassList("score-glow--lost", !won);
+            scoreGlow.AddToClassList("score-glow--on");
+            scoreGlow.schedule.Execute(() => scoreGlow.RemoveFromClassList("score-glow--on")).StartingIn(60);
+        }
+
+        /// <summary>Takes a beginner by the hand; the match has just begun.</summary>
+        public void Teach() => guide.Begin();
+        /// <summary>The province whose card is open, or -1.</summary>
+        public int Selected => selected;
+        public Rect WarBounds => war.worldBound;
 
         /// <summary>The player took over another country.</summary>
         public void Restart()
         {
             SelectArmy(null);
             Select(-1);
+            research.Hide();
         }
 
         void OnDisable()
         {
             mapCamera.Tapped -= OnTapped;
             mapCamera.IsOverUI = null;
+            mapCamera.Grab = null;
+            mapCamera.Dropped -= OnDropped;
+            mapCamera.Released -= drag.Cancel;
         }
 
         void OnDestroy()
@@ -146,6 +210,10 @@ namespace Game
             session.World.OffersChanged -= OnOffers;
             session.World.CountryFell -= OnFell;
             session.World.AirStruck -= OnStrike;
+            session.World.GeneralPromoted -= OnPromoted;
+            session.World.GeneralWounded -= OnWounded;
+            session.World.ResearchFinished -= OnResearched;
+            if (map) map.Conquests.Counted -= OnCounted;
         }
 
         int Owner => session.World.OwnerOf(selected);
@@ -175,7 +243,7 @@ namespace Game
                 army.Refresh();
                 if (air.Base >= 0 && session.World.OwnerOf(air.Base) != session.Player) SelectAir(-1);
                 air.Refresh();
-                score.text = $"{session.World.CountProvinces(session.Player)}/{session.Goal}";
+                score.text = $"{session.World.CountProvinces(session.Player) - map.Conquests.Pending}/{session.Goal}";
                 if (ranking.style.display == DisplayStyle.Flex) Standings.Fill(rankingList, session, map.Data, art);
                 double left = session.World.MatchLeft;
                 rankingTime.text = session.World.Winner >= 0 ? "Maç bitti" : session.World.Endless ? $"Maçı {map.Data.countries[session.World.Champion].name} kazandı · Süresiz oyun" : $"{Balance.VictoryProvinces} eyalet kazandırır · Bitişe {GameText.Duration(left)}";
@@ -194,6 +262,73 @@ namespace Game
                 log.RemoveAt(i);
             }
             if (safeArea != Screen.safeArea || root.ClassListContains("wide") != Screen.width > Screen.height) ApplySafeArea();
+        }
+
+        void LateUpdate()
+        {
+            TickGenerals();
+            if (!drag.Active) return;
+            if (!mapCamera.Holding) drag.Cancel();
+            else drag.Tick(mapCamera.Finger, mapCamera.PointAt(mapCamera.Finger), mapCamera.Zoom);
+        }
+
+        void TickGenerals()
+        {
+            bool on = session.Playing && !session.Paused;
+            UiParts.Show(dockBox, session.Playing);
+            if (!on)
+            {
+                dock.Cancel();
+                researchButton.Tick(false, sheets);
+                if (!session.Playing || session.World.Winner >= 0) research.Hide();
+                return;
+            }
+            if (session.World.HasFallen(session.Player)) research.Hide();
+            research.Tick();
+            researchButton.Tick(!guide.On && !choice.IsOpen, sheets);
+            researchBanner.Tick(!banner.Shown);
+            choice.Tick(!research.IsOpen && !drag.Active && !dock.Dragging && !mapCamera.Busy);
+            dock.Tick();
+            banner.Tick();
+            guide.Tick();
+        }
+
+        void OnPromoted(General g)
+        {
+            if (g.Owner != session.Player) return;
+            banner.Tell(g, false);
+            sound.PlayStar();
+        }
+
+        void OpenResearch()
+        {
+            drag.Cancel();
+            dock.Cancel();
+            research.Open();
+        }
+
+        void OnResearched(int who, Tech t)
+        {
+            if (who != session.Player) return;
+            research.Finished(t);
+            researchBanner.Tell(t);
+            sound.PlayStar();
+        }
+
+        void OnWounded(General g)
+        {
+            if (g.Owner != session.Player || session.World.HasFallen(session.Player)) return;
+            banner.Tell(g, true);
+            sound.PlayWounded();
+        }
+
+        void OnDropped(Vector2 finger) => drag.Drop(mapCamera.PointAt(finger), mapCamera.Zoom, IsOver(finger));
+
+        /// <summary>The box beside the finger has said why; at peace the card with the button for war opens.</summary>
+        void OnRefused(int province)
+        {
+            sound.PlayError();
+            if (province >= 0 && Sides.Of(session.World, session.Player, session.World.OwnerOf(province)) == Side.Unknown) Select(province);
         }
 
         void ApplySafeArea()
@@ -215,16 +350,27 @@ namespace Game
             root.EnableInClassList("tablet", Mathf.Max(Screen.width, Screen.height) < Mathf.Min(Screen.width, Screen.height) * 1.6f);
         }
 
-        void SetSpeed(float speed)
+        public void SetSpeed(float speed)
         {
             session.Speed = speed;
             foreach (var s in Speeds) root.Q(s.button).EnableInClassList("speed--active", Mathf.Approximately(s.speed, speed));
+        }
+
+        /// <summary>What comes in, what the troops cost and what is left; opened by tapping the money.</summary>
+        void ToggleBudget()
+        {
+            bool show = budget.style.display != DisplayStyle.Flex;
+            UiParts.Show(budget, show);
+            UiParts.Show(ranking, false);
+            if (show) sound.PlayPanel();
+            nextRefresh = 0;
         }
 
         void ToggleRanking()
         {
             bool show = ranking.style.display != DisplayStyle.Flex;
             UiParts.Show(ranking, show);
+            UiParts.Show(budget, false);
             if (show) sound.PlayPanel();
             nextRefresh = 0;
         }
@@ -410,12 +556,18 @@ namespace Game
         /// <summary>With one of the player's armies in hand a tap is an order; otherwise it opens what was tapped.</summary>
         void OnTapped(Vector2 point)
         {
+            dock.CloseCard();
+            if (guide.On)
+            {
+                guide.Tapped();
+                return;
+            }
             var hit = map.ArmyAt(point);
             if (air.Base >= 0)
             {
                 int place = hit == null ? map.ProvinceAt(point) : hit.Owner == session.Player && !hit.OnRoad ? hit.From : -1;
-                if (place >= 0 && place != air.Base && session.World.OwnerOf(place) == session.Player) Transfer(place);
-                else if (hit != null && place < 0) Strike(hit);
+                if (place >= 0 && place != air.Base && session.World.OwnerOf(place) == session.Player) Transfer(air.Base, place, air.Count);
+                else if (hit != null && place < 0) Strike(air.Base, hit, air.Count);
                 else SelectAir(-1);
                 return;
             }
@@ -432,26 +584,26 @@ namespace Game
             }
             if (hand.IsFleet)
             {
-                Steer(hand, hit != null ? map.PointOf(hit) : point);
+                Steer(hand, hit != null ? map.PointOf(hit) : point, army.Send[(int)Unit.Warship], true);
                 return;
             }
             int target = hit != null ? hit.To : map.ProvinceAt(point);
-            if (target < 0) SelectArmy(null); else Send(hand, target);
+            if (target < 0) SelectArmy(null); else Send(hand, target, army.Send, true);
         }
 
-        void Strike(Army target)
+        void Strike(int from, Army target, int planes)
         {
-            var result = target.Owner == session.Player ? CommandResult.Invalid : session.World.Strike(session.Player, air.Base, target, air.Count);
+            var result = target.Owner == session.Player ? CommandResult.Invalid : session.World.Strike(session.Player, from, target, planes);
             if (Sent(result)) return;
             if (result == CommandResult.TooFar) Warn(Icon.Plane, -1, "Menzil dışında");
             else if (result == CommandResult.AtPeace) Warn(Icon.Peace, target.Owner, "Önce savaş ilan et");
-            else if (session.World.PlanesReady(air.Base) == 0) Warn(Icon.Plane, -1, "Hazır uçak yok");
+            else if (session.World.PlanesReady(from) == 0) Warn(Icon.Plane, -1, "Hazır uçak yok");
             else Warn(Icon.Plane, -1, "Düşman orduya dokun");
         }
 
-        void Transfer(int to)
+        void Transfer(int from, int to, int planes)
         {
-            var result = session.World.Transfer(session.Player, air.Base, to, air.Count);
+            var result = session.World.Transfer(session.Player, from, to, planes);
             if (Sent(result)) return;
             if (result == CommandResult.TooFar) Warn(Icon.Plane, -1, "Menzil dışında");
             else if (result == CommandResult.NeedsBuilding) Warn(Icon.Plane, -1, "Orada hava üssü yok");
@@ -467,6 +619,7 @@ namespace Game
                 return false;
             }
             sound.PlayOrder();
+            if (air.Base < 0) return true;
             if (session.World.PlanesReady(air.Base) == 0) SelectAir(-1); else air.Refresh();
             return true;
         }
@@ -483,7 +636,8 @@ namespace Game
         }
 
         /// <summary>Sends ships to a place at sea, or to the harbour of a tapped province.</summary>
-        void Steer(Army fleet, Vector2 point)
+        /// <param name="open">Shows its card afterwards.</param>
+        void Steer(Army fleet, Vector2 point, int count, bool open)
         {
             var w = session.World;
             double x = point.x * GameSession.KilometresPerUnit, y = point.y * GameSession.KilometresPerUnit;
@@ -498,19 +652,18 @@ namespace Game
                 }
                 (x, y) = w.HarbourOf(province);
             }
-            int count = army.Send[(int)Unit.Warship];
             var moved = fleet;
-            var result = count == 0 ? CommandResult.Invalid : w.Sail(session.Player, fleet, x, y, count, out moved);
+            var result = open && count == 0 ? CommandResult.Invalid : w.Sail(session.Player, fleet, x, y, count, out moved);
             if (result == CommandResult.Ok) sound.PlayHorn(); else sound.PlayError();
-            if (result == CommandResult.Ok) SelectArmy(moved);
+            if (result == CommandResult.Ok) SelectArmy(open ? moved : null);
             else if (result == CommandResult.NoPath) Warn(Icon.Warship, -1, "Oraya deniz yolu yok");
             else if (result == CommandResult.Invalid) Warn(Icon.Warship, -1, "Gidecek gemi seç");
             map.RefreshArmies();
         }
 
-        void Send(Army hand, int target)
+        void Send(Army hand, int target, int[] units, bool open)
         {
-            var result = session.World.Move(session.Player, hand, target, army.Send, out var moved);
+            var result = session.World.Move(session.Player, hand, target, units, out var moved);
             int owner = session.World.OwnerOf(target);
             if (result == CommandResult.Ok || result == CommandResult.AlreadySo)
             {
@@ -518,7 +671,7 @@ namespace Game
                 if (moved.Alive && moved.OnRoad && moved.CountOf(Unit.Tank) > 0) sound.PlayTanks();
             }
             else sound.PlayError();
-            if (result == CommandResult.Ok) SelectArmy(moved.Alive ? moved : null);
+            if (result == CommandResult.Ok) SelectArmy(open && moved.Alive ? moved : null);
             else if (result == CommandResult.AlreadySo) Select(target);
             else if (result == CommandResult.AtPeace)
             {

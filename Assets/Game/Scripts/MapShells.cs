@@ -23,18 +23,20 @@ namespace Game
         readonly Transform parent;
         readonly MapArmies armies;
         readonly GameObject range, sea, coast;
-        readonly Sprite streak;
+        double shellReach = Balance.ShellRange, fleetReach = Balance.FleetRange;
+        static Sprite streak;
         readonly List<Shell> shells = new();
         World world;
 
         public int Viewer { get; set; }
+        /// <summary>Both are ships on stage, where they fire at each other themselves.</summary>
+        public System.Func<Army, Army, bool> Staged = (_, _) => false;
 
         public MapShells(MapDraw draw, GameArt art, Transform parent, MapArmies armies)
         {
             this.art = art;
             this.parent = parent;
             this.armies = armies;
-            streak = Streak();
             GameObject Ring(string name, double km, Color color)
             {
                 var ring = draw.Add(name, MapFlights.Circle((float)km * Kilometre), draw.Line(color, .02f, 2.2f), MapDraw.OrderSelect + 1, parent).gameObject;
@@ -44,6 +46,16 @@ namespace Game
             range = Ring("Topçu menzili", Balance.ShellRange, new Color(1f, .62f, .25f, .75f));
             sea = Ring("Gemi menzili", Balance.FleetRange, new Color(.55f, .85f, 1f, .75f));
             coast = Ring("Kıyı menzili", Balance.CoastRange, new Color(1f, .62f, .25f, .6f));
+        }
+
+        /// <summary>Research lets guns fire farther.</summary>
+        static void SetReach(GameObject ring, ref double now, double km)
+        {
+            if (now == km) return;
+            now = km;
+            var filter = ring.GetComponent<MeshFilter>();
+            Object.Destroy(filter.sharedMesh);
+            filter.sharedMesh = MapFlights.Circle((float)km * Kilometre);
         }
 
         public void Bind(World match)
@@ -56,8 +68,8 @@ namespace Game
 
         void OnShelled(Army guns, Army target)
         {
-            if (!Sees(guns, target)) return;
-            Vector2 from = armies.Point(guns), to = armies.Point(target);
+            if (!Sees(guns, target) || Staged(guns, target)) return;
+            Vector2 from = armies.Standing(guns), to = armies.Standing(target);
             for (int i = 0; i < Mathf.Min(Salvo, guns.IsFleet ? 2 * guns.Size : guns.CountOf(Unit.Artillery)) && shells.Count < MostShells; i++)
             {
                 var root = new GameObject("Mermi").transform;
@@ -76,7 +88,7 @@ namespace Game
 
         SpriteRenderer Put(Transform root, Color color, int order)
         {
-            var sprite = art.Place(streak, root, Vector2.zero, 1, order);
+            var sprite = art.Place(Streak, root, Vector2.zero, 1, order);
             sprite.color = color;
             sprite.enabled = false;
             return sprite;
@@ -90,6 +102,8 @@ namespace Game
             Show(range, open);
             Show(sea, fleet);
             Show(coast, fleet);
+            if (open) SetReach(range, ref shellReach, world.ShellRangeOf(chosen.Owner));
+            if (fleet) SetReach(sea, ref fleetReach, world.FleetRangeOf(chosen.Owner));
             void Show(GameObject ring, bool on)
             {
                 if (ring.activeSelf != on) ring.SetActive(on);
@@ -122,7 +136,9 @@ namespace Game
         }
 
         /// <summary>A glowing shell with its trail, nose at the right end.</summary>
-        static Sprite Streak()
+        public static Sprite Streak => streak ? streak : streak = MakeStreak();
+
+        static Sprite MakeStreak()
         {
             const int w = 64, h = 16;
             var texture = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "Mermi", wrapMode = TextureWrapMode.Clamp };

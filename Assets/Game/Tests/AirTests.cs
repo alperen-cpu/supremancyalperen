@@ -83,6 +83,9 @@ namespace Game.Tests
             w.Advance(World.Hour * .8 + 1);
             // 3 savunan 30 hasar verir: 50 candan 20 kalır, bir uçak düşer
             Assert.AreEqual(1, lost);
+            // Haritadaki it dalaşı bunlara bakar
+            var f = w.Flights[0];
+            Assert.AreEqual((3, 0, 1), (f.Met, f.Downed, f.LostToPlanes));
             Assert.AreEqual(1 - 6 / 100d, w.HealthOf(At(w, 1)), 1e-4);
             Assert.AreEqual(3, w.PlanesReady(1));
         }

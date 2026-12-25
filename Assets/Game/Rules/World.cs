@@ -5,7 +5,7 @@ namespace Game.Rules
 {
     public enum Relation { Peace, Alliance, War }
 
-    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar, NoCoast }
+    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar, NoCoast, NeedsResearch }
 
     /// <summary>
     /// The whole match: clock, owners, diplomacy, economy and armies. Knows nothing about Unity, so a server can run the same code.
@@ -17,7 +17,7 @@ namespace Game.Rules
         /// <summary>Game time until a captured province fully belongs to its new owner.</summary>
         public const double IntegrationTime = Day;
 
-        enum Job { Integration, Construction, Training, Arrival, Meeting, Round, Lapse, Fall, Flight, End, Nothing, Barrage, Sail }
+        enum Job { Integration, Construction, Training, Arrival, Meeting, Round, Lapse, Fall, Flight, End, Nothing, Barrage, Sail, General, Research }
 
         struct Scheduled
         {
@@ -39,9 +39,11 @@ namespace Game.Rules
         public event Action<int, int, int> ProvinceCaptured;
         public event Action<int> ProvinceIntegrated;
 
-        public World(int countryCount, ProvinceSpec[] provinces, IReadOnlyList<SeaLane> lanes = null)
+        /// <param name="seed">Decides which generals the countries may choose from.</param>
+        public World(int countryCount, ProvinceSpec[] provinces, IReadOnlyList<SeaLane> lanes = null, int seed = 0)
         {
             CountryCount = countryCount;
+            this.seed = seed;
             int n = provinces.Length;
             owner = new int[n];
             core = new int[n];
@@ -54,6 +56,7 @@ namespace Game.Rules
             }
             relations = new Relation[countryCount, countryCount];
             fallen = new bool[countryCount];
+            InitResearch();
             InitEconomy(provinces);
             InitSea(lanes);
             InitFleets(lanes);
@@ -113,6 +116,7 @@ namespace Game.Rules
             LoseProvince(province);
             UpdateIncome();
             if (IsOccupied(province)) Schedule(new Scheduled { at = Time + IntegrationTime, province = province, stamp = stamp[province] });
+            NoteTaking(province, from, by);
             ProvinceCaptured?.Invoke(province, from, by);
             Judge(from, by);
             return CommandResult.Ok;
@@ -161,6 +165,11 @@ namespace Game.Rules
             {
                 if (job.stamp == job.army.stamp) DropAnchor(job.army);
             }
+            else if (job.job == Job.General)
+            {
+                if (job.stamp == generals[p].stamp) Report(generals[p]);
+            }
+            else if (job.job == Job.Research) FinishResearch(p);
             else if (job.job == Job.Lapse) DropOffers(o => o.until <= Time);
             else if (job.job == Job.Fall) Fall(p);
             else if (job.job == Job.End)

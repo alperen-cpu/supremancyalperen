@@ -149,15 +149,10 @@ namespace Game.Rules
         public CommandResult Sail(int country, Army fleet, double x, double y, int count, out Army moved)
         {
             moved = fleet;
-            if (Winner >= 0 || fleet == null || !fleet.alive || !fleet.IsFleet || count < 0 || count > fleet.Size || edges.Count == 0) return CommandResult.Invalid;
-            if (fleet.Owner != country) return CommandResult.NotYours;
+            var can = PlanSail(country, fleet, x, y, count, out var course, out double seconds);
+            if (can != CommandResult.Ok) return can;
             bool part = count > 0 && count < fleet.Size;
-            if (part && fleet.UnderWay) return CommandResult.Busy;
-            var goal = NearestWater(x, y);
             var (atX, atY) = PointOf(fleet);
-            if (Far(atX, atY, goal.x, goal.y) < 1) return CommandResult.AlreadySo;
-            var course = Course(NearestWater(atX, atY), goal);
-            if (course == null) return CommandResult.NoPath;
             Rest(fleet);
             if (part)
             {
@@ -171,14 +166,31 @@ namespace Game.Rules
                 moved = fleet = some;
             }
             int left = fleet.From;
-            double length = 0;
-            for (int i = 2; i < course.Count; i += 2) length += Far(course[i - 2], course[i - 1], course[i], course[i + 1]);
             fleet.course = course;
             fleet.start = Time;
-            fleet.end = Time + length / Balance.Speed(Unit.Warship) * Hour;
-            fleet.From = fleet.To = fleet.Origin = NearestHarbour(goal.x, goal.y);
+            fleet.end = Time + seconds;
+            fleet.From = fleet.To = fleet.Origin = NearestHarbour(course[course.Count - 2], course[course.Count - 1]);
             Schedule(new Scheduled { at = fleet.end, job = Job.Sail, army = fleet, stamp = ++fleet.stamp });
             ProvinceChanged?.Invoke(left);
+            return CommandResult.Ok;
+        }
+
+        /// <summary>The way a fleet would take, as x, y pairs, and how long; nothing changes yet.</summary>
+        public CommandResult PlanSail(int country, Army fleet, double x, double y, int count, out List<double> course, out double seconds)
+        {
+            course = null;
+            seconds = 0;
+            if (Winner >= 0 || fleet == null || !fleet.alive || !fleet.IsFleet || count < 0 || count > fleet.Size || edges.Count == 0) return CommandResult.Invalid;
+            if (fleet.Owner != country) return CommandResult.NotYours;
+            if (count > 0 && count < fleet.Size && fleet.UnderWay) return CommandResult.Busy;
+            var goal = NearestWater(x, y);
+            var (atX, atY) = PointOf(fleet);
+            if (Far(atX, atY, goal.x, goal.y) < 1) return CommandResult.AlreadySo;
+            course = Course(NearestWater(atX, atY), goal);
+            if (course == null) return CommandResult.NoPath;
+            double length = 0;
+            for (int i = 2; i < course.Count; i += 2) length += Far(course[i - 2], course[i - 1], course[i], course[i + 1]);
+            seconds = length / Balance.Speed(Unit.Warship) * Hour;
             return CommandResult.Ok;
         }
 
@@ -281,7 +293,7 @@ namespace Game.Rules
         {
             var (x, y) = PointOf(fleet);
             Army best = null, ashore = null;
-            double nearest = Balance.FleetRange, coast = Balance.CoastRange;
+            double nearest = FleetRangeOf(fleet.Owner), coast = Balance.CoastRange;
             foreach (var a in Forces)
             {
                 if (!AtWar(fleet.Owner, a.Owner)) continue;

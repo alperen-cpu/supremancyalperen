@@ -37,7 +37,7 @@ namespace Game.Rules
             {
                 if (fleet.Owner != Country || !fleet.Alive) continue;
                 double health = world.HealthOf(fleet), own = 0;
-                foreach (var f in world.Fleets) if (f.Owner == Country && Between(f, fleet) < Balance.FleetRange) own += Ships(f);
+                foreach (var f in world.Fleets) if (f.Owner == Country && Between(f, fleet) < world.FleetRangeOf(Country)) own += Ships(f);
                 // Once in the yard it stays until it is fit again.
                 if (health < .4 || health < .9 && world.InHarbour(fleet))
                 {
@@ -54,7 +54,7 @@ namespace Game.Rules
                     double km = Between(fleet, a);
                     if (km > Hunt) continue;
                     double danger = 0;
-                    foreach (var f in world.Fleets) if (world.AtWar(Country, f.Owner) && Between(f, a) < 1.5 * Balance.FleetRange) danger += Ships(f);
+                    foreach (var f in world.Fleets) if (world.AtWar(Country, f.Owner) && Between(f, a) < 1.5 * world.FleetRangeOf(f.Owner)) danger += Ships(f);
                     if (skill.retreats && danger > 1.1 * own) continue;
                     double score = Math.Min(HitPoints(a), 1500) * (a.IsFleet ? 1.5 : !sea ? a.Battle != null ? .4 : .15 : world.OwnerOf(a.Target) == Country ? 2.5 : 1) / (1 + km / 300);
                     if (score <= best) continue;
@@ -64,7 +64,7 @@ namespace Game.Rules
                 if (prey == null) GoHome(fleet);
                 else if (prey.IsFleet || world.AtSea(prey))
                 {
-                    if (Between(fleet, prey) < .6 * Balance.FleetRange) continue;
+                    if (Between(fleet, prey) < .6 * world.FleetRangeOf(Country)) continue;
                     var (x, y) = world.PointOf(prey);
                     Steer(fleet, x, y);
                 }
@@ -115,7 +115,7 @@ namespace Game.Rules
                 for (int i = 0; i <= 4; i++)
                 {
                     var (u, v) = lane.At(i / 4d);
-                    if ((x - u) * (x - u) + (y - v) * (y - v) > Balance.FleetRange * Balance.FleetRange) continue;
+                    if ((x - u) * (x - u) + (y - v) * (y - v) > world.FleetRangeOf(f.Owner) * world.FleetRangeOf(f.Owner)) continue;
                     sum += 4 * Ships(f);
                     break;
                 }

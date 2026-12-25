@@ -13,6 +13,8 @@ namespace Game.Rules
         internal List<double> course;
         internal double start, end, held, since;
         internal int stamp;
+        /// <summary>Its last line in the chronicle, or -1.</summary>
+        internal int track = -1;
         internal bool alive = true, retiring, boards;
 
         internal Army(int id, int owner, int province)
@@ -31,6 +33,8 @@ namespace Game.Rules
         /// <summary>Where it came from before <see cref="From"/>.</summary>
         public int Origin { get; internal set; }
         public Battle Battle { get; internal set; }
+        /// <summary>Who leads it, or null.</summary>
+        public General General { get; internal set; }
         /// <summary>Provinces still to visit after <see cref="To"/>.</summary>
         public IReadOnlyList<int> Path => path;
         public bool OnRoad => From != To;
@@ -55,6 +59,8 @@ namespace Game.Rules
     {
         internal readonly List<Army> armies = new List<Army>();
         internal bool over;
+        /// <summary>Its place in the chronicle, or -1.</summary>
+        internal int clash = -1;
 
         /// <summary>-1 when it is fought on the road.</summary>
         public int Province { get; internal set; }
@@ -113,7 +119,7 @@ namespace Game.Rules
             int at = a.To;
             foreach (int next in a.path)
             {
-                hours += LegHours(at, next, speed);
+                hours += LegHours(a, at, next, speed);
                 at = next;
             }
             return hours * Hour;
@@ -129,7 +135,7 @@ namespace Game.Rules
             double speed = double.MaxValue;
             for (int u = 0; u < Balance.UnitCount; u++)
                 if (a.count[u] > 0) speed = Math.Min(speed, Balance.Speed((Unit)u));
-            return speed;
+            return speed * (1 + TalentOf(a, GeneralKind.Simsek));
         }
 
         /// <summary>Hit points left, 0 to 1.</summary>
@@ -172,12 +178,39 @@ namespace Game.Rules
         public CommandResult Move(int country, Army army, int target, int[] send, out Army moved)
         {
             moved = army;
+            var can = CanMove(country, army, target, send, out bool part, out var route);
+            if (can != CommandResult.Ok) return can;
+            army.retiring = false;
+            if (part) moved = army = Split(army, send);
+
+            var battle = army.Battle;
+            if (battle != null)
+            {
+                var fighters = Sizes(battle);
+                int size = army.Size;
+                Hit(army, FireOn(battle, army));
+                Credit(fighters, army, size - army.Size);
+                if (army.Size == 0)
+                {
+                    Destroy(army);
+                    Settle(battle);
+                    return CommandResult.Ok;
+                }
+                Leave(army);
+            }
+            Follow(army, route);
+            if (battle != null) Settle(battle);
+            return CommandResult.Ok;
+        }
+
+        CommandResult CanMove(int country, Army army, int target, int[] send, out bool part, out List<int> route)
+        {
+            part = false;
+            route = null;
             if (army == null || !army.alive || army.IsFleet || !Valid(country, target)) return CommandResult.Invalid;
             if (army.Owner != country) return CommandResult.NotYours;
             if (!army.OnRoad && army.From == target) return CommandResult.AlreadySo;
             if (!CanEnter(country, target)) return CommandResult.AtPeace;
-
-            bool part = false;
             if (send != null)
             {
                 int sum = 0;
@@ -190,27 +223,8 @@ namespace Game.Rules
                 if (sum == 0) return CommandResult.Invalid;
                 if (part && (army.OnRoad || army.Battle != null)) return CommandResult.Busy;
             }
-
-            var route = Route(army, p => p == target, p => CanEnter(country, p));
-            if (route == null) return CommandResult.NoPath;
-            army.retiring = false;
-            if (part) moved = army = Split(army, send);
-
-            var battle = army.Battle;
-            if (battle != null)
-            {
-                Hit(army, FireOn(battle, army));
-                if (army.Size == 0)
-                {
-                    Destroy(army);
-                    Settle(battle);
-                    return CommandResult.Ok;
-                }
-                Leave(army);
-            }
-            Follow(army, route);
-            if (battle != null) Settle(battle);
-            return CommandResult.Ok;
+            route = Route(army, p => p == target, p => CanEnter(country, p));
+            return route == null ? CommandResult.NoPath : CommandResult.Ok;
         }
 
         /// <summary>Own land, allied land, or land it is at war with.</summary>
@@ -262,7 +276,7 @@ namespace Game.Rules
             {
                 if (done[next] || !pass(next)) return;
                 if (pinned && at == a.From && next != a.Origin && AtWar(a.Owner, owner[next])) return;
-                double c = cost[at] + LegHours(at, next, speed) * (AtWar(a.Owner, owner[next]) ? 2 : 1);
+                double c = cost[at] + LegHours(a, at, next, speed) * (AtWar(a.Owner, owner[next]) ? 2 : 1);
                 if (c >= cost[next]) return;
                 cost[next] = c;
                 previous[next] = at;
@@ -327,6 +341,7 @@ namespace Game.Rules
                     other.hp[u] += a.hp[u];
                 }
                 foreach (var f in flights) if (f.Target == a) f.Target = other;
+                MergeGenerals(a, other);
                 Remove(a);
                 ArmyMerged?.Invoke(a, other);
                 ProvinceChanged?.Invoke(other.From);
@@ -356,7 +371,7 @@ namespace Game.Rules
         void SetPace(Army a)
         {
             double length = Length(a.From, a.To) / PaceOf(a) * Hour;
-            a.start = Time - a.held * length + (a.boards ? Balance.BoardingHours * Hour : 0);
+            a.start = Time - a.held * length + (a.boards ? Boarding(a) * Hour : 0);
             a.boards = false;
             a.end = a.start + length;
         }
@@ -430,6 +445,7 @@ namespace Game.Rules
             {
                 battle = new Battle { Province = a.OnRoad ? -1 : a.From, Near = ProgressOf(a) < .5 ? a.From : a.To, Started = Time, NextRound = Time + Hour };
                 battles.Add(battle);
+                NoteBattle(battle);
                 Schedule(new Scheduled { at = battle.NextRound, job = Job.Round, battle = battle });
             }
             Join(a, battle);
@@ -451,11 +467,13 @@ namespace Game.Rules
             a.Battle = battle;
             a.stamp++;
             battle.armies.Add(a);
+            NoteJoin(battle, a);
             if (a.OnRoad) FindMeetings(a);
         }
 
         void Leave(Army a)
         {
+            NoteLeave(a.Battle, a);
             a.Battle.armies.Remove(a);
             a.Battle = null;
             a.since = Time;
@@ -468,14 +486,17 @@ namespace Game.Rules
             return false;
         }
 
-        /// <summary>Share of the enemy's fire that hits: less behind a fort, more on a ship.</summary>
-        double CoverOf(Army a) => a.IsFleet ? 1 : Afloat(a) ? Balance.SeaDamage : IsAttacking(a) ? 1 : 1 - Balance.FortCover * levels[a.From, (int)Building.Fort];
+        /// <summary>Share of the enemy's fire that hits: less behind a fort, more on a ship. Some generals lower it.</summary>
+        /// <param name="fort">Level of the fort to reckon with; -1 for the one that stands there.</param>
+        double CoverOf(Army a, int fort = -1) => 
+            a.IsFleet ? 1 : Afloat(a) ? 1 + (Balance.SeaDamage - 1) * (1 - TalentOf(a, GeneralKind.Poyraz)) : IsAttacking(a) ? 1
+            : (1 - Balance.FortCover * (fort < 0 ? levels[a.From, (int)Building.Fort] : fort)) * (1 - TalentOf(a, GeneralKind.Kaya));
 
         /// <summary>Damage per unit kind that <paramref name="target"/> takes in one round.</summary>
-        double[] FireOn(Battle battle, Army target)
+        double[] FireOn(Battle battle, Army target, int fort = -1)
         {
             var damage = new double[Balance.UnitCount];
-            double cover = CoverOf(target);
+            double cover = CoverOf(target, fort);
             foreach (var from in battle.armies)
             {
                 if (!AtWar(from.Owner, target.Owner)) continue;
@@ -487,35 +508,47 @@ namespace Game.Rules
                 int side = 0;
                 foreach (var friend in battle.armies)
                     if (IsAttacking(friend) == attacking && !AtWar(friend.Owner, from.Owner)) side += friend.Size;
-                double massed = Balance.Massed(side);
+                double massed = Balance.Massed(side), tanks = 1 + TalentOf(from, GeneralKind.Celik), guns = 1 + TalentOf(from, GeneralKind.Barut);
+                var force = new double[damage.Length];
+                for (int s = 0; s < force.Length; s++) force[s] = from.count[s] * Force(from.Owner, (Unit)s) * (s == (int)Unit.Tank ? tanks : s == (int)Unit.Artillery ? guns : 1);
                 for (int u = 0; u < damage.Length; u++)
                 {
                     if (target.hp[u] <= 0) continue;
                     double fire = 0;
-                    for (int s = 0; s < damage.Length; s++) fire += from.count[s] * Balance.Fire((Unit)s, (Unit)u, attacking);
+                    for (int s = 0; s < damage.Length; s++) fire += force[s] * Balance.Fire((Unit)s, (Unit)u, attacking);
                     damage[u] += fire * massed * target.hp[u] / total * cover;
                 }
             }
             return damage;
         }
 
-        static void Hit(Army a, double[] damage)
+        void Hit(Army a, double[] damage)
         {
             for (int u = 0; u < damage.Length; u++)
             {
                 if (a.count[u] == 0) continue;
-                a.hp[u] = Math.Max(0, a.hp[u] - damage[u]);
+                a.hp[u] = Math.Max(0, a.hp[u] - damage[u] / Toughness(a.Owner, (Unit)u));
                 a.count[u] = Math.Min(a.count[u], (int)Math.Ceiling(a.hp[u] / Balance.HitPoints((Unit)u) - 1e-9));
                 if (a.count[u] == 0) a.hp[u] = 0;
             }
         }
 
+        static List<(Army army, int size)> Sizes(Battle battle) => battle.armies.ConvertAll(a => (a, a.Size));
+
+        /// <summary>Everybody fires once, at the same moment.</summary>
+        /// <param name="fort">Like <see cref="CoverOf"/>.</param>
+        void Volley(Battle battle, int fort = -1)
+        {
+            var fighters = Sizes(battle);
+            var damage = battle.armies.ConvertAll(a => FireOn(battle, a, fort));
+            for (int i = 0; i < damage.Count; i++) Hit(fighters[i].army, damage[i]);
+            foreach (var (a, size) in fighters) Credit(fighters, a, size - a.Size);
+        }
+
         void Round(Battle battle)
         {
-            var fighters = battle.armies.ToArray();
-            var damage = Array.ConvertAll(fighters, a => FireOn(battle, a));
-            for (int i = 0; i < fighters.Length; i++) Hit(fighters[i], damage[i]);
-            foreach (var a in fighters) if (a.Size == 0) Destroy(a);
+            Volley(battle);
+            foreach (var a in battle.armies.ToArray()) if (a.Size == 0) Destroy(a);
             Settle(battle);
             if (battle.over) return;
             battle.NextRound = Time + Hour;
@@ -534,7 +567,12 @@ namespace Game.Rules
                 battles.Remove(battle);
             }
             free.Sort((x, y) => x.Size != y.Size ? y.Size.CompareTo(x.Size) : x.Id.CompareTo(y.Id));
-            if (battle.over) BattleEnded?.Invoke(battle, free.Count > 0 ? free[0].Owner : -1);
+            if (battle.over)
+            {
+                int winner = free.Count > 0 ? free[0].Owner : -1;
+                NoteEnd(battle, winner);
+                BattleEnded?.Invoke(battle, winner);
+            }
             foreach (var a in free)
             {
                 if (!a.alive || a.Battle != null) continue;
@@ -565,7 +603,7 @@ namespace Game.Rules
         {
             double full = a.count[u] * Balance.HitPoints((Unit)u);
             bool resting = a.IsFleet ? InHarbour(a) : !a.OnRoad && a.Battle == null && owner[a.From] == a.Owner;
-            return resting ? Math.Min(full, a.hp[u] + full * Balance.HealPerHour * (Time - a.since) / Hour) : a.hp[u];
+            return resting ? Math.Min(full, a.hp[u] + full * Healing(a) * (Time - a.since) / Hour) : a.hp[u];
         }
 
         /// <summary>Books the healing so far. Call before anything about the army changes.</summary>
@@ -587,6 +625,12 @@ namespace Game.Rules
                 part.hp[u] = share;
                 from.count[u] -= send[u];
                 from.hp[u] = from.count[u] == 0 ? 0 : from.hp[u] - share;
+            }
+            if (from.General != null && part.Size >= from.Size)
+            {
+                part.General = from.General;
+                part.General.Army = part;
+                from.General = null;
             }
             armies.Add(part);
             return part;
@@ -610,6 +654,7 @@ namespace Game.Rules
         void Destroy(Army a)
         {
             Remove(a);
+            LoseGeneral(a);
             ArmyDestroyed?.Invoke(a);
         }
 

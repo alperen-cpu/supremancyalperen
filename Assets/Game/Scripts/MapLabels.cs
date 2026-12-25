@@ -10,7 +10,9 @@ namespace Game
     {
         class City
         {
+            public int province;
             public Transform root;
+            public Vector2 at;
             public TextMeshPro label;
             public Vector2 size;
             public bool capital;
@@ -18,8 +20,12 @@ namespace Game
             public SpriteRenderer flag;
             public GameObject icons;
             public Vector2 iconArea;
+            /// <summary>Where the planes are drawn among the icons.</summary>
+            public Vector2 planes;
             public int[] levels = new int[Balance.BuildingCount], units = new int[Balance.UnitCount];
             public bool army;
+            /// <summary>A big flag flies here: the small one and the buildings wait.</summary>
+            public bool bare;
         }
 
         class CountryLabel
@@ -58,6 +64,16 @@ namespace Game
         /// <summary>The province whose buildings find room first; -1 for none.</summary>
         public int Selected { get; set; } = -1;
 
+        /// <summary>Closer than this the town shows its buildings itself.</summary>
+        public const float CloseFrom = 3.85f;
+        /// <summary>Whether armies stand below the name of this province.</summary>
+        public System.Func<int, bool> Aside = _ => false;
+        /// <summary>How much lower the name stands, in map units.</summary>
+        public System.Func<int, float> Drop = _ => 0;
+        /// <summary>Where the number of planes belongs while the town is shown.</summary>
+        public System.Func<int, Vector2?> Hangar = _ => null;
+        bool close;
+
         public MapLabels(MapData data, Transform parent, MapDraw draw, GameArt art, float cityZoom, float capitalZoom)
         {
             cityLabelZoom = cityZoom;
@@ -90,7 +106,7 @@ namespace Game
                 }
                 var text = Text(p.name, root, p.capital ? 27 : 23, Color.white);
                 text.fontStyle = p.capital ? FontStyles.Bold : FontStyles.Normal;
-                cities.Add(byProvince[index] = new City { root = root, flag = flag, label = text, size = text.GetPreferredValues(), capital = p.capital });
+                cities.Add(byProvince[index] = new City { province = index, at = new Vector2(p.x, p.y), root = root, flag = flag, label = text, size = text.GetPreferredValues(), capital = p.capital });
             }
             cities.Sort((x, y) => y.capital.CompareTo(x.capital));
             for (int i = 0; i < data.countries.Length; i++)
@@ -135,6 +151,15 @@ namespace Game
             if (flag) flag.sprite = art.Flag(country);
         }
 
+        /// <summary>Hides the small flag and the buildings while a big flag flies over the city.</summary>
+        public void SetBare(int province, bool bare)
+        {
+            var c = byProvince[province];
+            c.bare = bare;
+            if (c.flag) c.flag.enabled = !bare;
+            if (c.icons) c.icons.SetActive(!bare);
+        }
+
         /// <summary>Draws buildings with a pip per level and, above them, units with their number. Leaves the lowest place free for an army. Returns false when nothing changed.</summary>
         public bool SetIcons(int province, int[] levels, int[] units, bool army)
         {
@@ -143,12 +168,21 @@ namespace Game
             c.army = army;
             c.levels = levels;
             c.units = units;
+            Build(c);
+            return true;
+        }
+
+        void Build(City c)
+        {
+            int[] levels = c.levels, units = c.units;
+            bool army = c.army && !close;
             if (c.icons) Object.Destroy(c.icons);
             c.icons = new GameObject("Simgeler");
             c.icons.transform.SetParent(c.root, false);
+            c.icons.SetActive(!c.bare);
             c.iconArea = army ? new Vector2(IconSize, MapArmies.Height) : Vector2.zero;
 
-            Row(c, levels, BuildingSize, (i, at) =>
+            if (!close) Row(c, levels, BuildingSize, (i, at) =>
             {
                 art.Place(art.Of((Building)i), c.icons.transform, at, BuildingSize, MapDraw.OrderText);
                 for (int k = 0; k < levels[i]; k++)
@@ -160,13 +194,37 @@ namespace Game
             });
             Row(c, units, PlaneSize, (i, at) =>
             {
+                if (i == (int)Unit.Plane) c.planes = at;
                 art.Place(art.Of((Unit)i), c.icons.transform, at, PlaneSize, MapDraw.OrderText);
                 var count = Text(units[i].ToString(), c.icons.transform, 32, Color.white);
                 count.fontStyle = FontStyles.Bold;
                 count.rectTransform.localPosition = at + new Vector2(PlaneSize * .36f, -PlaneSize * .26f);
                 count.sortingOrder = MapDraw.OrderText + 3;
             });
-            return true;
+        }
+
+        /// <summary>Where the planes of a province are drawn, or null.</summary>
+        public Vector2? PlanesOf(int province)
+        {
+            var c = byProvince[province];
+            if (c.units[(int)Unit.Plane] == 0 || !c.icons || !c.icons.activeInHierarchy) return null;
+            return c.root.localPosition + ((Vector3)c.planes + c.icons.transform.localPosition) * c.root.localScale.x;
+        }
+
+        /// <summary>The province whose planes are drawn at this point, or -1.</summary>
+        public int PlanesAt(Vector2 point)
+        {
+            int best = -1;
+            float least = float.MaxValue;
+            foreach (var c in cities)
+            {
+                if (PlanesOf(c.province) is not { } at) continue;
+                float far = Vector2.Distance(at, point) / c.root.localScale.x;
+                if (far > PlaneSize * .62f || far >= least) continue;
+                least = far;
+                best = c.province;
+            }
+            return best;
         }
 
         static bool Same(int[] a, int[] b)
@@ -210,11 +268,17 @@ namespace Game
         {
             placed.Clear();
             float scale = zoom * MarkerScale;
+            if (close != zoom < CloseFrom)
+            {
+                close = !close;
+                foreach (var c in cities) if (c.icons) Build(c);
+            }
             foreach (var c in cities)
             {
                 bool show = zoom < (c.capital ? capitalLabelZoom : cityLabelZoom);
                 if (c.root.gameObject.activeSelf != show) c.root.gameObject.SetActive(show);
-                if (c.army) placed.Add(Above(c, 0, new Vector2(IconSize, MapArmies.Height), scale));
+                c.root.localPosition = c.at - new Vector2(0, close ? Drop(c.province) : 0);
+                if (c.army) placed.Add(Above(c, Aside(c.province) ? -MapArmies.AsideBy : 0, new Vector2(IconSize, MapArmies.Height), scale));
                 if (!show) continue;
                 c.root.localScale = Vector3.one * scale;
                 var marker = (c.capital ? new Vector2(FlagWidth, FlagWidth * .75f) : Vector2.one * 1.6f) * scale;
@@ -252,9 +316,17 @@ namespace Game
         void PlaceIcons(City c, float scale)
         {
             if (!c.icons || !c.root.gameObject.activeSelf) return;
+            if (close)
+            {
+                var hangar = Hangar(c.province);
+                if (hangar is { } h) c.icons.transform.localPosition = (h - (Vector2)c.root.localPosition) / scale - new Vector2(0, IconBottom + PlaneSize / 2);
+                bool planes = !c.bare && hangar != null;
+                if (c.icons.activeSelf != planes) c.icons.SetActive(planes);
+                return;
+            }
             float from = c.army ? MapArmies.Height : 0;
             var size = c.iconArea - new Vector2(0, from);
-            bool show = size.y > .1f && Reserve(Above(c, from + .1f, size - new Vector2(0, .1f), scale));
+            bool show = !c.bare && size.y > .1f && Reserve(Above(c, from + .1f, size - new Vector2(0, .1f), scale));
             if (c.icons.activeSelf != show) c.icons.SetActive(show);
         }
 

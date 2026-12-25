@@ -29,6 +29,13 @@ namespace Game
         MapArmies armies;
         MapFlights flights;
         MapShells shells;
+        Conquests conquests;
+        Night night;
+        Cities cities;
+        LandMask landMask;
+        OrderArrow arrow;
+        readonly Moods moods = new();
+        (double hours, float speed)? clock;
         World world;
         Bounds[] bounds;
         MeshRenderer[] land;
@@ -54,21 +61,38 @@ namespace Game
             selectFill = draw.Add("Seçim", null, selectMaterial, MapDraw.OrderSelect);
             selectLine = draw.Add("Seçim çizgisi", null, draw.Line(new Color(1f, .92f, .6f), .015f, 2.2f), MapDraw.OrderSelect + 1);
             labels = new MapLabels(Data, transform, draw, art, cityLabelZoom, capitalLabelZoom);
-            armies = new MapArmies(Data, draw, art, transform);
+            night = new Night(cam, art, Data, draw, transform);
+            armies = new MapArmies(Data, draw, art, transform, night, landMask.IsLand, moods);
             armies.Tidied += () => labels.Cover(armies.Covered);
             armies.StandingChanged += ShowIcons;
             flights = new MapFlights(draw, art, transform);
-            shells = new MapShells(draw, art, transform, armies);
+            flights.Raids = armies.Raids;
+            shells = new MapShells(draw, art, transform, armies) { Staged = (guns, target) => armies.Sea.Shows(guns) && armies.Sea.Shows(target) };
+            cities = new Cities(Data, draw, art, transform, night, landMask, cam) { Seen = b => armies.Seen(b), Sees = (guns, target) => shells.Sees(guns, target), SeesFlight = f => flights.Sees(f), ImpactIn = armies.Raids.ImpactIn, Attacker = (b, p) => armies.AttackerSpot(b) };
+            armies.Aside = labels.Aside = cities.ArmyAside;
+            armies.Drop = labels.Drop = cities.Drop;
+            cities.Moved += () => lastZoom = -1;
+            armies.Stages.Aside = cities.BattleAside;
+            labels.Hangar = cities.Hangar;
+            flights.Runway = cities.Runway;
+            flights.Rolling = cities.Rolling;
+            arrow = new OrderArrow(draw, art, Data, transform);
+            conquests = new Conquests(Data, draw, art, labels, armies.Stages, cam);
+            conquests.Changed += () => bordersDirty = true;
+            conquests.Settled += borders.Settle;
+            conquests.Ended += p => { if (occupied.TryGetValue(p, out var material)) ShadeOccupied(p, material); };
         }
 
         /// <summary>Connects the map to a match. Call once, after Awake.</summary>
         public void Bind(World match)
         {
             world = match;
+            moods.Bind(match);
             armies.Bind(match);
             flights.Bind(match);
             shells.Bind(match);
-            world.AirStruck += (f, target, _) => { if (flights.Sees(f)) armies.Burst(new Vector2((float)f.X, (float)f.Y) / 100); };
+            cities.Bind(match);
+            world.AirStruck += OnStruck;
             world.RelationChanged += OnRelation;
             world.ProvinceCaptured += OnCaptured;
             world.ProvinceIntegrated += Paint;
@@ -76,6 +100,18 @@ namespace Game
             for (int i = 0; i < land.Length; i++) Paint(i);
             bordersDirty = true;
         }
+
+        void OnStruck(Flight f, Army target, int lost)
+        {
+            if (flights.Sees(f) && !armies.Raids.Strike(f, target, lost, PointOf(f.Base), cam.orthographicSize, cam.transform.position))
+                armies.Burst(new Vector2((float)f.X, (float)f.Y) / 100);
+            armies.Sea.Struck(target);
+        }
+
+        /// <summary>Told before every picture how late it is in the match, in hours since midnight of the first day, and how fast time runs.</summary>
+        public void SetClock(double hours, float speed) => clock = (hours, speed);
+        /// <summary>No match is on.</summary>
+        public void StopClock() => clock = null;
 
         void OnRelation(int a, int b, Relation next)
         {
@@ -99,23 +135,28 @@ namespace Game
             lastZoom = -1;
         }
 
-        void ShadeOccupied(int province, Material material)
+        void ShadeOccupied(int province, Material material, float stripes = 1)
         {
             var side = Sides.Of(world, viewer, world.OwnerOf(province));
             material.color = side.Land(colors[world.OwnerOf(province)]);
-            material.SetColor("_Stripe", side.Land(colors[world.CoreOf(province)]));
+            material.SetColor("_Stripe", Color.Lerp(material.color, side.Land(colors[world.CoreOf(province)]), stripes));
         }
 
         void BuildLand()
         {
-            draw.Add("Harita dışı", MapMeshes.Fill("Harita dışı", Data.backVerts, Data.backTris), draw.Fill(Color.Lerp(Color.black, outside, .42f), .1f, 0), MapDraw.OrderOutside);
+            // The sea is drawn, too, so that it grows dark at night.
+            var water = new Mesh { name = "Deniz", vertices = new[] { new Vector3(-SeaSize, -SeaSize), new Vector3(-SeaSize, SeaSize), new Vector3(SeaSize, SeaSize), new Vector3(SeaSize, -SeaSize) }, triangles = new[] { 0, 1, 2, 0, 2, 3 } };
+            water.RecalculateBounds();
+            draw.Add("Deniz", water, MapDraw.Ground(draw.Fill(sea, 0, 0)), MapDraw.OrderShore - 1);
+            landMask = new LandMask(Data);
+            draw.Add("Harita dışı", MapMeshes.Fill("Harita dışı", Data.backVerts, Data.backTris), MapDraw.Ground(draw.Fill(Color.Lerp(Color.black, outside, .42f), .1f, 0)), MapDraw.OrderOutside);
 
             colors = new Color[Data.countries.Length];
             landMaterials = new Material[colors.Length];
             for (int i = 0; i < colors.Length; i++)
             {
                 ColorUtility.TryParseHtmlString(Data.countries[i].color, out colors[i]);
-                landMaterials[i] = draw.Fill(colors[i], .12f, i + 1);
+                landMaterials[i] = MapDraw.Ground(draw.Fill(colors[i], .12f, i + 1));
             }
 
             bounds = new Bounds[Data.provinces.Length];
@@ -132,9 +173,14 @@ namespace Game
             Area = new Rect(all.min, all.size);
         }
 
+        const float SeaSize = 200;
+
         void OnCaptured(int province, int from, int to)
         {
+            var before = new Material(land[province].sharedMaterial);
             Paint(province);
+            conquests.Begin(province, from, to, land[province].GetComponent<MeshFilter>().sharedMesh, bounds[province], before, Sides.Of(world, viewer, to).Land(colors[to]));
+            Destroy(before);
             ShowIcons(province);
             labels.SetGone(from, world.CountProvinces(from) == 0);
             labels.SetGone(to, false);
@@ -145,7 +191,7 @@ namespace Game
         /// <summary>Only the player's own buildings and planes are drawn; enemy ones stay secret.</summary>
         public void ShowIconsOf(int country)
         {
-            viewer = armies.Viewer = flights.Viewer = shells.Viewer = country;
+            viewer = cities.Viewer = armies.Viewer = conquests.Viewer = flights.Viewer = shells.Viewer = country;
             armies.Refresh();
             Shade();
             for (int i = 0; i < land.Length; i++) ShowIcons(i);
@@ -174,7 +220,7 @@ namespace Game
                 land[province].sharedMaterial = landMaterials[owner];
                 return;
             }
-            var material = draw.Fill(colors[owner], .12f, owner + 1);
+            var material = MapDraw.Ground(draw.Fill(colors[owner], .12f, owner + 1));
             ShadeOccupied(province, material);
             occupied[province] = material;
             land[province].sharedMaterial = material;
@@ -188,21 +234,33 @@ namespace Game
 
             if (world != null)
             {
-                foreach (var pair in occupied) pair.Value.SetFloat("_StripeAmount", 1 - (float)world.IntegrationOf(pair.Key));
-                if (bordersDirty) borders.Rebuild(world, viewer);
+                conquests.Tick();
+                foreach (var pair in occupied)
+                {
+                    pair.Value.SetFloat("_StripeAmount", 1 - (float)world.IntegrationOf(pair.Key));
+                    if (conquests.Of(pair.Key) is { } c) ShadeOccupied(pair.Key, pair.Value, c.Stripes);
+                }
+                if (bordersDirty) borders.Rebuild(world, viewer, conquests.Active.FindAll(c => c.Spreading));
                 bordersDirty = false;
                 borders.Animate(Time.unscaledTime);
             }
 
             float zoom = cam.orthographicSize;
-            armies.Tick(zoom);
-            flights.Tick(zoom, p => new Vector2(Data.provinces[p].x, Data.provinces[p].y));
+            cities.Tick(zoom, cam.transform.position, clock?.speed ?? 0);
+            if (world != null) moods.Tick();
+            armies.Tick(zoom, cam.transform.position);
+            flights.Tick(zoom, cam.transform.position, PointOf);
             shells.Tick(zoom, armies.Selected);
+            arrow.Tick(zoom);
+            if (clock is { } now && !AlwaysDay) night.Tick(now.hours, now.speed, armies.Stages.Near);
+            else night.Off();
             if (Mathf.Approximately(zoom, lastZoom)) return;
             lastZoom = zoom;
             labels.Layout(zoom);
             labels.Cover(armies.Covered);
         }
+
+        void OnDestroy() => night?.Dispose();
 
         public int ProvinceAt(Vector2 point)
         {
@@ -218,7 +276,7 @@ namespace Game
             return best;
         }
 
-        static bool Inside(Vector2 q, float[] p)
+        internal static bool Inside(Vector2 q, float[] p)
         {
             bool inside = false;
             for (int i = 0, j = p.Length - 2; i < p.Length; j = i, i += 2)
@@ -247,10 +305,44 @@ namespace Game
         public bool Sees(Flight f) => flights.Sees(f);
         public bool Sees(Army guns, Army target) => shells.Sees(guns, target);
 
+        /// <summary>The land of a province.</summary>
+        public Mesh MeshOf(int province) => land[province].GetComponent<MeshFilter>().sharedMesh;
+        /// <summary>A plain colour of which only the inside of a wave, or its edge, is seen. See <see cref="Conquest"/>.</summary>
+        public Material WaveFill()
+        {
+            var m = draw.Fill(Color.white, 0, 0);
+            m.SetFloat("_Mask", 0);
+            m.EnableKeyword("_WAVE");
+            return m;
+        }
+        /// <summary>It is day everywhere, whatever the clock says.</summary>
+        public bool AlwaysDay { get; set; }
+
         /// <summary>Where on the map an army is right now.</summary>
         public Vector2 PointOf(Army army) => armies.Point(army);
         public Vector2 PointOf(int province) => new(Data.provinces[province].x, Data.provinces[province].y);
+        /// <summary>Provinces changing hands on screen.</summary>
+        public Conquests Conquests => conquests;
+        /// <summary>Battles seen from close up; they make their own noise.</summary>
+        public BattleStages Stages => armies.Stages;
+        public SeaStages Sea => armies.Sea;
+        public AirRaids Raids => armies.Raids;
+        public Cities Cities => cities;
         public Army ArmyAt(Vector2 point) => armies.At(point);
+        /// <summary>The province whose planes are drawn here, or -1.</summary>
+        public int PlanesAt(Vector2 point) => labels.PlanesAt(point);
+        public Vector2? PlanesOf(int province) => labels.PlanesOf(province);
+        /// <summary>The arrow of an order that is being dragged.</summary>
+        public OrderArrow Arrow => arrow;
+        public Army Held { set => armies.Held = value; }
+        /// <summary>The army a general is about to be given to.</summary>
+        public Army Marked { set => armies.Marked = value; }
+        public Moods Moods => moods;
+        public Army ArmyNear(Vector2 point, System.Func<Army, bool> such) => armies.Near(point, such);
+        /// <summary>The piece of this army jumps up a little.</summary>
+        public void Pop(Army army) => armies.Pop(army);
+        public Vector2 HandleOf(Army army) => armies.HandleOf(army);
+        public void AddWay(List<Vector2> way, Army army, IReadOnlyList<int> route) => armies.AddWay(way, army, route);
         public void Select(Army army) => armies.Selected = army;
         /// <summary>Call after an order so the map shows it at once.</summary>
         public void RefreshArmies() => armies.Refresh();

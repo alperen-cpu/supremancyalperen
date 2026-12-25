@@ -294,7 +294,7 @@ namespace Game
             if (f.fade > 0 && Mathf.Abs(f.at.x - before.x) > 1e-4f) f.left = f.at.x < before.x;
             else if (f.fade <= 0) f.left = a.OnRoad && f.to.x < f.at.x;
             bool afloat = world.Afloat(a);
-            f.icon = a.IsFleet ? Icon.Warship : afloat ? Icon.Ship : a.CountOf(Unit.Tank) > 0 ? Icon.Tank : a.CountOf(Unit.Artillery) > 0 ? Icon.Artillery
+            f.icon = a.IsFleet ? Icon.Warship : afloat ? Icon.Ship : a.CountOf(Unit.Tank) > 0 ? Icon.Tank : a.CountOf(Unit.Artillery) > 0 ? a.OnRoad && a.Battle == null ? Icon.Towed : Icon.Artillery
                 : a.CountOf(Unit.AirDefence) > 0 ? Icon.AirDefence : Icon.Infantry;
             f.height = 0;
             f.turn = 0;

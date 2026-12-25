@@ -10,12 +10,36 @@ namespace Game.Rules
         sealed class Force
         {
             public readonly double[] hp = new double[Balance.UnitCount];
+            /// <summary>The same hit points, each times how much harder the unit hits and how much more it stands thanks to generals and research.</summary>
+            readonly double[] fierce = new double[Balance.UnitCount], tough = new double[Balance.UnitCount];
+            double sheltered;
 
             public Force Add(World world, Army a)
             {
-                for (int u = 0; u < hp.Length; u++) hp[u] += a.CountOf((Unit)u) * Balance.HitPoints((Unit)u) * world.HealthOf(a);
+                double health = world.HealthOf(a);
+                for (int u = 0; u < hp.Length; u++)
+                {
+                    double more = a.CountOf((Unit)u) * Balance.HitPoints((Unit)u) * health;
+                    if (more <= 0) continue;
+                    Put(world, a.Owner, u, more, u == (int)Unit.Tank ? 1 + World.TalentOf(a, GeneralKind.Celik) : 1);
+                    sheltered += more * World.TalentOf(a, GeneralKind.Kaya);
+                }
                 return this;
             }
+
+            /// <summary>Adds units of one kind by their hit points.</summary>
+            public void Put(World world, int owner, int u, double more, double talent = 1)
+            {
+                hp[u] += more;
+                fierce[u] += more * talent * world.Force(owner, (Unit)u);
+                tough[u] += more * world.Toughness(owner, (Unit)u);
+            }
+
+            /// <summary>How much harder its units of this kind hit, and how much more they stand.</summary>
+            public double Fierce(int u) => hp[u] > 0 ? fierce[u] / hp[u] : 1;
+            public double Tough(int u) => hp[u] > 0 ? tough[u] / hp[u] : 1;
+            /// <summary>Share of the fire that hits it while it defends.</summary>
+            public double Cover => sheltered > 0 ? 1 - sheltered / Total : 1;
 
             public double Total
             {
@@ -36,6 +60,8 @@ namespace Game.Rules
         /// <summary>Extra hours of lanes looked at in this turn, by both ends.</summary>
         readonly Dictionary<(int from, int to), double> peril = new Dictionary<(int from, int to), double>();
 
+        double Boarding => world.Has(Country, Tech.Landing) ? Balance.QuickBoardingHours : Balance.BoardingHours;
+
         double FortCover(int province) => 1 - Balance.FortCover * world.LevelOf(province, Building.Fort);
 
         /// <summary>
@@ -47,17 +73,24 @@ namespace Game.Rules
             double fullA = attacker.Total, fullD = defender.Total, nowA = fullA, nowD = fullD;
             if (fullD <= 0) return 1;
             if (fullA <= 0) return -1;
+            double[] fierceA = new double[a.Length], fierceD = new double[a.Length], toughA = new double[a.Length], toughD = new double[a.Length];
+            for (int u = 0; u < a.Length; u++)
+            {
+                (fierceA[u], toughA[u]) = (attacker.Fierce(u), attacker.Tough(u));
+                (fierceD[u], toughD[u]) = (defender.Fierce(u), defender.Tough(u));
+            }
+            cover *= defender.Cover;
             for (int round = 0; round < 72 && nowA > 1e-6 && nowD > 1e-6; round++)
             {
-                var onD = Fire(a, d, nowD, true, cover);
-                var onA = Fire(d, a, nowA, false, 1);
+                var onD = Fire(a, d, nowD, true, cover, fierceA, toughD);
+                var onA = Fire(d, a, nowA, false, 1, fierceD, toughA);
                 nowA = Take(a, onA);
                 nowD = Take(d, onD);
             }
             return nowD <= 1e-6 ? nowA / fullA : -nowD / fullD;
         }
 
-        static double[] Fire(double[] from, double[] to, double total, bool attacking, double cover)
+        static double[] Fire(double[] from, double[] to, double total, bool attacking, double cover, double[] fierce, double[] tough)
         {
             var damage = new double[from.Length];
             double units = 0;
@@ -66,8 +99,8 @@ namespace Game.Rules
             for (int u = 0; u < damage.Length; u++)
             {
                 double fire = 0;
-                for (int s = 0; s < damage.Length; s++) fire += Math.Ceiling(from[s] / Balance.HitPoints((Unit)s) - 1e-9) * Balance.Fire((Unit)s, (Unit)u, attacking);
-                damage[u] = fire * massed * to[u] / total * cover;
+                for (int s = 0; s < damage.Length; s++) fire += Math.Ceiling(from[s] / Balance.HitPoints((Unit)s) - 1e-9) * Balance.Fire((Unit)s, (Unit)u, attacking) * fierce[s];
+                damage[u] = fire * massed * to[u] / total * cover / tough[u];
             }
             return damage;
         }
@@ -121,7 +154,7 @@ namespace Game.Rules
                 foreach (int next in world.NeighborsOf(at)) Try(next, world.Distance(at, next) / Pace);
                 foreach (var port in world.PortsOf(at))
                 {
-                    double leg = Balance.BoardingHours + port.km / Balance.ShipSpeed;
+                    double leg = Boarding + port.km / Balance.ShipSpeed;
                     if (hours[at] + leg > Horizon) break;
                     if (done[port.province] || hours[at] + leg >= hours[port.province]) continue;
                     if (perils) leg += Peril(at, port.province);
@@ -299,7 +332,7 @@ namespace Game.Rules
                 bool there = !a.OnRoad && a.From == province || a.To == province || a.Target == province;
                 if (there) force.Add(world, a);
                 else if (skill.sharp && !a.OnRoad && a.Battle == null && a.Size > 2 && Touch(a.From, province))
-                    for (int u = 0; u < force.hp.Length; u++) force.hp[u] += .5 * a.CountOf((Unit)u) * Balance.HitPoints((Unit)u);
+                    for (int u = 0; u < force.hp.Length; u++) force.Put(world, a.Owner, u, .5 * a.CountOf((Unit)u) * Balance.HitPoints((Unit)u));
             }
             return force;
         }
@@ -355,7 +388,7 @@ namespace Game.Rules
             {
                 int[] part = { a.CountOf(Unit.Infantry) * k / 6, a.CountOf(Unit.Tank) * k / 6, 0, 0, a.CountOf(Unit.AirDefence) * k / 6, 0 };
                 var us = new Force();
-                for (int u = 0; u < part.Length; u++) us.hp[u] = part[u] * Balance.HitPoints((Unit)u) * world.HealthOf(a);
+                for (int u = 0; u < part.Length; u++) us.Put(world, Country, u, part[u] * Balance.HitPoints((Unit)u) * world.HealthOf(a));
                 if (Forecast(us, force, 1) >= Math.Max(.5, skill.margin)) return Send(a, goal, part);
             }
             return false;
@@ -389,7 +422,7 @@ namespace Game.Rules
             }
             foreach (int n in world.NeighborsOf(goal)) Consider(n, world.Distance(n, goal) / Pace);
             foreach (var port in world.PortsOf(goal))
-                if (port.km <= 1.5 * NearSea) Consider(port.province, Balance.BoardingHours + port.km / Balance.ShipSpeed);
+                if (port.km <= 1.5 * NearSea) Consider(port.province, Boarding + port.km / Balance.ShipSpeed);
             var ready = new Force();
             foreach (var a in chosen)
                 if (staging < 0 || a.Target == goal || !a.OnRoad && a.From == staging) ready.Add(world, a);

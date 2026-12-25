@@ -32,14 +32,14 @@ namespace Game.Rules
                 double bestScore = 0;
                 foreach (var a in world.Forces)
                 {
-                    if (!world.AtWar(Country, a.Owner) || !world.Sees(Country, a) || world.AirDistance(p, a) > Balance.AirRange) continue;
+                    if (!world.AtWar(Country, a.Owner) || !world.Sees(Country, a) || world.AirDistance(p, a) > world.AirRangeOf(Country)) continue;
                     busy = true;
                     double left = HitPoints(a) - (planned.TryGetValue(a, out double done) ? done : 0);
                     if (left <= 0) continue;
                     bool guarded = !a.OnRoad && !a.IsFleet && flak.TryGetValue(a.From, out double seen) && world.Time - seen < World.Day;
                     if (guarded && skill.sharp && ready < 5) continue;
-                    int cover = skill.sharp || skill.retreats ? world.AirDefenceOver(a, Country) : 0;
-                    double down = Math.Min(ready, cover * Balance.Massed(cover) * Balance.FlakFire / Balance.HitPoints(Unit.Plane));
+                    double cover = skill.sharp || skill.retreats ? world.FlakOver(a, Country) : 0;
+                    double down = Math.Min(ready, cover / Balance.HitPoints(Unit.Plane));
                     // A plane is worth about four infantry.
                     double score = Math.Min(left, (ready - down) * Harm(a)) * (guarded ? .5 : 1) - down * 4 * Balance.HitPoints(Unit.Infantry);
                     if (a.IsFleet) score *= 1.6; // dearer than troops of the same size
@@ -62,7 +62,7 @@ namespace Game.Rules
             double nearest = Front(from) - 150;
             foreach (int p in mine)
             {
-                if (p == from || world.LevelOf(p, Building.Airbase) == 0 || world.AirDistance(from, p) > Balance.AirRange || Threat(p) > 0) continue;
+                if (p == from || world.LevelOf(p, Building.Airbase) == 0 || world.AirDistance(from, p) > world.AirRangeOf(Country) || Threat(p) > 0) continue;
                 double km = Front(p);
                 if (km >= nearest) continue;
                 nearest = km;
@@ -90,9 +90,9 @@ namespace Game.Rules
             {
                 double hp = a.CountOf((Unit)u) * Balance.HitPoints((Unit)u);
                 total += hp;
-                sum += hp * Balance.Fire(Unit.Plane, (Unit)u, true);
+                sum += hp * Balance.Fire(Unit.Plane, (Unit)u, true) / world.Toughness(a.Owner, (Unit)u);
             }
-            return sum / Math.Max(1, total) * (world.Afloat(a) ? Balance.SeaDamage : 1);
+            return sum / Math.Max(1, total) * world.Force(Country, Unit.Plane) * (world.Afloat(a) ? Balance.SeaDamage : 1);
         }
     }
 }

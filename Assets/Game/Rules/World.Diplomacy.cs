@@ -147,6 +147,7 @@ namespace Game.Rules
             for (int c = 0; c < CountryCount; c++) relations[c, country] = relations[country, c] = Relation.Peace;
             DropOffers(o => o.from == country || o.to == country);
             ArmiesFollowRelations();
+            NoteFall(country);
             CountryFell?.Invoke(country);
         }
     }

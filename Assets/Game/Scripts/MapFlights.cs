@@ -16,7 +16,9 @@ namespace Game
             public SpriteRenderer[] shadows, trails;
             public TextMeshPro count;
             public float angle;
-            public Vector2 goal;
+            /// <summary>Was on the runway in the last picture.</summary>
+            public bool rolled;
+            public Vector2 at, goal;
         }
 
         /// <summary>A mark on the radar that lights up when the beam passes.</summary>
@@ -40,29 +42,35 @@ namespace Game
         readonly MeshFilter[] ways = new MeshFilter[2];
         readonly Mesh bracket, ring;
         readonly MapDraw draw;
-        readonly Transform[] rings = new Transform[4];
+        readonly TMPro.TextMeshPro[] rings = new TMPro.TextMeshPro[4];
+        /// <summary>Kilometres the radar shows now.</summary>
+        double reach;
         readonly Sprite trail;
         float opened, nextWays;
         int rangeOf = -1;
         World world;
 
         public int Viewer { get; set; }
+        /// <summary>Draws flights that are seen from close up.</summary>
+        public AirRaids Raids { get; set; }
+        /// <summary>The end of the runway of a base that is seen from close up.</summary>
+        public System.Func<int, Vector2?> Runway = _ => null;
+        /// <summary>Still rolling on the runway.</summary>
+        public System.Func<Flight, bool> Rolling = _ => false;
 
         public MapFlights(MapDraw draw, GameArt art, Transform parent)
         {
             this.art = art;
             this.draw = draw;
             this.parent = parent;
-            float reach = (float)Balance.AirRange * Kilometre;
-            radar = draw.Radar(reach);
-            var square = new Mesh { name = "Radar", vertices = new[] { new Vector3(-1, -1), new Vector3(-1, 1), new Vector3(1, 1), new Vector3(1, -1) }, triangles = new[] { 0, 1, 2, 0, 2, 3 }, bounds = new Bounds(Vector3.zero, Vector3.one * reach * 3) };
+            radar = draw.Radar(1);
+            var square = new Mesh { name = "Radar", vertices = new[] { new Vector3(-1, -1), new Vector3(-1, 1), new Vector3(1, 1), new Vector3(1, -1) }, triangles = new[] { 0, 1, 2, 0, 2, 3 }, bounds = new Bounds(Vector3.zero, Vector3.one * (float)Balance.LongAirRange * Kilometre * 3) };
             range = draw.Add("Radar", square, radar, MapDraw.OrderSelect, parent).gameObject;
             for (int k = 1; k <= 4; k++)
             {
-                var km = MapLabels.Text($"{Balance.AirRange * k / 4:0} km", range.transform, 2.6f, new Color(.62f, 1f, .74f, .9f));
-                km.rectTransform.localPosition = new Vector3(0, reach * k / 4 - .16f);
+                var km = MapLabels.Text("", range.transform, 2.6f, new Color(.62f, 1f, .74f, .9f));
                 km.sortingOrder = MapDraw.OrderSelect + 2;
-                rings[k - 1] = km.transform;
+                rings[k - 1] = km;
             }
             ring = Circle(MarkRadius);
             bracket = Brackets(MarkRadius * 1.1f);
@@ -124,12 +132,27 @@ namespace Game
             rangeOf = province;
         }
 
+        /// <summary>Research lets planes fly farther.</summary>
+        void SetReach(double km)
+        {
+            if (km == reach) return;
+            reach = km;
+            float radius = (float)km * Kilometre;
+            radar.SetFloat("_Radius", radius);
+            for (int k = 1; k <= 4; k++)
+            {
+                rings[k - 1].text = $"{km * k / 4:0} km";
+                rings[k - 1].rectTransform.localPosition = new Vector3(0, radius * k / 4 - .16f);
+            }
+        }
+
         void DrawRange(System.Func<int, Vector2> center)
         {
             range.SetActive(rangeOf >= 0);
             int friends = 0, enemies = 0;
             if (rangeOf >= 0)
             {
+                SetReach(world.AirRangeOf(Viewer));
                 float open = Mathf.SmoothStep(0, 1, (Time.unscaledTime - opened) / .45f), clock = Time.unscaledTime - opened;
                 Vector2 middle = center(rangeOf);
                 range.transform.localPosition = middle;
@@ -155,14 +178,14 @@ namespace Game
                     blip.root.gameObject.SetActive(true);
                 }
                 for (int p = 0; p < world.ProvinceCount; p++)
-                    if (p != rangeOf && world.OwnerOf(p) == Viewer && world.LevelOf(p, Building.Airbase) > 0 && world.AirDistance(rangeOf, p) <= Balance.AirRange)
+                    if (p != rangeOf && world.OwnerOf(p) == Viewer && world.LevelOf(p, Building.Airbase) > 0 && world.AirDistance(rangeOf, p) <= reach)
                         Mark(bases, ref friends, ring, new Color(1f, .84f, .35f), center(p));
                 foreach (var a in world.Forces)
                 {
                     if (!world.AtWar(Viewer, a.Owner) || !world.Sees(Viewer, a)) continue;
                     var (x, y) = world.PointOf(a);
                     var at = new Vector2((float)x, (float)y) * Kilometre;
-                    if ((at - middle).magnitude <= Balance.AirRange * Kilometre) Mark(targets, ref enemies, bracket, new Color(1f, .30f, .18f), at);
+                    if ((at - middle).magnitude <= reach * Kilometre) Mark(targets, ref enemies, bracket, new Color(1f, .30f, .18f), at);
                 }
             }
             for (int i = friends; i < bases.Count; i++) bases[i].root.gameObject.SetActive(false);
@@ -179,7 +202,7 @@ namespace Game
             {
                 var f = pair.Key;
                 if (f.Phase != FlightPhase.Out) continue;
-                Vector2 at = pair.Value.root.localPosition, goal = pair.Value.goal;
+                Vector2 at = pair.Value.at, goal = pair.Value.goal;
                 if ((goal - at).sqrMagnitude > .01f) strips[f.Owner == Viewer ? 0 : 1].Add(new[] { goal.x, goal.y, at.x, at.y }, -1, 1, false);
             }
             for (int i = 0; i < ways.Length; i++)
@@ -191,10 +214,10 @@ namespace Game
 
         public bool Sees(Flight f) => world.Knows(Viewer, f.Owner) || f.Target?.Owner == Viewer;
 
-        public void Tick(float zoom, System.Func<int, Vector2> center)
+        public void Tick(float zoom, Vector2 eye, System.Func<int, Vector2> center)
         {
             if (world == null) return;
-            foreach (var km in rings) km.localScale = Vector3.one * (zoom / 7.5f);
+            foreach (var km in rings) km.transform.localScale = Vector3.one * (zoom / 7.5f);
             DrawRange(center);
             foreach (var pair in pieces) if (!pair.Key.Alive || pair.Key.Phase == FlightPhase.Rearming) gone.Add(pair.Key);
             foreach (var f in gone)
@@ -209,7 +232,8 @@ namespace Game
                 if (f.Phase == FlightPhase.Rearming || !Sees(f)) continue;
                 bool fresh = !pieces.TryGetValue(f, out var p);
                 if (fresh) pieces[f] = p = Make(f);
-                Vector2 home = center(f.Base), goal = new Vector2((float)f.X, (float)f.Y) * Kilometre;
+                var runway = Runway(f.Base);
+                Vector2 home = runway ?? center(f.Base), goal = new Vector2((float)f.X, (float)f.Y) * Kilometre;
                 if (f.Phase == FlightPhase.Out && f.Target.Alive)
                 {
                     var (x, y) = world.PointOf(f.Target);
@@ -219,8 +243,15 @@ namespace Game
                 var (from, to) = f.Phase == FlightPhase.Out ? (home, goal) : (goal, home);
                 float angle = Mathf.Atan2(to.y - from.y, to.x - from.x) * Mathf.Rad2Deg;
                 p.angle = fresh ? angle : Mathf.LerpAngle(p.angle, angle, 1 - Mathf.Exp(-6 * Time.unscaledDeltaTime));
-                p.root.localPosition = Vector2.Lerp(from, to, t);
-                p.root.localScale = Vector3.one * scale;
+                p.root.localPosition = p.at = Vector2.Lerp(from, to, t);
+                // Small on the ground, full size once it has climbed.
+                float climbed = runway == null ? 1 : Mathf.Lerp(.5f, 1, Vector2.Distance(home, p.at) / .5f);
+                p.root.localScale = Vector3.one * (scale * climbed);
+                bool rolling = Rolling(f);
+                // The close-up takes over where the runway ends.
+                if (!rolling) Raids.Follow(f, p.at, to, zoom, eye, p.rolled);
+                p.rolled = rolling;
+                bool live = Raids.Shows(f, out var leader, out bool striking);
                 // Low over the airfield, high in between.
                 float height = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t)) * 2.2f + .6f;
                 p.goal = to;
@@ -228,7 +259,7 @@ namespace Game
                 var turn = Quaternion.Euler(0, 0, p.angle);
                 for (int i = 0; i < p.planes.Length; i++)
                 {
-                    bool shown = i < f.Count;
+                    bool shown = i < f.Count && !live && !rolling;
                     p.planes[i].gameObject.SetActive(shown);
                     p.shadows[i].enabled = shown;
                     if (!shown) continue;
@@ -239,7 +270,8 @@ namespace Game
                     p.trails[i].transform.localScale = new Vector3(Mathf.Min(1.7f, flown / Size), 1.1f, 1);
                 }
                 p.count.rectTransform.localPosition = new Vector3(Size * .42f, height - Size * .38f);
-                p.count.text = f.Count > 1 ? f.Count.ToString() : "";
+                p.count.text = f.Count > 1 && !striking && !rolling ? f.Count.ToString() : "";
+                if (live) p.root.localPosition = leader - new Vector2(0, height) * scale;
             }
             DrawWays(center);
         }

@@ -97,8 +97,8 @@ namespace Game.Rules
         double PaceOf(Army a) => AtSea(a) ? Balance.ShipSpeed : SpeedOf(a);
 
         /// <summary>Game hours for one leg, boarding included.</summary>
-        double LegHours(int a, int b, double speed) =>
-            lanes[a, b] == null ? Distance(a, b) / speed : Balance.BoardingHours + lanes[a, b].length / Balance.ShipSpeed;
+        double LegHours(Army army, int a, int b, double speed) =>
+            lanes[a, b] == null ? Distance(a, b) / speed : Boarding(army) + lanes[a, b].length / Balance.ShipSpeed;
 
         /// <summary>Where it is right now, in kilometres.</summary>
         public (double x, double y) PointOf(Army a)

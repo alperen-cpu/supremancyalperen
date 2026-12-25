@@ -16,7 +16,7 @@ namespace Game.Rules
                 if (Threat(p) > 0) continue;
                 double prey = 0;
                 foreach (var a in world.Armies)
-                    if (world.AtWar(Country, a.Owner) && !a.OnRoad && world.AirDistance(p, a) <= Balance.ShellRange) prey += HitPoints(a);
+                    if (world.AtWar(Country, a.Owner) && !a.OnRoad && world.AirDistance(p, a) <= world.ShellRangeOf(Country)) prey += HitPoints(a);
                 if (prey >= 5 * Balance.HitPoints(Unit.Infantry)) return true;
             }
             return false;
@@ -32,7 +32,7 @@ namespace Game.Rules
             {
                 double prey = 0;
                 foreach (var a in world.Armies)
-                    if (world.AtWar(Country, a.Owner) && world.AirDistance(p, a) <= Balance.ShellRange) prey += HitPoints(a);
+                    if (world.AtWar(Country, a.Owner) && world.AirDistance(p, a) <= world.ShellRangeOf(Country)) prey += HitPoints(a);
                 worth[p] = Math.Min(prey, 400) / 400 + 100 / (100 + Front(p));
             }
             var threats = Threats();

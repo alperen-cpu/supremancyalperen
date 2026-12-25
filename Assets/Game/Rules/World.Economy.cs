@@ -51,7 +51,7 @@ namespace Game.Rules
         public double UpkeepOf(int country) => Upkeep(country, TroopsOf(country), WarshipsOf(country));
 
         double Upkeep(int country, int troops, int warships) =>
-            Math.Min(income[country, (int)Resource.Money], Balance.Upkeep * troops + (Balance.WarshipUpkeep - Balance.Upkeep) * warships);
+            Math.Min(income[country, (int)Resource.Money], (Balance.Upkeep * troops + (Balance.WarshipUpkeep - Balance.Upkeep) * warships) * Thrift(country));
 
         public int WarshipsOf(int country)
         {
@@ -94,7 +94,7 @@ namespace Game.Rules
         {
             var s = specs[province];
             double amount = (r == Resource.Money ? s.money : 0) + (r == s.specialty ? s.specialtyAmount : 0);
-            return amount * (1 + Balance.IndustryBonus * levels[province, (int)Building.Industry]) * (IsOccupied(province) ? Balance.OccupiedYield : 1);
+            return amount * (1 + Balance.IndustryBonus * levels[province, (int)Building.Industry]) * (IsOccupied(province) ? Balance.OccupiedYield : 1) * Times(owner[province], Tech.Industry);
         }
 
         public bool CanAfford(int country, Cost cost)
@@ -112,7 +112,7 @@ namespace Game.Rules
             int level = levels[province, (int)b];
             if (level >= Balance.MaxLevel) return CommandResult.MaxLevel;
             if (construction[province].Active) return CommandResult.Busy;
-            var cost = Balance.Of(b, level + 1);
+            var cost = CostOf(country, b, level + 1);
             if (!CanAfford(country, cost)) return CommandResult.TooExpensive;
             Pay(country, cost);
             construction[province] = Begin((int)b, cost.hours, Job.Construction, province, ++constructionStamp[province]);
@@ -127,7 +127,7 @@ namespace Game.Rules
             int level = levels[province, (int)Balance.TrainedIn(u)];
             if (level == 0) return CommandResult.NeedsBuilding;
             if (training[province].Active) return CommandResult.Busy;
-            var cost = Balance.Of(u, level);
+            var cost = CostOf(country, u, level);
             if (!CanAfford(country, cost)) return CommandResult.TooExpensive;
             Pay(country, cost);
             training[province] = Begin((int)u, cost.hours, Job.Training, province, ++trainingStamp[province]);

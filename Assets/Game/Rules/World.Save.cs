@@ -65,9 +65,20 @@ namespace Game.Rules
                 s.List(a.course, s.Number);
                 return a;
             });
+            if (s.Version >= 5)
+            {
+                seed = s.Int(seed);
+                s.List(generals, g => Sync(s, g));
+            }
             s.List(battles, b => Sync(s, b));
             s.List(flights, f => Sync(s, f));
             s.List(queue, j => Sync(s, j));
+            SyncChronicle(s);
+            if (s.Version >= 7)
+            {
+                s.All(known);
+                Sync(s, studies);
+            }
             if (s.Loading && s.Version < 2) Schedule(new Scheduled { at = (Math.Floor(Time / Hour) + 1) * Hour, job = Job.Barrage });
             if (s.Loading) UpdateIncome();
         }
@@ -96,6 +107,7 @@ namespace Game.Rules
             a.stamp = s.Int(a.stamp);
             a.retiring = s.Flag(a.retiring);
             a.boards = s.Flag(a.boards);
+            if (s.Version >= 6) a.track = s.Int(a.track);
             return a;
         }
 
@@ -107,6 +119,7 @@ namespace Game.Rules
             b.Started = s.Number(b.Started);
             b.NextRound = s.Number(b.NextRound);
             s.List(b.armies, a => Place(s, armies, a));
+            if (s.Version >= 6) b.clash = s.Int(b.clash);
             if (s.Loading) foreach (var a in b.armies) a.Battle = b;
             return b;
         }

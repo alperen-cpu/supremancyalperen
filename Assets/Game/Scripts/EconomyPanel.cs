@@ -101,6 +101,8 @@ namespace Game
             unitTab.EnableInClassList("tab--active", showUnits);
         }
 
+        public Button TileOf(Building b) => buildings[(int)b].button;
+
         public void Select(int index)
         {
             province = index;
@@ -121,7 +123,7 @@ namespace Game
             {
                 int level = w.LevelOf(province, (Building)i);
                 for (int k = 0; k < Balance.MaxLevel; k++) buildings[i].pips[k].EnableInClassList("pip--on", k < level);
-                SetCost(buildings[i], level >= Balance.MaxLevel ? (Cost?)null : Balance.Of((Building)i, level + 1), !building.Active);
+                SetCost(buildings[i], level >= Balance.MaxLevel ? (Cost?)null : w.CostOf(session.Player, (Building)i, level + 1), !building.Active);
             }
             for (int i = 0; i < units.Length; i++)
             {
@@ -129,7 +131,7 @@ namespace Game
                 UiParts.Show(units[i].needs, level == 0);
                 UiParts.Show(units[i].count, count > 0);
                 units[i].count.text = count.ToString();
-                SetCost(units[i], level == 0 ? (Cost?)null : Balance.Of((Unit)i, level), !unit.Active);
+                SetCost(units[i], level == 0 ? (Cost?)null : w.CostOf(session.Player, (Unit)i, level), !unit.Active);
             }
             SetOrder(construction, building, building.Active ? art.Of((Building)building.what) : null);
             SetOrder(training, unit, unit.Active ? art.Of((Unit)unit.what) : null);

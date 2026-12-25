@@ -31,6 +31,8 @@ namespace Game
         Button resume, start;
         /// <summary>Made when the menu first opens; a new match starts without it.</summary>
         MenuMap scene;
+        /// <summary>Made when it is first watched.</summary>
+        WarFilm film;
         MenuShade shade;
         CountryMap countryMap;
         AccountPage account;
@@ -70,6 +72,11 @@ namespace Game
             root.Q<Button>("settingsButton").clicked += () => Show(2);
             root.Q<Button>("helpButton").clicked += () => Show(3);
             root.Q<Button>("helpBack").clicked += () => Show(0);
+            root.Q<Button>("helpGuide").clicked += () =>
+            {
+                FirstMatch.Wanted = true;
+                Show(1);
+            };
             FillHelp(root.Q("helpList"));
             root.Q<Button>("countriesBack").clicked += () => Show(0);
             root.Q<Button>("settingsBack").clicked += () => Show(0);
@@ -81,6 +88,7 @@ namespace Game
             FillCountries(root.Q("countryList"));
             FillLevels(root.Q("levels"));
             root.Q<Button>("resultMap").clicked += Continue;
+            root.Q<Button>("resultFilm").clicked += PlayFilm;
             root.Q<Button>("resultNew").clicked += () => Show(1);
             // Shown from Update: the event comes in the middle of a step, too early to save the match.
             session.World.MatchWon += _ => won = true;
@@ -96,6 +104,7 @@ namespace Game
                 LookHome();
                 hud.Restart();
                 Close();
+                if (FirstMatch.Wanted) hud.Teach();
             }
             else
             {
@@ -195,6 +204,8 @@ namespace Game
             Standings.Fill(root.Q("resultList"), session, map.Data, art);
             // Someone who is out may go on watching the others, everybody else may play on.
             root.Q<Button>("resultMap").text = session.World.HasFallen(session.Player) ? "İZLEMEYE DEVAM" : "OYNAMAYA DEVAM ET";
+            // Matches begun before the film was invented have no history to show.
+            UiParts.Show(root.Q("resultFilm"), Film.Possible(session.World));
             sound.PlayResult(title == "ZAFER");
             Show(4);
         }
@@ -291,6 +302,7 @@ namespace Game
                 (Icon.Ship, "Kıyıdan kıyıya ordu kendiliğinden gemiye biner: 2 saat biniş, denizde iki kat hasar."),
                 (Icon.Plane, $"Hava üssündeki uçaklar {Balance.AirRange:0} km içindeki orduyu bir kez vurup döner. Başka üssüne dokunursan oraya taşınır."),
                 (Icon.Artillery, $"Topçu dururken {Balance.ShellRange:0} km içindeki en yakın düşmanı her saat vurur. Yakalanırsa zayıftır, yanına asker koy."),
+                (Icon.Factory, "Sağ alttaki atoma dokun, araştırma başlat. Aynı anda bir tane sürer, biten gelişme bütün ülkende geçerli olur."),
                 (Icon.AirDefence, "Hava savunması bulunduğu yerdeki orduları korur, uçakları bomba atmadan düşürür."),
                 (Icon.Shipyard, "Tersane yalnız kıyı eyaletine kurulur. Yaralı gemi kendi limanında onarılır."),
                 (Icon.Warship, $"Savaş gemisi denizde {Balance.FleetRange:0}, kıyıda {Balance.CoastRange:0} km içindeki düşmanı vurur. Denizde istediğin yerde bekler."),
@@ -319,7 +331,8 @@ namespace Game
                 nextCloud = Time.unscaledTime + CloudEvery;
                 if (!IsOpen) account.Sync();
             }
-            if (IsOpen) scene.Tick(Mathf.Min(Time.unscaledDeltaTime, .1f));
+            if (film != null && film.Running) film.Tick(Mathf.Min(Time.unscaledDeltaTime, .1f));
+            else if (IsOpen) scene.Tick(Mathf.Min(Time.unscaledDeltaTime, .1f));
         }
 
         void Show(int page)
@@ -358,6 +371,22 @@ namespace Game
             scene.Show(true);
             Show(Account.Other != null ? AccountPageIndex : MainPage);
             account.Sync();
+        }
+
+        void PlayFilm()
+        {
+            if (film == null)
+            {
+                film = new WarFilm(root, session, map, art, sound, mapShader, mapCamera.GetComponent<Camera>());
+                film.Closed += () =>
+                {
+                    UiParts.Show(menu, true);
+                    scene.Show(true);
+                };
+            }
+            scene.Show(false);
+            UiParts.Show(menu, false);
+            film.Play();
         }
 
         void Close()

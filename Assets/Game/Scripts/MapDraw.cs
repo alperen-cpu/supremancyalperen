@@ -7,7 +7,7 @@ namespace Game
     public class MapDraw
     {
         public const int OrderShore = 0, OrderOutside = 1, OrderLand = 2, OrderTint = 3, OrderProvince = 4, OrderGlow = 5,
-            OrderCountry = 6, OrderSelect = 7, OrderWire = 9, OrderText = 10;
+            OrderCountry = 6, OrderSelect = 7, OrderWire = 9, OrderCity = 11, OrderText = 12;
 
         readonly Shader fillShader, lineShader, routeShader, radarShader;
         readonly Transform parent;
@@ -26,6 +26,14 @@ namespace Game
             var m = new Material(fillShader) { color = color };
             m.SetFloat("_Noise", noise);
             m.SetFloat("_Ref", stencil);
+            m.SetFloat("_Bright", 1);
+            return m;
+        }
+
+        /// <summary>Marks and plates stay bright; what belongs to the land itself grows dark at night.</summary>
+        public static Material Ground(Material m)
+        {
+            m.SetFloat("_Bright", 0);
             return m;
         }
 
@@ -41,6 +49,7 @@ namespace Game
             m.SetFloat("_Ref", stencil);
             m.SetFloat("_Comp", (float)(stencil > 0 ? CompareFunction.Equal : CompareFunction.Always));
             m.SetFloat("_Op", (float)op);
+            m.SetFloat("_Bright", 1);
             return m;
         }
 

@@ -176,20 +176,23 @@ def tank():
     for i in range(5): box(TCAMO, .98+i*.0, -.32+i*.16, .33, .2, .14, .05, .01, (0, .52, 0))
     limb(CLOTH, [(-.12, -.17, .84), (-.12, -.17, 1.08)], [.1, .11]); box(VEST, -.12, -.17, .95, .18, .2, .15, .03); ball(SKIN, -.1, -.17, 1.19, .055); ball(OLIVE, -.12, -.17, 1.225, .075, (1.1, 1, .8)); limb(CLOTH, [(-.12, -.28, 1.07), (-.02, -.33, .97), (.08, -.24, .95)], [.035, .03, .025])
 
-def howitzer():   # çekili obüs, namlu +x
+def howitzer(tow=False):   # çekili obüs, namlu +x; tow: yolda, kollar kapalı, namlu yatık
     for s in (-1, 1):
         cyl(TRACK, 0, s*.46, .36, .36, .17, (pi/2, 0, 0), 40, bevel=.03); cyl(TOLIVE, 0, s*.555, .36, .22, .03, (pi/2, 0, 0), 28); cyl(TRACK, 0, s*.575, .36, .07, .04, (pi/2, 0, 0), 16)
         for i in range(20): t = i*pi/10; box(TRACK, .355*math.cos(t), s*.46, .36+.355*math.sin(t)-.02, .05, .18, .04, .006, (0, -t, 0))
         for i in range(6): t = i*pi/3; cyl(STEEL, .14*math.cos(t), s*.575, .36+.14*math.sin(t), .016, .02, (pi/2, 0, 0), 8)
-        rod(TCAMO, (-.05, s*.17, .36), (-1.0, s*.56, .1), .1, .075); rod(TOLIVE, (-.5, s*.305, .37), (-.8, s*.47, .24), .03)
-        o = box(TCAMO, -1.05, s*.58, -.04, .09, .36, .26, .015, (0, .25, s*.3))
+        if tow: rod(TCAMO, (-.05, s*.17, .36), (-1.0, s*.09, .4), .1, .075); box(TCAMO, -.8, s*.2, .36, .3, .06, .24, .015)
+        else:
+            rod(TCAMO, (-.05, s*.17, .36), (-1.0, s*.56, .1), .1, .075); rod(TOLIVE, (-.5, s*.305, .37), (-.8, s*.47, .24), .03)
+            box(TCAMO, -1.05, s*.58, -.04, .09, .36, .26, .015, (0, .25, s*.3))
         o = box(TCAMO, .2, s*.3, .4, .03, .36, .62, .01, (0, -.22, 0)); box(TOLIVE, .22, s*.3, .62, .03, .3, .04, .004, (0, -.22, 0))
         rod(STEEL, (.05, s*.11, .55), (.55, s*.11, .8), .03)
     box(TCAMO, 0, 0, .27, .5, .74, .16, .03); box(TOLIVE, -.02, 0, .42, .36, .3, .26, .03)
-    d = Vector((math.cos(.5), 0, math.sin(.5))); a = Vector((-.5, 0, .44)); p = lambda t, up=0: tuple(a+d*t+Vector((-d.z, 0, d.x))*up)
+    e = .1 if tow else .5; d = Vector((math.cos(e), 0, math.sin(e))); a = Vector((-.62, 0, .62) if tow else (-.5, 0, .44)); p = lambda t, up=0: tuple(a+d*t+Vector((-d.z, 0, d.x))*up)
     rod(TCAMO, p(0), p(1.15), .135, .125); rod(TCAMO, p(1.1), p(1.95), .088, .072); rod(TOLIVE, p(.25, .15), p(1.35, .14), .05); rod(TOLIVE, p(.25, -.13), p(1.25, -.12), .05)
     rod(TOLIVE, p(1.92), p(2.2), .118); rod(DARK, p(2.0), p(2.04), .121); rod(DARK, p(2.09), p(2.13), .121); rod(DARK, p(2.19), p(2.205), .06)
     rod(STEEL, p(-.06), p(.02), .13); box(TOLIVE, .02, .22, .62, .14, .1, .16, .01); rod(STEEL, (-.1, .26, .66), (-.1, .4, .66), .012); ring(STEEL, -.1, .34, .66, .07, .01, (pi/2, 0, 0))
+    if tow: rod(DARK, (-.95, 0, .4), (-1.28, 0, .4), .035); return
     for i in range(4): cyl(GOLD if i % 2 else TOLIVE, -.55+i*.14, -.72, .13, .055, .26, n=20); cyl(DARK, -.55+i*.14, -.72, .33, .055, .14, n=20, r2=.008)
 
 def airdefence():   # tekerlekli füze rampası, burun +x
@@ -344,15 +347,21 @@ def soldier():   # üç kişilik tim: diz çökmüş, ayakta nişan alan, yürü
     k = mark(); man((0, .5), [((.36, .12, .5), (.32, .13, .09), True), ((.1, -.13, .09), (-.3, -.13, .1), False)], .13); since(k, 1, (.5, -.42, 0), -.05)
     k = mark(); man((0, .92), [((.17, .11, .51), (.2, .13, .09), True), ((-.05, -.11, .5), (-.24, -.14, .09), True)], .14); since(k, 1, (-.12, .3, 0), .12)
     k = mark(); man((0, .92), [((.12, .1, .5), (-.02, .11, .09), True), ((.16, -.1, .54), (.3, -.1, .1), True)], .1, -.5, .2); since(k, 1, (-.62, -.42, 0), -.18)
-def truck():   # üstü açık asker kamyonu, burun +x
+def truck(tow=False):   # üstü açık asker kamyonu, burun +x; tow: kısa, brandalı, arkasında obüs
     for s in (-1, 1):
-        for x in (-1.0, -.55, .88):
+        for x in (-.5, .88) if tow else (-1.0, -.55, .88):
             cyl(TRACK, x, s*.44, .23, .23, .2, (pi/2, 0, 0), 32, bevel=.03); cyl(TOLIVE, x, s*.55, .23, .13, .02, (pi/2, 0, 0), 20); cyl(STEEL, x, s*.565, .23, .04, .02, (pi/2, 0, 0), 10)
-        box(TOLIVE, -.77, s*.44, .47, 1.1, .24, .03, .006); box(TOLIVE, .88, s*.44, .47, .62, .24, .03, .006); box(TOLIVE, .1, s*.4, .24, .5, .2, .24, .03)
-    box(DARK, -.05, 0, .28, 2.5, .4, .14, .02); box(TOLIVE, -.5, 0, .5, 1.75, 1.06, .07, .01)
+        if not tow: box(TOLIVE, -.77, s*.44, .47, 1.1, .24, .03, .006)
+        box(TOLIVE, .88, s*.44, .47, .62, .24, .03, .006); box(TOLIVE, .1, s*.4, .24, .5, .2, .24, .03)
+    box(DARK, *((.2, 0, .28, 2.0) if tow else (-.05, 0, .28, 2.5)), .4, .14, .02); box(TOLIVE, *((-.2, 0, .5, 1.2) if tow else (-.5, 0, .5, 1.75)), 1.06, .07, .01)
     poly(TCAMO, [(.45, .46), (1.2, .46), (1.28, .52), (1.26, .82), (.98, .9), (.86, 1.26), (.45, 1.26)], -.46, .46, .03)
     box(GLASS, .935, 0, .95, .012, .78, .25, .004, (0, -.32, 0)); box(TCAMO, .945, 0, .94, .03, .04, .27, .004, (0, -.32, 0)); box(DARK, 1.275, 0, .56, .02, .5, .2, .004); box(STEEL, 1.31, 0, .36, .06, .96, .11, .01)
     for s in (-1, 1): box(GLASS, .68, s*.465, .95, .28, .012, .22, .004); box(LIT, 1.285, s*.36, .6, .02, .11, .09, .006); rod(DARK, (.9, s*.46, 1.0), (.98, s*.6, 1.08), .01); box(DARK, .98, s*.61, 1.0, .02, .07, .15, .006)
+    if tow:
+        for s in (-1, 1):
+            for z in (.58, .7): box(WOOD, -.2, s*.52, z, 1.18, .025, .09, .004)
+        cover = loft(CLOTH, [(-.79, .5, .44, 0, .92), (-.78, .52, .46, 0, .92), (-.5, .505, .445, 0, .92), (-.2, .52, .46, 0, .92), (.1, .505, .445, 0, .92), (.38, .52, .46, 0, .92), (.39, .5, .44, 0, .92)], sq=5)
+        m = mark(); howitzer(True); since(m, 1, (-2.02, 0, 0), pi); return
     for s in (-1, 1):
         for i in range(4): k = mark(); man((0, .5), [((.36, .1, .5), (.38, .1, .09), True), ((.36, -.1, .5), (.38, -.1, .09), True)], .04, 1.1, .26); since(k, .5, (-1.16+i*.4, s*.36, .5), -s*pi/2)
     for s in (-1, 1):
@@ -503,8 +512,26 @@ def shipyard():   # kuru havuzda gemi, üstünde köprü vinç
     for i in range(4): box(STEEL if i % 2 else RUST, .75, -.88+i*.0, i*.05, .6, .24, .045, .004)
     cyl(OLIVE, -.8, -.85, .12, .09, .24); cyl(RED, -.58, -.88, .12, .09, .24)
 
+def kneel(): man((0, .5), [((.36, .12, .5), (.32, .13, .09), True), ((.1, -.13, .09), (-.3, -.13, .1), False)], .13)
+def stand(): man((0, .92), [((.17, .11, .51), (.2, .13, .09), True), ((-.05, -.11, .5), (-.24, -.14, .09), True)], .14)
+CHAR = mat("Kömür", [(38, 35, 33), (22, 20, 19)], .3, .9, 4, bump=.6, wear=.25); BURNT = mat("Yanık", [(74, 50, 36), (34, 30, 28)], .4, .85, 3.5, .1, .5, wear=.3)
+def wreck():   # yanmış, boş tank; kulesi yerinden oynamış
+    tank()
+    for o in list(col.objects):
+        if o.type == "MESH" and o.data.materials[0] in (CLOTH, SKIN, VEST, OLIVE): bpy.data.objects.remove(o)
+    parts = list(col.objects); top = next(i for i, o in enumerate(parts) if o.name.startswith("Kule"))
+    for i, o in enumerate(parts): o.data.materials.clear(); o.data.materials.append(BURNT if i % 3 else CHAR)
+    e = bpy.data.objects.new("KuleGrup", None); col.objects.link(e)
+    for o in parts[top:]: o.parent = e
+    e.location = (-.1, -.12, .1); e.rotation_euler = (.16, .2, .55)
+def back(f):   # aynı birlik arkadan, burun sol üste
+    def g(): f(); since(0, 1, (0, 0, 0), pi)
+    return g
+
 ICONS = [("industry", industry), ("barracks", barracks), ("factory", factory), ("airbase", airbase), ("fort", fort), ("infantry", soldier), ("tank", tank), ("plane", jet),
-    ("money", money), ("steel", steel), ("oil", oil), ("manpower", helmet), ("war", war), ("peace", peace), ("alliance", alliance), ("capture", capture), ("crown", crown), ("hammer", hammer), ("ship", ship), ("raid", jet), ("artillery", howitzer), ("airdefence", airdefence), ("warship", warship), ("shipyard", shipyard), ("truck", truck)]
+    ("money", money), ("steel", steel), ("oil", oil), ("manpower", helmet), ("war", war), ("peace", peace), ("alliance", alliance), ("capture", capture), ("crown", crown), ("hammer", hammer), ("ship", ship), ("raid", jet), ("artillery", howitzer), ("airdefence", airdefence), ("warship", warship), ("shipyard", shipyard), ("truck", truck), ("towed", lambda: truck(True)),
+    ("kneel", kneel), ("stand", stand), ("wreck", wreck), ("tankback", back(tank)), ("artilleryback", back(howitzer)), ("airdefenceback", back(airdefence)), ("kneelback", back(kneel)), ("standback", back(stand)), ("warshipback", back(warship)), ("shipback", back(ship))]
+SEA = {"ship", "warship", "warshipback", "shipback"}
 FRONT = {"manpower", "war", "peace", "alliance", "capture", "crown", "hammer"}
 
 cd = bpy.data.cameras.new("Kamera"); cd.type = "ORTHO"; cam = bpy.data.objects.new("Kamera", cd); scene.collection.objects.link(cam); scene.camera = cam
@@ -521,21 +548,30 @@ try:
 except Exception as e: print("GPU yok", e)
 made = {}
 ICONS = [i for i in ICONS if not ONLY or i[0] in ONLY]
-SHADOW = {"infantry", "tank", "artillery", "airdefence"}
+SHADOW = {"kneel", "stand", "wreck", "tankback", "artilleryback", "airdefenceback", "kneelback", "standback", "infantry", "tank", "artillery", "airdefence"}
 for name, f in ICONS:
     col = bpy.data.collections.new(name); scene.collection.children.link(col); f(); made[name] = col
     if name in SHADOW: o = put(obj("Zemin", [(-4, -4, 0), (4, -4, 0), (4, 4, 0), (-4, 4, 0)], [(0, 1, 2, 3)]), EARTH); o.is_shadow_catcher = True
 bpy.context.view_layer.update()
 for name, _ in ICONS:
     for n2, c in made.items(): c.hide_render = n2 != name
-    d = Vector((.35, -1, .38)) if name in FRONT else Vector((0, -.25, 1)) if name == "raid" else Vector((.55, -1, .62)) if name in ("ship", "warship") else Vector((.6, -1, .5)) if name == "infantry" else Vector((.75, -1, .82)); q = (-d).to_track_quat("-Z", "Y"); cam.rotation_euler = q.to_euler(); inv = q.to_matrix().transposed()
+    d = Vector((.35, -1, .38)) if name in FRONT else Vector((0, -.25, 1)) if name == "raid" else Vector((.55, -1, .62)) if name in SEA else Vector((.6, -1, .5)) if name in ("infantry", "kneel", "stand", "kneelback", "standback") else Vector((.75, -1, .82)); q = (-d).to_track_quat("-Z", "Y"); cam.rotation_euler = q.to_euler(); inv = q.to_matrix().transposed()
     dg = bpy.context.evaluated_depsgraph_get(); P = []
     for o in made[name].objects:
         if o.type == "MESH" and not o.hide_render and not o.is_shadow_catcher and not o.name.startswith("Köpük"):
             e = o.evaluated_get(dg); P += [inv @ (o.matrix_world @ v.co) for v in e.data.vertices]
     x0, x1, y0, y1 = min(p.x for p in P), max(p.x for p in P), min(p.y for p in P), max(p.y for p in P)
-    cd.ortho_scale = max(x1-x0, y1-y0)*(1.18 if name in ("ship", "warship") else 1.1); cam.location = q.to_matrix() @ Vector(((x0+x1)/2, (y0+y1)/2, max(p.z for p in P)+5)); cd.clip_end = 100
+    cd.ortho_scale = max(x1-x0, y1-y0)*(1.18 if name in SEA else 1.1); cam.location = q.to_matrix() @ Vector(((x0+x1)/2, (y0+y1)/2, max(p.z for p in P)+5)); cd.clip_end = 100
     if OUT == "-": continue
     scene.render.filepath = os.path.join(OUT, name+".png"); bpy.ops.render.render(write_still=True)
+if ONLY == ["plane"] and len(args) > 3:   # uçak 16 yönden: düz, sola ve sağa yatık;  icons.py -- <klasör> - plane yon
+    scene.render.resolution_x = scene.render.resolution_y = 256; scene.cycles.samples = 24
+    e = bpy.data.objects.new("Uçak", None); scene.collection.objects.link(e); mid = Vector((0, 0, .48)); cd.ortho_scale = 4.1; cam.location = mid+d.normalized()*8
+    for o in list(made["plane"].objects):
+        if o.parent is None: o.parent = e
+    for b, bank in enumerate((0, .75, -.75)):
+        for k in range(16):
+            e.matrix_world = Matrix.Translation(mid) @ Matrix.Rotation(k*pi/8+math.atan2(.6, .8), 4, "Z") @ Matrix.Rotation(bank, 4, "X") @ Matrix.Translation(-mid)
+            scene.render.filepath = os.path.join(OUT, f"yon{b*16+k:02}.png"); bpy.ops.render.render(write_still=True)
 for i, (n2, c) in enumerate(made.items()): c.hide_render = False
 if BLEND != "-": bpy.ops.wm.save_as_mainfile(filepath=BLEND)

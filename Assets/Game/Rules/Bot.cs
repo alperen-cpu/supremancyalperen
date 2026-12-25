@@ -81,6 +81,11 @@ namespace Game.Rules
             }
             var seen = new List<KeyValuePair<int, double>>(flak);
             s.List(seen, x => new KeyValuePair<int, double>(s.Int(x.Key), s.Number(x.Value)));
+            if (s.Version >= 7)
+            {
+                wish = s.Int(wish);
+                wishSince = s.Number(wishSince);
+            }
             if (!s.Loading) return;
             flak.Clear();
             foreach (var x in seen) flak[x.Key] = x.Value;
@@ -135,7 +140,9 @@ namespace Game.Rules
             if (!neutral) Deal();
             else if (foes.Count == 0) return;
             Look();
+            Study();
             Spend();
+            Appoint();
             Command();
         }
 

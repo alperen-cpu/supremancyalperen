@@ -4,7 +4,7 @@ import sys, math, json, collections
 from shp import dbf, shp
 from provinces import C, MERGE, CENTROID, OIL, STEEL
 # Başlangıç gelirinin katı: konumu zor ülke daha çok kazanır (botlu maçlarla ölçüldü)
-INCOME = {"TUR": 1.3, "RUS": 1.2, "UKR": 0.75, "DEU": 0.9, "FRA": 0.85, "GBR": 0.95, "ITA": 0.75, "EGY": 1.25, "IRN": 1.3, "SAU": 1.5}
+INCOME = {"TUR": 1.37, "RUS": 1.21, "UKR": 0.77, "DEU": 0.84, "FRA": 0.86, "GBR": 0.95, "ITA": 0.79, "EGY": 1.5, "IRN": 1.4, "SAU": 1.93}
 src, out = sys.argv[1], sys.argv[2]
 R = math.radians
 # Lambert konformal konik; 1 birim = 100 km

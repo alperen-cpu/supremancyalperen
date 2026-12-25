@@ -39,7 +39,7 @@ namespace Game.Rules
             if (!neutral && (foes.Count > 0 || target >= 0) && guns < (infantry + tanks) / 7 && GunsHavePrey()) order.Insert(0, Unit.Artillery);
             if (flak < Math.Min(raiders / 3d, (infantry + tanks) / 8d)) order.Insert(0, Unit.AirDefence);
             if (planes < (infantry + tanks) / 5) order.Insert(0, Unit.Plane);
-            if (!neutral && ships < Math.Min(6, (infantry + tanks) / 12) && SeaFoe()) order.Insert(0, Unit.Warship);
+            if (!neutral && ships < Math.Min(6, (infantry + tanks) / (world.Has(Country, Tech.Hulls) ? 8 : 12)) && SeaFoe()) order.Insert(0, Unit.Warship);
             foreach (var u in order)
             {
                 int best = -1;
@@ -50,7 +50,7 @@ namespace Game.Rules
                     if (best < 0 || level > world.LevelOf(best, Balance.TrainedIn(u))) best = p;
                 }
                 if (best < 0) continue;
-                var result = world.Train(Country, best, u);
+                var result = Spares(world.CostOf(Country, u, world.LevelOf(best, Balance.TrainedIn(u)))) ? world.Train(Country, best, u) : CommandResult.TooExpensive;
                 if (result == CommandResult.Ok) return true;
                 // Planes and ships are dear: put money aside for one unless the capital is in danger.
                 if (result == CommandResult.TooExpensive && (u == Unit.Plane && planes < (infantry + tanks) / 8 || u == Unit.Warship && ships < 2) && Calm())
@@ -133,7 +133,7 @@ namespace Game.Rules
                 best = p;
             }
             if (have >= wanted || best < 0) return null;
-            return world.Build(Country, best, b) == CommandResult.Ok;
+            return Spares(world.CostOf(Country, b, world.LevelOf(best, b) + 1)) && world.Build(Country, best, b) == CommandResult.Ok;
         }
 
         /// <summary>How open a province lies to countries that could attack it.</summary>

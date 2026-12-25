@@ -22,6 +22,8 @@ namespace Game.Rules
         }
 
         public double Of(Resource r) => r == Resource.Money ? money : r == Resource.Steel ? steel : r == Resource.Oil ? oil : manpower;
+        /// <summary>The same in another time.</summary>
+        public Cost In(double hours) => new Cost(money, steel, oil, manpower, hours);
         public Cost Times(double k) => new Cost(money * k, steel * k, oil * k, manpower * k, hours * k);
     }
 
@@ -99,6 +101,74 @@ namespace Game.Rules
         public const double FortCover = .15;
         /// <summary>By ship: hours to board, km/h, and how much harder an army at sea is hit.</summary>
         public const double BoardingHours = 2, ShipSpeed = 50, SeaDamage = 2;
+
+        /// <summary>Game days after which a country may choose another general, and from how many: on the first, fourth and eighth day of the match.</summary>
+        static readonly double[] generalDays = { 0, 3, 7 };
+        public const int GeneralChoices = 3;
+        public static int GeneralSlots => generalDays.Length;
+        public static double GeneralDay(int slot) => generalDays[slot];
+        /// <summary>Hours a general needs from one army to another, and in hospital after losing one.</summary>
+        public const double TransferHours = 6, WoundHours = 24;
+        /// <summary>Boarding with a general of the marines, or once the country has researched it.</summary>
+        public const double QuickBoardingHours = 1;
+        /// <summary>Enemy units to destroy for the second and the third star.</summary>
+        static readonly int[] stars = { 8, 25 };
+        public const int MostRank = 2;
+        public static int StarsAt(int rank) => stars[rank - 1];
+
+        // Satır: general, sütun: yıldız
+        static readonly double[,] talents =
+        {
+            { .2, .3, .4 }, // Çelik: tankların vuruşu
+            { .1, .15, .2 }, // Kaya: savunurken alınmayan hasar
+            { .2, .3, .4 }, // Şimşek: yürüyüş hızı
+            { .25, .4, .55 }, // Barut: topçunun vuruşu
+            { .4, .7, 1 }, // Poyraz: denizde alınmayan ek hasar
+            { 1, 1.5, 2 } // Defne: kendi toprağında iyileşme
+        };
+
+        /// <summary>The share by which a general of this rank makes an army better.</summary>
+        public static double Talent(GeneralKind kind, int rank) => talents[(int)kind, rank];
+
+        public static int RankOf(double kills)
+        {
+            int rank = 0;
+            // Shared kills are fractions and may add up to a hair less.
+            while (rank < MostRank && kills > stars[rank] - 1e-6) rank++;
+            return rank;
+        }
+        // ---- Research ----
+
+        public const int BranchCount = 4, StepCount = 4;
+        public static readonly Tech[] Techs = (Tech[])System.Enum.GetValues(typeof(Tech));
+        public static Branch BranchOf(Tech t) => (Branch)((int)t / StepCount);
+        public static int StepOf(Tech t) => (int)t % StepCount;
+        public static Tech TechOf(Branch b, int step) => (Tech)((int)b * StepCount + step);
+
+        /// <summary>What a step costs, by its place in the branch.</summary>
+        static readonly Cost[] research =
+        {
+            new Cost(2000, 600, 0, 0, 24),
+            new Cost(4000, 1200, 0, 0, 36),
+            new Cost(7000, 2000, 0, 0, 48),
+            new Cost(11000, 3500, 0, 0, 72)
+        };
+
+        public static Cost Of(Tech t) => research[StepOf(t)];
+
+        /// <summary>The share by which a step raises or lowers something; 0 for those that bring a new number.</summary>
+        static readonly double[] gains =
+        {
+            .2, .2, 0, .15, // Kara: piyade canı, tank vuruşu, topçu menzili, tüm kara vuruşu
+            .3, 0, .25, 0, // Hava: uçak düşürme, uçuş menzili, bomba gücü, hazırlanma
+            0, .2, 0, .25, // Deniz: gemiye biniş, gemi canı, gemi menzili, gemi vuruşu
+            .1, .25, .25, .25 // Ekonomi: gelir, inşaat süresi, bakım, yetişme süresi
+        };
+        public static double Gain(Tech t) => gains[(int)t];
+
+        /// <summary>What research turns <see cref="ShellRange"/>, <see cref="AirRange"/>, <see cref="FleetRange"/> and <see cref="RearmHours"/> into.</summary>
+        public const double LongShellRange = 350, LongAirRange = 700, LongFleetRange = 300, QuickRearmHours = .5;
+
         /// <summary>Kilometres a plane may fly to its target, and hours on the ground between two strikes.</summary>
         public const double AirRange = 500, RearmHours = 1;
         /// <summary>Share of full strength an army regains per hour on its own land.</summary>

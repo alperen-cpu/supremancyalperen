@@ -14,7 +14,7 @@ namespace Game.Rules
         {
             if (guns.OnRoad || guns.Battle != null || guns.CountOf(Unit.Artillery) == 0) return null;
             Army best = null;
-            double nearest = Balance.ShellRange;
+            double nearest = ShellRangeOf(guns.Owner);
             foreach (var a in armies)
             {
                 if (!AtWar(guns.Owner, a.Owner)) continue;
@@ -38,27 +38,42 @@ namespace Game.Rules
             return sum;
         }
 
+        /// <summary>Damage they do to a raid of this country before it drops its bombs.</summary>
+        internal double FlakOver(Army target, int raider)
+        {
+            int count = AirDefenceOver(target, raider);
+            // They share the better sights of whoever has them.
+            double each = FlakOf(target.Owner);
+            if (!target.OnRoad)
+                foreach (var a in armies)
+                    if (!a.OnRoad && a.From == target.From && a.CountOf(Unit.AirDefence) > 0 && relations[a.Owner, target.Owner] == Relation.Alliance && AtWar(a.Owner, raider))
+                        each = Math.Max(each, FlakOf(a.Owner));
+            return count * Balance.Massed(count) * each;
+        }
+
         /// <summary>All guns fire at the same moment, so nobody gains from the order of the list.</summary>
         void Barrage()
         {
             Schedule(new Scheduled { at = Time + Hour, job = Job.Barrage });
+            NoteArmies();
             var shots = new List<(Army guns, Army target, double[] damage)>();
             foreach (var guns in armies)
             {
                 var target = ShellTarget(guns);
-                if (target != null) Aim(guns, target, guns.CountOf(Unit.Artillery), Balance.Shell);
+                if (target != null) Aim(guns, target, Unit.Artillery, Balance.Shell);
             }
             foreach (var fleet in fleets)
             {
                 var target = FleetTarget(fleet);
-                if (target != null) Aim(fleet, target, fleet.Size, u => u == Unit.Warship ? Balance.ShipToShip : Balance.ShipToTroops * (Afloat(target) ? 1 : Balance.CoastFire));
+                if (target != null) Aim(fleet, target, Unit.Warship, u => u == Unit.Warship ? Balance.ShipToShip : Balance.ShipToTroops * (Afloat(target) ? 1 : Balance.CoastFire));
             }
-            void Aim(Army from, Army target, int count, Func<Unit, double> harm)
+            void Aim(Army from, Army target, Unit gun, Func<Unit, double> harm)
             {
+                int count = from.CountOf(gun);
                 Rest(target);
                 double total = 0;
                 foreach (double h in target.hp) total += h;
-                double fire = count * Balance.Massed(count) * CoverOf(target);
+                double fire = count * Balance.Massed(count) * CoverOf(target) * (1 + TalentOf(from, GeneralKind.Barut)) * Force(from.Owner, gun);
                 var damage = new double[Balance.UnitCount];
                 for (int u = 0; u < damage.Length; u++) damage[u] = fire * harm((Unit)u) * target.hp[u] / total;
                 shots.Add((from, target, damage));
@@ -66,7 +81,9 @@ namespace Game.Rules
             foreach (var (guns, target, damage) in shots)
             {
                 if (!target.alive) continue;
+                int size = target.Size;
                 Hit(target, damage);
+                Credit(guns, size - target.Size);
                 Shelled?.Invoke(guns, target);
                 if (target.Size > 0) continue;
                 var battle = target.Battle;

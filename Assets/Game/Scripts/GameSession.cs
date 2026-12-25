@@ -61,7 +61,7 @@ namespace Game
                 (specs[i].infantry, specs[i].tanks) = Balance.StartingArmy(data.countries[p.country].playable, p.capital);
             }
             var lanes = System.Array.ConvertAll(map.Lanes, l => new SeaLane(l.a, l.b, System.Array.ConvertAll(l.p, v => v * KilometresPerUnit)));
-            makeWorld = () => new World(data.countries.Length, specs, lanes);
+            makeWorld = () => new World(data.countries.Length, specs, lanes, Random.Range(1, int.MaxValue / 2));
             World = NewWorld();
             player = Mathf.Max(0, System.Array.FindIndex(data.countries, c => c.code == playerCode));
             if (GameMenu.Starting) return;
@@ -158,13 +158,16 @@ namespace Game
 
         void Update()
         {
+            if (Playing) map.SetClock(World.Time / World.Hour + startHour, Speed);
+            else map.StopClock();
             if (!Playing || Paused) return;
             Advance();
             if (Time.unscaledTime >= nextSave) Save();
         }
 
         public string DayText() => DayText(World.Time);
-        public string DayText(double time) => $"{(int)((time + startHour * World.Hour) / World.Day) + 1}. gün";
+        public string DayText(double time) => $"{DayOf(time)}. gün";
+        public int DayOf(double time) => (int)((time + startHour * World.Hour) / World.Day) + 1;
 
         public string ClockText() => ClockText(World.Time);
 

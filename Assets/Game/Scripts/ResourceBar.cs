@@ -9,12 +9,36 @@ namespace Game
         readonly GameSession session;
         readonly Label[] amounts = new Label[Balance.ResourceCount], incomes = new Label[Balance.ResourceCount];
 
-        public ResourceBar(VisualElement parent, GameSession session, GameArt art)
+        readonly VisualElement budget;
+        readonly Label[] sums = new Label[3];
+        readonly Label hint;
+
+        /// <param name="open">Called when the player taps the money.</param>
+        public ResourceBar(VisualElement root, GameSession session, GameArt art, System.Action open)
         {
             this.session = session;
+            var parent = root.Q("resources");
+            budget = root.Q("budget");
+            hint = root.Q<Label>("budgetHint");
+            string[] names = { "Gelen", "Asker bakımı", "Kalan" };
+            for (int i = 0; i < sums.Length; i++)
+            {
+                var row = UiParts.Box(root.Q("budgetRows"), "budget-row");
+                row.EnableInClassList("budget-row--sum", i == 2);
+                UiParts.Text(row, names[i], "budget-name");
+                sums[i] = UiParts.Text(row, "", "budget-value");
+                sums[i].EnableInClassList("budget-value--cost", i == 1);
+            }
             for (int i = 0; i < Balance.ResourceCount; i++)
             {
-                var box = UiParts.Box(parent, "resource");
+                VisualElement box;
+                if (i == (int)Resource.Money)
+                {
+                    parent.Add(box = new Button(open) { name = "moneyButton" });
+                    box.AddToClassList("resource");
+                    box.AddToClassList("resource--button");
+                }
+                else box = UiParts.Box(parent, "resource");
                 UiParts.Picture(box, art.Of((Resource)i), "resource-icon");
                 var texts = UiParts.Box(box, "resource-texts");
                 amounts[i] = UiParts.Text(texts, "", "resource-amount");
@@ -29,6 +53,15 @@ namespace Game
                 amounts[i].text = GameText.Short(session.World.StockOf(session.Player, (Resource)i));
                 incomes[i].text = "+" + GameText.Number(session.World.IncomeOf(session.Player, (Resource)i));
             }
+            var w = session.World;
+            double net = w.IncomeOf(session.Player, Resource.Money), upkeep = w.UpkeepOf(session.Player);
+            incomes[(int)Resource.Money].EnableInClassList("resource-income--none", net < 1);
+            if (budget.style.display == DisplayStyle.None) return;
+            sums[0].text = "+" + GameText.Number(net + upkeep);
+            sums[1].text = "−" + GameText.Number(upkeep);
+            sums[2].text = "+" + GameText.Number(net);
+            sums[2].EnableInClassList("budget-value--cost", net < 1);
+            hint.text = $"{w.TroopsOf(session.Player)} birlik. Birlik başı {w.UpkeepOf(session.Player, Unit.Infantry):0}, savaş gemisi {w.UpkeepOf(session.Player, Unit.Warship):0}.";
         }
     }
 }

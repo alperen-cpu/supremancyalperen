@@ -141,10 +141,10 @@ namespace Game
             roadTime.text = GameText.Duration(left);
             roadClock.text = session.ClockText(w.Time + left);
             UiParts.Show(hint, mine);
-            hint.text = Army.IsFleet ? $"Göndermek için denize ya da limana dokun\nDenizde {Balance.FleetRange:0}, kıyıda {Balance.CoastRange:0} km içindeki düşmanı her saat vurur" + (share < .995f ? w.InHarbour(Army) ? "\nLimanda onarılıyor" : "\nKendi limanında onarılır" : "") : fighting ? "Çekilmek için güvenli bir yere dokun, çıkarken bir tur hasar yersin" : w.AtSea(Army) ? "Denizde iki kat hasar yer, uçaklara dikkat et" : "Göndermek için haritada hedefe dokun";
-            if (Army.CountOf(Unit.Artillery) > 0) hint.text += $"\nTopçu dururken {Balance.ShellRange:0} km içindeki en yakın düşmanı her saat vurur";
+            hint.text = Army.IsFleet ? $"Göndermek için denize ya da limana dokun\nDenizde {w.FleetRangeOf(Army.Owner):0}, kıyıda {Balance.CoastRange:0} km içindeki düşmanı her saat vurur" + (share < .995f ? w.InHarbour(Army) ? "\nLimanda onarılıyor" : "\nKendi limanında onarılır" : "") : fighting ? "Çekilmek için güvenli bir yere dokun, çıkarken bir tur hasar yersin" : w.AtSea(Army) ? "Denizde iki kat hasar yer, uçaklara dikkat et" : "Göndermek için haritada hedefe dokun";
+            if (Army.CountOf(Unit.Artillery) > 0) hint.text += $"\nTopçu dururken {w.ShellRangeOf(Army.Owner):0} km içindeki en yakın düşmanı her saat vurur";
             // What a crowd loses is told where the player can still split it.
-            hint.text += Army.Size > Balance.CrowdFrom ? $"\n{Balance.CrowdFrom} birlikten sonrası çeyrek güçle vurur · Bakım {Army.Size * (Army.IsFleet ? Balance.WarshipUpkeep : Balance.Upkeep):0} para/saat" : $"\nBakım {Army.Size * (Army.IsFleet ? Balance.WarshipUpkeep : Balance.Upkeep):0} para/saat";
+            hint.text += Army.Size > Balance.CrowdFrom ? $"\n{Balance.CrowdFrom} birlikten sonrası çeyrek güçle vurur · Bakım {Army.Size * w.UpkeepOf(Army.Owner, Army.IsFleet ? Unit.Warship : Unit.Infantry):0} para/saat" : $"\nBakım {Army.Size * w.UpkeepOf(Army.Owner, Army.IsFleet ? Unit.Warship : Unit.Infantry):0} para/saat";
             UiParts.Show(province, mine && !Army.IsFleet && !Army.OnRoad && w.OwnerOf(Army.From) == Army.Owner);
         }
 
