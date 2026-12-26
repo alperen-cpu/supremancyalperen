@@ -14,6 +14,7 @@ namespace Game.Rules
                 uint sum = 2166136261;
                 void Add(double value) => sum = (sum ^ (uint)(int)Math.Round(value)) * 16777619;
                 Add(CountryCount);
+                if (Plan != null) Add((int)Plan.Scenario);
                 for (int p = 0; p < specs.Length; p++)
                 {
                     Add(specs[p].owner);
@@ -79,6 +80,12 @@ namespace Game.Rules
                 s.All(known);
                 Sync(s, studies);
             }
+            if (s.Version >= 8)
+            {
+                Friends = s.Flag(Friends);
+                s.All(calmUntil);
+            }
+            if (s.Version >= 9) SyncPlan(s);
             if (s.Loading && s.Version < 2) Schedule(new Scheduled { at = (Math.Floor(Time / Hour) + 1) * Hour, job = Job.Barrage });
             if (s.Loading) UpdateIncome();
         }

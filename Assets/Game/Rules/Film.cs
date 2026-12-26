@@ -92,7 +92,8 @@ namespace Game.Rules
         {
             var log = w.Chronicle;
             Player = player;
-            Winner = w.Winner >= 0 ? w.Winner : w.Champion;
+            // Whoever won with a team has won.
+            Winner = w.HasWon(player) ? player : w.Winner >= 0 ? w.Winner : w.Champion;
             first = new int[w.ProvinceCount];
             for (int p = 0; p < first.Length; p++) first[p] = w.FirstOwnerOf(p);
             end = w.Endless && log.Takings.Count > 0 ? log.Takings[log.Takings.Count - 1].Time : Math.Max(1, w.Time);

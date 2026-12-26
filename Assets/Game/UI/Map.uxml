@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:Style src="Map.uss" />
+    <ui:Style src="Friends.uss" />
     <ui:VisualElement name="screen" class="screen" picking-mode="Ignore">
         <ui:VisualElement class="top">
             <ui:VisualElement class="bar">
@@ -103,15 +104,26 @@
             <ui:VisualElement name="menuMain" class="menu-page">
                 <ui:VisualElement class="logo" />
                 <ui:Label text="AVRUPA VE ORTA DOĞU CEPHESİ" class="game-subtitle" />
-                <ui:Button name="resumeButton" class="resume">
-                    <ui:Label text="DEVAM ET" class="resume-title" picking-mode="Ignore" />
-                    <ui:VisualElement class="resume-row" picking-mode="Ignore">
-                        <ui:VisualElement name="resumeFlag" class="resume-flag" picking-mode="Ignore" />
-                        <ui:Label name="resumeInfo" class="resume-info" picking-mode="Ignore" />
+                <ui:Button name="resumeButton" class="line line--big">
+                    <ui:Label text="DEVAM ET" class="line-text" picking-mode="Ignore" />
+                    <ui:Label name="resumeInfo" class="line-info" picking-mode="Ignore" />
+                </ui:Button>
+                <ui:Button name="lobbyButton" class="line line--big line--lobby">
+                    <ui:VisualElement class="line-row" picking-mode="Ignore">
+                        <ui:VisualElement name="lobbyIcon" class="line-icon" picking-mode="Ignore" />
+                        <ui:Label text="LOBİLER" class="line-text" picking-mode="Ignore" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="resume-bar" picking-mode="Ignore">
-                        <ui:VisualElement name="resumeFill" class="resume-fill" picking-mode="Ignore" />
+                    <ui:VisualElement name="lobbyCount" class="line-row" picking-mode="Ignore">
+                        <ui:VisualElement class="people-dot" picking-mode="Ignore" />
+                        <ui:Label name="lobbyPeople" class="people-text" picking-mode="Ignore" />
                     </ui:VisualElement>
+                </ui:Button>
+                <ui:Button name="friendsButton" class="line line--big">
+                    <ui:VisualElement class="line-row" picking-mode="Ignore">
+                        <ui:VisualElement name="friendsIcon" class="line-icon" picking-mode="Ignore" />
+                        <ui:Label text="ARKADAŞLARLA OYNA" class="line-text" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:Label name="friendsBadge" class="badge" picking-mode="Ignore" />
                 </ui:Button>
                 <ui:Button name="newButton" class="line">
                     <ui:Label text="YENİ OYUN" class="line-text" picking-mode="Ignore" />

@@ -42,12 +42,16 @@ namespace Game
         [SerializeField, Tooltip("Haritadaki yuvarlak general resmi")] Shader faceShader;
 
         [SerializeField, Tooltip("Filmdeki yakın savaşların zemini")] Texture2D ground;
+        [SerializeField, Tooltip("Tools/Art/livepack.py çıktısı: tank, asker, top, gemi")] Texture2D[] live;
+        [SerializeField] TextAsset liveTable;
 
         // Unity would otherwise bring these back as empty arrays after a recompile.
         [System.NonSerialized] Sprite[] flagSprites;
         [System.NonSerialized] Sprite[] iconSprites;
         [System.NonSerialized] Sprite[] jetSprites;
         [System.NonSerialized] Material scene;
+        [System.NonSerialized] Sprite[] liveSprites;
+        [System.NonSerialized] LiveTable liveCells;
 
         [System.NonSerialized] Dictionary<string, Sprite> citySprites;
 
@@ -64,6 +68,32 @@ namespace Game
         /// <summary>A jet heading a sixteenth turn further for every picture, from the right over the top.</summary>
         /// <param name="bank">0 level, 1 into a right turn, 2 into a left one.</param>
         public Sprite Jet(int turn, int bank) => Cut(ref jetSprites, jets, bank * JetTurns + turn, 256, 256);
+
+        [System.Serializable]
+        class LiveTable
+        {
+            public float[] ppu;
+            public LiveCell[] cells;
+        }
+
+        [System.Serializable]
+        class LiveCell
+        {
+            public int s;
+            public float x, y, w, h, px, py;
+        }
+
+        /// <summary>A tank, soldier, gun or ship in one position, one unit of the models wide per unit of the map.</summary>
+        public Sprite Live(Pose pose, int step, float heading) => Live(LiveUnits.Cell(pose, step, heading));
+
+        public Sprite Live(int cell)
+        {
+            liveCells ??= JsonUtility.FromJson<LiveTable>(liveTable.text);
+            liveSprites ??= new Sprite[liveCells.cells.Length];
+            if (liveSprites[cell]) return liveSprites[cell];
+            var c = liveCells.cells[cell];
+            return liveSprites[cell] = Sprite.Create(live[c.s], new Rect(c.x, c.y, c.w, c.h), new Vector2(c.px, c.py), liveCells.ppu[c.s], 0, SpriteMeshType.FullRect);
+        }
 
         [System.Serializable]
         class CityTable
@@ -160,6 +190,8 @@ namespace Game
         {
             flagSprites = iconSprites = jetSprites = null;
             citySprites = null;
+            liveSprites = null;
+            liveCells = null;
         }
     }
 }

@@ -9,23 +9,40 @@ using UnityEngine;
 namespace Game
 {
     /// <summary>
-    /// The player's account and the copy of their match in the cloud. Guests have none: until someone signs in nothing leaves the device.
+    /// The player's account and the copies of their matches in the cloud. Guests have none: until someone signs in nothing leaves the device.
     /// </summary>
     public static class Account
     {
         public enum State { Guest, Working, SignedIn }
 
+        /// <summary>The saves as the cloud sees them. The scene behind it may be gone; then it does nothing.</summary>
+        public interface ISaves
+        {
+            /// <summary>Null when there is none.</summary>
+            byte[] Read(int slot);
+            /// <summary>The cloud's match belongs here instead of <paramref name="old"/>. False when that one has gone on meanwhile.</summary>
+            bool Take(int slot, byte[] old, byte[] data);
+            /// <summary>Another device has deleted the match.</summary>
+            bool Remove(int slot, byte[] old);
+        }
+
+        // The first save has the names from when there was only one.
+        static string Numbered(string name, int slot) => slot == 0 ? name : name + (slot + 1);
+
         sealed class Notes : ICloudNotes
         {
-            public string Mark { get => PlayerPrefs.GetString("bulut.isaret"); set => PlayerPrefs.SetString("bulut.isaret", value); }
-            public string Synced { get => PlayerPrefs.GetString("bulut.ayni"); set => PlayerPrefs.SetString("bulut.ayni", value); }
-            public string Pending { get => PlayerPrefs.GetString("bulut.yolda"); set => PlayerPrefs.SetString("bulut.yolda", value); }
+            readonly string mark, synced, pending;
+            public Notes(int slot) => (mark, synced, pending) = (Numbered("bulut.isaret", slot), Numbered("bulut.ayni", slot), Numbered("bulut.yolda", slot));
+            public string Mark { get => PlayerPrefs.GetString(mark); set => PlayerPrefs.SetString(mark, value); }
+            public string Synced { get => PlayerPrefs.GetString(synced); set => PlayerPrefs.SetString(synced, value); }
+            public string Pending { get => PlayerPrefs.GetString(pending); set => PlayerPrefs.SetString(pending, value); }
             public void Clear() => Mark = Synced = Pending = "";
         }
 
         sealed class PlayerFile : ICloudFile
         {
-            const string Key = "mac";
+            readonly string Key;
+            public PlayerFile(int slot) => Key = Numbered("mac", slot);
 
             public async Task<string> Look()
             {
@@ -55,9 +72,9 @@ namespace Game
             }
         }
 
-        static readonly Notes notes = new();
-        static readonly PlayerFile file = new();
-        static CloudSync sync;
+        static readonly Notes[] notes = new Notes[SaveFile.Slots];
+        static readonly PlayerFile[] files = new PlayerFile[SaveFile.Slots];
+        static readonly CloudSync[] syncs = new CloudSync[SaveFile.Slots];
         static bool busy;
 
         /// <summary>Whether this version of the game can go on with a match.</summary>
@@ -66,12 +83,16 @@ namespace Game
         /// <summary>Something the account page shows has changed.</summary>
         public static event Action Changed;
         public static State Now { get; private set; }
+        /// <summary>Shows the game's own server whose account this is, or null for guests. Good for an hour; Unity renews it.</summary>
+        public static string Pass => Now == State.SignedIn ? AuthenticationService.Instance.AccessToken : null;
         /// <summary>What went wrong last, or null.</summary>
         public static string Problem { get; private set; }
         /// <summary>When the cloud last held the same match as this device.</summary>
         public static DateTime? Safe { get; private set; }
         /// <summary>The cloud's match while the player has to choose between two, or null.</summary>
         public static byte[] Other { get; private set; }
+        /// <summary>The save that is about.</summary>
+        public static int OtherSlot { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
@@ -82,7 +103,8 @@ namespace Game
             Safe = null;
             Other = null;
             busy = false;
-            sync = new CloudSync(file, notes, data => CanRead(data));
+            for (int i = 0; i < SaveFile.Slots; i++)
+                syncs[i] = new CloudSync(files[i] = new PlayerFile(i), notes[i] = new Notes(i), data => CanRead(data));
         }
 
         /// <summary>Goes on with the account of the last time, if there was one.</summary>
@@ -131,26 +153,36 @@ namespace Game
             Tell();
         }
 
-        /// <summary>
-        /// Brings both copies in line. Returns the cloud's match when it belongs on this device; the caller hands it to the game after
-        /// <see cref="TakeOther"/>. Waits for the player while <see cref="Other"/> is set.
-        /// </summary>
-        public static async Task<byte[]> Sync(byte[] local)
+        /// <summary>Brings the saves here and in the cloud in line. Waits for the player while <see cref="Other"/> is set.</summary>
+        public static async Task Sync(ISaves saves)
         {
-            if (Now != State.SignedIn || busy || Other != null) return null;
+            if (Now != State.SignedIn || busy || Other != null) return;
             busy = true;
+            string problem = null;
             try
             {
-                switch (await sync.Run(local))
+                for (int slot = 0; slot < SaveFile.Slots && Other == null; slot++)
                 {
-                    case SyncOutcome.Restore: return sync.Cloud;
-                    case SyncOutcome.Ask: Other = sync.Cloud; break;
-                    case SyncOutcome.Unreadable: Problem = "Buluttaki maç oyunun daha yeni bir sürümünden. Oyunu güncelle."; break;
-                    default:
-                        Problem = null;
-                        Safe = DateTime.Now;
-                        break;
+                    var sync = syncs[slot];
+                    var local = saves.Read(slot);
+                    switch (await sync.Run(local, SaveFile.Deleted(slot)))
+                    {
+                        case SyncOutcome.Restore:
+                            // Saved again meanwhile: the next round sees a match that went on, and asks.
+                            if (saves.Take(slot, local, sync.Cloud)) sync.Take();
+                            break;
+                        case SyncOutcome.Removed:
+                            if (saves.Remove(slot, local)) sync.Gone();
+                            break;
+                        case SyncOutcome.Ask: (Other, OtherSlot) = (sync.Cloud, slot); break;
+                        case SyncOutcome.Unreadable: problem = "Buluttaki maç oyunun daha yeni bir sürümünden. Oyunu güncelle."; break;
+                        default:
+                            if (local == null) SaveFile.ForgetDeleted(slot);
+                            break;
+                    }
                 }
+                Problem = problem;
+                if (problem == null && Other == null) Safe = DateTime.Now;
             }
             catch (Exception e)
             {
@@ -162,13 +194,12 @@ namespace Game
                 PlayerPrefs.Save();
                 Tell();
             }
-            return null;
         }
 
         /// <summary>The cloud's match goes on this device.</summary>
         public static byte[] TakeOther()
         {
-            var data = sync.Take();
+            var data = syncs[OtherSlot].Take();
             Other = null;
             Safe = DateTime.Now;
             PlayerPrefs.Save();
@@ -183,7 +214,7 @@ namespace Game
             try
             {
                 // If the cloud changed while the player was choosing, the next round asks again.
-                if (await sync.Keep(local)) Safe = DateTime.Now;
+                if (await syncs[OtherSlot].Keep(local)) Safe = DateTime.Now;
                 Other = null;
             }
             catch (Exception e)
@@ -214,7 +245,7 @@ namespace Game
             Tell();
             try
             {
-                await file.Delete();
+                foreach (var file in files) await file.Delete();
                 await AuthenticationService.Instance.DeleteAccountAsync();
                 Forget();
             }
@@ -232,7 +263,7 @@ namespace Game
 
         static void Forget()
         {
-            notes.Clear();
+            foreach (var n in notes) n.Clear();
             PlayerPrefs.SetInt("hesap", 0);
             PlayerPrefs.Save();
             Now = State.Guest;

@@ -61,6 +61,8 @@ namespace Game.Rules
         internal bool over;
         /// <summary>Its place in the chronicle, or -1.</summary>
         internal int clash = -1;
+        /// <summary>For <see cref="Lens"/>; 0 until somebody has seen it.</summary>
+        internal int mark;
 
         /// <summary>-1 when it is fought on the road.</summary>
         public int Province { get; internal set; }
@@ -180,6 +182,7 @@ namespace Game.Rules
             moved = army;
             var can = CanMove(country, army, target, send, out bool part, out var route);
             if (can != CommandResult.Ok) return can;
+            if (rehearsing) return CommandResult.Ok;
             army.retiring = false;
             if (part) moved = army = Split(army, send);
 

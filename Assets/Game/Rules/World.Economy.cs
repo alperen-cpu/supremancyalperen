@@ -94,7 +94,7 @@ namespace Game.Rules
         {
             var s = specs[province];
             double amount = (r == Resource.Money ? s.money : 0) + (r == s.specialty ? s.specialtyAmount : 0);
-            return amount * (1 + Balance.IndustryBonus * levels[province, (int)Building.Industry]) * (IsOccupied(province) ? Balance.OccupiedYield : 1) * Times(owner[province], Tech.Industry);
+            return (r == Resource.Money && IsOil(province) ? Balance.OilMoney : 0) + amount * (1 + Balance.IndustryBonus * levels[province, (int)Building.Industry]) * (IsOccupied(province) ? Balance.OccupiedYield : 1) * Times(owner[province], Tech.Industry);
         }
 
         public bool CanAfford(int country, Cost cost)
@@ -114,6 +114,7 @@ namespace Game.Rules
             if (construction[province].Active) return CommandResult.Busy;
             var cost = CostOf(country, b, level + 1);
             if (!CanAfford(country, cost)) return CommandResult.TooExpensive;
+            if (rehearsing) return CommandResult.Ok;
             Pay(country, cost);
             construction[province] = Begin((int)b, cost.hours, Job.Construction, province, ++constructionStamp[province]);
             ProvinceChanged?.Invoke(province);
@@ -129,6 +130,7 @@ namespace Game.Rules
             if (training[province].Active) return CommandResult.Busy;
             var cost = CostOf(country, u, level);
             if (!CanAfford(country, cost)) return CommandResult.TooExpensive;
+            if (rehearsing) return CommandResult.Ok;
             Pay(country, cost);
             training[province] = Begin((int)u, cost.hours, Job.Training, province, ++trainingStamp[province]);
             ProvinceChanged?.Invoke(province);

@@ -40,7 +40,8 @@ namespace Game.Tests
             public byte[] Match;
             public readonly CloudSync Sync;
             public Device(File file) => Sync = new CloudSync(file, new Notes(), data => Snapshot.Check(data, out _, out _));
-            public SyncOutcome Run() => Sync.Run(Match).GetAwaiter().GetResult();
+            public bool Deleted;
+            public SyncOutcome Run() => Sync.Run(Match, Deleted).GetAwaiter().GetResult();
         }
 
         static byte[] Match(double hours)
@@ -142,6 +143,47 @@ namespace Game.Tests
             Assert.AreEqual(SyncOutcome.Unreadable, new Device(file) { Match = Early }.Run());
             Assert.AreEqual(SyncOutcome.Unreadable, new Device(file).Run());
             Assert.AreSame(strange, file.Data);
+        }
+
+        [Test]
+        public void ADeletedMatchIsGoneOnTheOtherDeviceToo([Values] bool wentOn)
+        {
+            var file = new File();
+            var a = new Device(file) { Match = Early };
+            a.Run();
+            var b = new Device(file);
+            b.Run();
+            b.Match = b.Sync.Take();
+            if (wentOn) b.Match = Later;
+            (a.Match, a.Deleted) = (null, true);
+            Assert.AreEqual(SyncOutcome.Same, a.Run());
+            // Yeni bir cihaz da silineni geri getirmez.
+            Assert.AreEqual(SyncOutcome.Same, new Device(file).Run());
+            // Öbür cihazda oynanmaya devam edildiyse o maç kalır.
+            Assert.AreEqual(wentOn ? SyncOutcome.Uploaded : SyncOutcome.Removed, b.Run());
+            if (wentOn) return;
+            b.Sync.Gone();
+            b.Match = null;
+            Assert.AreEqual(SyncOutcome.Same, b.Run());
+            b.Match = Other;
+            Assert.AreEqual(SyncOutcome.Uploaded, b.Run());
+            CollectionAssert.AreEqual(Other, file.Data);
+        }
+
+        [Test]
+        public void ANewerMatchOfAnotherDeviceIsNotDeleted()
+        {
+            var file = new File();
+            var a = new Device(file) { Match = Early };
+            a.Run();
+            var b = new Device(file);
+            b.Run();
+            b.Sync.Take();
+            b.Match = Later;
+            b.Run();
+            (a.Match, a.Deleted) = (null, true);
+            Assert.AreEqual(SyncOutcome.Restore, a.Run());
+            CollectionAssert.AreEqual(Later, a.Sync.Take());
         }
 
         [Test]

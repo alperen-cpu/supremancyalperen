@@ -70,29 +70,4 @@ namespace Game
             return 1 - Mathf.GammaToLinearSpace(Mathf.Clamp01(light) * (full ? .45f : 1));
         }
     }
-
-    /// <summary>A round button face with a play arrow.</summary>
-    public class PlayMark : VisualElement
-    {
-        public PlayMark()
-        {
-            pickingMode = PickingMode.Ignore;
-            AddToClassList("play-mark");
-            generateVisualContent += Draw;
-        }
-
-        void Draw(MeshGenerationContext context)
-        {
-            var p = context.painter2D;
-            var middle = contentRect.center;
-            float r = contentRect.width * .2f;
-            p.fillColor = resolvedStyle.color;
-            p.BeginPath();
-            p.MoveTo(middle + new Vector2(-r * .75f, -r));
-            p.LineTo(middle + new Vector2(r * 1.15f, 0));
-            p.LineTo(middle + new Vector2(-r * .75f, r));
-            p.ClosePath();
-            p.Fill();
-        }
-    }
 }

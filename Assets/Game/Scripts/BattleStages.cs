@@ -24,17 +24,33 @@ namespace Game
             public float size, recoil, next, alpha;
             public int burst;
             public bool leaving, falling;
-            public SpriteRenderer picture;
+            /// <summary>The turret stands on the picture of its hull.</summary>
+            public SpriteRenderer picture, turret;
             public Color tint = Color.white;
             public bool Fights => !leaving && !falling;
+
+            /// <summary>Drawn with the moving pictures; its place on the ground is <see cref="low"/> points below the middle.</summary>
+            public bool live, kneels, running;
+            public float scale, low, heading, aim, walked, shot = -99, drift;
+            public Vector2 home;
+            /// <summary>Whom it aims at.</summary>
+            public Figure foe;
         }
 
         class Wreck
         {
             public Vector2 at;
             public float since, until;
-            public SpriteRenderer picture;
+            public SpriteRenderer picture, turret;
             public Color tint;
+            public float low;
+        }
+
+        class Body
+        {
+            public Vector2 at;
+            public float since, heading;
+            public SpriteRenderer picture;
         }
 
         class Stage
@@ -50,6 +66,7 @@ namespace Game
             public float overAt;
             public readonly List<Figure> figures = new();
             public readonly List<Wreck> wrecks = new();
+            public readonly List<Body> bodies = new();
             public readonly List<(SpriteRenderer picture, float alpha)> burns = new();
             public readonly Dictionary<Army, (int side, int[] count)> armies = new();
             public readonly int[][] counts = { new int[Balance.UnitCount], new int[Balance.UnitCount] };
@@ -71,7 +88,7 @@ namespace Game
         public const float From = 3.6f;
         const float K = BattleEffects.Point, Until = 3.9f, Apart = 2.6f;
         const int MostStages = 3, MostWrecks = 3, MostBurns = 14;
-        const float HeavySize = 150, GunSize = 132, FootSize = 62, ShellSeconds = .95f, Aftermath = 12, WreckSeconds = 20;
+        const float HeavySize = 150, GunSize = 132, FootSize = 62, ShellSeconds = .95f, Aftermath = 12, WreckSeconds = 20, BodySeconds = 7;
 
         // Places in points around the middle, x right and y up: first the side at the top left, then the one at the bottom right.
         static readonly Vector2[][] Heavy =
@@ -454,8 +471,78 @@ namespace Game
                 side = side, slot = slot, kind = kind, size = size, goal = at, at = first ? at : at - way * (90 * K), alpha = first ? 1 : 0,
                 muzzle = Turn(s, new Vector2(end.x - .5f, .5f - end.y)) * (size * K), way = way, picture = picture, next = Random.Range(.3f, 1.8f)
             };
+            if (kind != Unit.AirDefence) Liven(made, stands);
             s.figures.Add(made);
             return true;
+        }
+
+        /// <summary>Tanks, soldiers and guns turn, run and load.</summary>
+        void Liven(Figure f, bool stands)
+        {
+            (f.live, f.home, f.kneels) = (true, f.goal, !stands);
+            (f.scale, f.low) = f.kind switch { Unit.Tank => (LiveUnits.TankScale, LiveUnits.TankLow), Unit.Infantry => (LiveUnits.ManScale, LiveUnits.ManLow), _ => (LiveUnits.GunScale, LiveUnits.GunLow) };
+            f.heading = f.aim = LiveUnits.Heading(f.way);
+            f.drift = Time.unscaledTime + Random.Range(2f, 6f);
+            f.picture.flipX = false;
+            f.picture.transform.localScale = Vector3.one * (f.scale * K);
+            if (f.kind != Unit.Tank) return;
+            f.turret = art.Stand(null, f.picture.transform, Vector2.zero, 1, 0);
+            f.turret.transform.localPosition = new Vector3(0, 0, -.1f);
+        }
+
+        static Vector2 Muzzle(Figure f)
+        {
+            if (!f.live) return f.at + f.muzzle;
+            var end = f.kind == Unit.Tank ? LiveUnits.TankMuzzle(f.aim) : f.kind == Unit.Infantry ? LiveUnits.ManMuzzle(f.heading, f.kneels) : LiveUnits.GunMuzzle(f.heading);
+            return f.at + (end * f.scale - new Vector2(0, f.low)) * K;
+        }
+
+        /// <summary>Drives and runs, turns to the enemy, and shows the right picture; true when it is ready to shoot.</summary>
+        bool Live(Stage s, Figure f, float now, float dt, bool war)
+        {
+            bool foot = f.kind == Unit.Infantry, tank = f.kind == Unit.Tank;
+            if (f.foe is not { Fights: true }) f.foe = war && !s.over && f.Fights ? Any(s, 1 - f.side) : null;
+            float to = f.foe != null ? LiveUnits.Heading(f.foe.at - f.at) : f.heading;
+            var way = f.goal - f.at;
+            bool moves = way.sqrMagnitude > 1e-6f;
+            if (moves)
+            {
+                float course = LiveUnits.Heading(way), off = LiveUnits.Between(f.heading, course);
+                // A tank backs up rather than show its rear.
+                if (tank && Mathf.Abs(off) > 1.75f) off = LiveUnits.Between(f.heading, course += Mathf.PI);
+                f.heading = LiveUnits.Turn(f.heading, course, (foot ? 9 : 1.3f) * dt);
+                float step = (foot ? 82 : 45 * Mathf.Clamp01(1.2f - Mathf.Abs(off) * 1.4f)) * K * dt;
+                f.at = Vector2.MoveTowards(f.at, f.goal, step);
+                f.walked += step / K;
+                if (tank && Random.value < dt * 7) effects.Dust(f.at - (LiveUnits.At(f.heading, 1.1f) * f.scale + new Vector2(0, f.low)) * K, 1, 26);
+            }
+            else if (war && !s.over && f.Fights && now > f.drift)
+            {
+                // Nobody stays in the enemy's sights for long.
+                f.drift = now + (foot ? Random.Range(3f, 6.5f) : Random.Range(4.5f, 9f));
+                if (foot)
+                {
+                    f.goal = f.home + new Vector2(Random.Range(-34, 34), Random.Range(-16, 16)) * K;
+                    f.kneels = Random.value < .6f;
+                }
+                else if (tank) f.goal = f.home + (f.way * Random.Range(-26, 30) + new Vector2(0, Random.Range(-7, 7))) * K;
+            }
+            f.running = foot && moves;
+            if (tank) f.aim = LiveUnits.Turn(f.aim, f.foe != null ? to : f.heading, 1.7f * dt);
+            else if (!moves && f.foe != null) f.heading = LiveUnits.Turn(f.heading, to, (foot ? 6 : .5f) * dt);
+
+            float since = now - f.shot;
+            if (tank)
+            {
+                f.picture.sprite = art.Live(Pose.Hull, 0, f.heading);
+                f.turret.sprite = art.Live(Pose.Turret, since < .2f ? 1 : 0, f.aim);
+            }
+            else if (foot) f.picture.sprite = f.running ? art.Live(Pose.Run, (int)(f.walked / (LiveUnits.Stride * f.scale) * 8) % 8, f.heading) : art.Live(f.kneels ? Pose.Kneel : Pose.Stand, since < .05f ? 1 : 0, f.heading);
+            else f.picture.sprite = art.Live(Pose.Gun, LiveUnits.Crew(since, f.next), f.heading);
+            // The whole tank gives way a little.
+            var kick = tank ? LiveUnits.At(f.aim, f.recoil * 4) : Vector2.zero;
+            Draw(f.picture, f.at, f.size, f.alpha, Color.white, f.turret, kick + new Vector2(0, f.low));
+            return !f.running && f.foe != null && (foot || Mathf.Abs(LiveUnits.Between(tank ? f.aim : f.heading, to)) < (tank ? .06f : .6f));
         }
 
         /// <summary>The enemy hits this one for good.</summary>
@@ -464,16 +551,21 @@ namespace Game
             f.falling = true;
             Figure by = null;
             foreach (var x in s.figures) if (x.side != f.side && x.Fights && x.kind != Unit.AirDefence && (by == null || x.kind == Unit.Tank && by.kind != Unit.Tank)) by = x;
-            if (by != null && !bombed && f.kind != Unit.Infantry) Later(s, wait, () => { if (by.picture) Shoot(by, f, false); });
+            if (by != null && !bombed && f.kind != Unit.Infantry) Later(s, wait, () =>
+            {
+                if (!by.picture) return;
+                if (by.live) (by.foe, by.aim) = (f, LiveUnits.Heading(f.at - by.at));
+                Shoot(by, f, false);
+            });
             Later(s, wait + .1f, () =>
             {
                 if (!f.picture) return;
                 s.figures.Remove(f);
                 if (f.kind == Unit.Infantry)
                 {
-                    effects.Smoke(f.at - new Vector2(0, 10) * K, 5, false, 60, 18, 1.8f, .7f);
                     effects.Dust(f.at - new Vector2(0, 20) * K, 5, 30);
-                    Object.Destroy(f.picture.gameObject);
+                    if (bombed) effects.Smoke(f.at - new Vector2(0, 10) * K, 5, false, 60, 18, 1.8f, .7f);
+                    s.bodies.Add(new Body { at = f.at, since = Time.unscaledTime, heading = f.heading, picture = f.picture });
                     return;
                 }
                 effects.Blast(f.at + new Vector2(0, 8) * K);
@@ -481,13 +573,24 @@ namespace Game
                 Scorch(s, f.at - new Vector2(0, 12) * K, 190, 1);
                 shake = 9;
                 Heard?.Invoke(BattleSound.Blast, f.at);
-                f.picture.transform.localPosition = f.at;
-                var tint = Color.white;
-                if (f.kind == Unit.Tank)
-                    f.picture.sprite = art.Of(Icon.Wreck);
-                else tint = new Color(.2f, .17f, .15f);
+                var tint = new Color(.31f, .27f, .24f);
+                if (f.kind == Unit.Artillery)
+                {
+                    // The crew is gone.
+                    bool back = LiveUnits.At(f.heading, 1).y > 0;
+                    f.picture.sprite = art.Of(back ? Icon.ArtilleryBack : Icon.Artillery);
+                    f.picture.flipX = Mathf.Cos(f.heading) > 0 == back;
+                    f.picture.transform.localScale = Vector3.one * (f.size * 1.05f * K);
+                    f.low = 0;
+                }
+                // The blast throws the turret off its ring.
+                else if (f.turret)
+                {
+                    f.turret.sprite = art.Live(Pose.Turret, 0, f.aim + Random.Range(.3f, .6f));
+                    f.turret.transform.localPosition = new Vector3(-.09f, .05f, -.1f);
+                }
                 if (s.wrecks.Count >= MostWrecks) s.wrecks[0].until = Mathf.Min(s.wrecks[0].until, Time.unscaledTime);
-                s.wrecks.Add(new Wreck { at = f.at, since = Time.unscaledTime, until = Time.unscaledTime + WreckSeconds, picture = f.picture, tint = tint });
+                s.wrecks.Add(new Wreck { at = f.at, since = Time.unscaledTime, until = Time.unscaledTime + WreckSeconds, picture = f.picture, turret = f.turret, tint = tint, low = f.low });
             });
         }
 
@@ -508,9 +611,22 @@ namespace Game
                     s.figures.RemoveAt(i);
                     continue;
                 }
+                f.recoil *= Mathf.Exp(-dt * 9);
+                if (f.live)
+                {
+                    bool ready = Live(s, f, now, dt, war);
+                    if (!war || s.over || !f.Fights) continue;
+                    f.next -= dt;
+                    // A gun is loaded only while it can see somebody.
+                    if (f.next > 0 || !ready) continue;
+                    f.shot = now;
+                    var foe = f.foe;
+                    Act(s, f, foe);
+                    if (f.burst == 0 && Random.value < .5f) f.foe = null;
+                    continue;
+                }
                 bool drives = (f.goal - f.at).sqrMagnitude > 1e-6f;
                 f.at = Vector2.MoveTowards(f.at, f.goal, 45 * K * dt);
-                f.recoil *= Mathf.Exp(-dt * 9);
                 Draw(f.picture, f.at - f.way * (f.recoil * f.size * .055f * K), f.size, f.alpha, Color.white);
                 if (!war || drives || s.over || !f.Fights) continue;
                 f.next -= dt;
@@ -530,20 +646,38 @@ namespace Game
                     s.wrecks.RemoveAt(i);
                     continue;
                 }
-                Draw(w.picture, w.at, HeavySize, left, w.tint);
+                Draw(w.picture, w.at, HeavySize, left, w.tint, w.turret, new Vector2(0, w.low));
                 effects.Burn(w.at, dt, left * Mathf.Lerp(1, .35f, (now - w.since) / 14));
+            }
+            for (int i = s.bodies.Count - 1; i >= 0; i--)
+            {
+                var b = s.bodies[i];
+                float since = now - b.since, left = 1 - Mathf.Clamp01((since - BodySeconds) / 1.5f);
+                if (left <= 0)
+                {
+                    Object.Destroy(b.picture.gameObject);
+                    s.bodies.RemoveAt(i);
+                    continue;
+                }
+                b.picture.sprite = art.Live(Pose.Fall, (int)(since / .13f), b.heading);
+                // Whoever is on his feet covers those who lie.
+                Draw(b.picture, b.at, -FootSize, left, Color.white, null, new Vector2(0, LiveUnits.ManLow));
             }
             float fade = s.over ? 1 - Mathf.Clamp01((now - s.overAt - Aftermath) / 1.5f) : 1;
             if (fade < 1) foreach (var (picture, alpha) in s.burns) picture.color = new Color(1, 1, 1, alpha * fade);
         }
 
-        static void Draw(SpriteRenderer picture, Vector2 at, float size, float alpha, Color tint)
+        /// <param name="off">Points from the picture's own place back to the middle of the unit.</param>
+        static void Draw(SpriteRenderer picture, Vector2 at, float size, float alpha, Color tint, SpriteRenderer turret = null, Vector2 off = default)
         {
-            picture.transform.localPosition = at;
+            picture.transform.localPosition = at - off * K;
             // Whoever stands lower on the screen covers those behind.
             picture.sortingOrder = Mathf.RoundToInt((size * .2f * K - at.y) * 200);
             tint.a = alpha;
             picture.color = tint;
+            if (!turret) return;
+            turret.sortingOrder = picture.sortingOrder;
+            turret.color = tint;
         }
 
         static Figure Any(Stage s, int side)
@@ -556,7 +690,7 @@ namespace Game
 
         void Act(Stage s, Figure f, Figure enemy)
         {
-            var muzzle = f.at + f.muzzle;
+            var muzzle = Muzzle(f);
             switch (f.kind)
             {
                 case Unit.Tank:
@@ -601,11 +735,13 @@ namespace Game
         /// <summary>A tank fires; its shell strikes near the enemy unless this is the shot that ends it.</summary>
         void Shoot(Figure f, Figure enemy, bool lands, Stage s = null)
         {
-            var muzzle = f.at + f.muzzle;
+            var muzzle = Muzzle(f);
+            var ahead = f.live ? LiveUnits.At(f.aim, 1) : f.way;
             f.recoil = 1;
+            f.shot = Time.unscaledTime;
             night.Shine(f.at, 520, .22f, .9f);
             effects.Flash(muzzle, f.size * .62f);
-            effects.Flash(muzzle + f.way * (20 * K), f.size * .4f, .08f);
+            effects.Flash(muzzle + ahead * (20 * K), f.size * .4f, .08f);
             effects.Smoke(muzzle, 4, false, 34, 20, 1.2f, .5f);
             effects.Dust(f.at - new Vector2(0, f.size * .2f) * K, 3, 34);
             Heard?.Invoke(BattleSound.Tank, f.at);
@@ -674,6 +810,7 @@ namespace Game
         {
             foreach (var f in s.figures) Object.Destroy(f.picture.gameObject);
             foreach (var w in s.wrecks) Object.Destroy(w.picture.gameObject);
+            foreach (var b in s.bodies) Object.Destroy(b.picture.gameObject);
             foreach (var (picture, _) in s.burns) Object.Destroy(picture.gameObject);
             for (int i = shells.Count - 1; i >= 0; i--) if (shells[i].stage == s) Drop(i);
             later.RemoveAll(x => x.stage == s);

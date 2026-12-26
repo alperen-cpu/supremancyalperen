@@ -35,6 +35,8 @@ namespace Game.Rules
         Restore,
         /// <summary>Both have gone on since they were last equal: the player decides.</summary>
         Ask,
+        /// <summary>Another device has deleted the match, and nothing happened to it here since: it can go. Then call <see cref="CloudSync.Gone"/>.</summary>
+        Removed,
         /// <summary>The cloud holds a match that this version of the game cannot read. It is left alone.</summary>
         Unreadable
     }
@@ -47,12 +49,19 @@ namespace Game.Rules
         readonly Func<byte[], bool> readable;
         string seen;
 
+        /// <summary>
+        /// Stands in the cloud where a deleted match was. An empty place would look like a lost one, and the next device would bring
+        /// the match back.
+        /// </summary>
+        static readonly byte[] grave = System.Text.Encoding.ASCII.GetBytes("SILINDI");
+
         public CloudSync(ICloudFile file, ICloudNotes notes, Func<byte[], bool> readable) => (this.file, this.notes, this.readable) = (file, notes, readable);
 
         /// <summary>The cloud's match after <see cref="SyncOutcome.Restore"/> or <see cref="SyncOutcome.Ask"/>.</summary>
         public byte[] Cloud { get; private set; }
 
-        public async Task<SyncOutcome> Run(byte[] local)
+        /// <param name="deleted">There is no match here because the player has deleted it, not because the device is new.</param>
+        public async Task<SyncOutcome> Run(byte[] local, bool deleted = false)
         {
             // A second round when another device wrote in between.
             for (int round = 0; round < 3; round++)
@@ -62,9 +71,20 @@ namespace Game.Rules
                 string mine = local == null ? null : Sum(local);
                 if (seen != null && (seen != notes.Mark || local == null))
                 {
+                    if (local == null && deleted && seen == notes.Mark)
+                    {
+                        if (await Upload(grave, Sum(grave))) return SyncOutcome.Same;
+                        continue;
+                    }
                     var data = await file.Load();
                     string sum = Sum(data);
-                    if (local != null && (sum == mine || sum == notes.Synced || sum == notes.Pending)) Agree(seen, sum);
+                    if (sum == Sum(grave))
+                    {
+                        if (local != null && mine == notes.Synced) return SyncOutcome.Removed;
+                        // Gone on here since, or another match: that one goes up.
+                        Agree(seen, sum);
+                    }
+                    else if (local != null && (sum == mine || sum == notes.Synced || sum == notes.Pending)) Agree(seen, sum);
                     else if (!readable(data)) return SyncOutcome.Unreadable;
                     else
                     {
@@ -87,6 +107,9 @@ namespace Game.Rules
             Agree(seen, Sum(Cloud));
             return Cloud;
         }
+
+        /// <summary>The match another device has deleted is gone here too.</summary>
+        public void Gone() => Agree(seen, Sum(grave));
 
         async Task<bool> Upload(byte[] local, string sum)
         {

@@ -151,6 +151,7 @@ namespace Game.Rules
             moved = fleet;
             var can = PlanSail(country, fleet, x, y, count, out var course, out double seconds);
             if (can != CommandResult.Ok) return can;
+            if (rehearsing) return CommandResult.Ok;
             bool part = count > 0 && count < fleet.Size;
             var (atX, atY) = PointOf(fleet);
             Rest(fleet);

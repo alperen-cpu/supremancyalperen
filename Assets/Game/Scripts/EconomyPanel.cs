@@ -50,7 +50,7 @@ namespace Game
             for (int i = 0; i < buildings.Length; i++)
             {
                 var b = (Building)i;
-                buildings[i] = MakeTile(buildingRow, GameText.Of(b), art.Of(b), () => { if (session.World.Build(session.Player, province, b) == CommandResult.Ok) sound.PlayBuilding(); });
+                buildings[i] = MakeTile(buildingRow, GameText.Of(b), art.Of(b), () => { if (session.Order(Command.Build(session.Player, province, b)) == CommandResult.Ok) sound.PlayBuilding(); });
                 buildings[i].pips = new VisualElement[Balance.MaxLevel];
                 var pips = UiParts.Box(null, "pips");
                 for (int k = 0; k < Balance.MaxLevel; k++) buildings[i].pips[k] = UiParts.Box(pips, "pip");
@@ -59,7 +59,7 @@ namespace Game
             for (int i = 0; i < units.Length; i++)
             {
                 var u = (Unit)i;
-                units[i] = MakeTile(unitRow, GameText.Of(u), art.Of(u), () => { if (session.World.Train(session.Player, province, u) == CommandResult.Ok) sound.PlayOrder(); });
+                units[i] = MakeTile(unitRow, GameText.Of(u), art.Of(u), () => { if (session.Order(Command.Train(session.Player, province, u)) == CommandResult.Ok) sound.PlayOrder(); });
                 units[i].count = UiParts.Text(units[i].button, "", "tile-count");
                 units[i].needs = UiParts.Picture(units[i].button, art.Of(Balance.TrainedIn(u)), "tile-needs");
             }

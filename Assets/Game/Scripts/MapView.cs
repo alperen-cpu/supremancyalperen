@@ -46,6 +46,8 @@ namespace Game
         float lastZoom = -1;
         int viewer;
         bool bordersDirty;
+        bool[] shut;
+        OilMarks oil;
 
         public MapData Data => data ??= MapData.Load(mapJson);
         public LaneData[] Lanes => JsonUtility.FromJson<SeaData>(seaJson.text).lanes;
@@ -83,6 +85,9 @@ namespace Game
             conquests.Ended += p => { if (occupied.TryGetValue(p, out var material)) ShadeOccupied(p, material); };
         }
 
+        /// <summary>The land of a country takes no part in this match.</summary>
+        bool Closed(int country) => world.Plan != null && System.Array.TrueForAll(Data.provinces, p => p.country != country || world.IsClosed(System.Array.IndexOf(Data.provinces, p)));
+
         /// <summary>Connects the map to a match. Call once, after Awake.</summary>
         public void Bind(World match)
         {
@@ -98,6 +103,14 @@ namespace Game
             world.ProvinceIntegrated += Paint;
             world.ProvinceChanged += ShowIcons;
             for (int i = 0; i < land.Length; i++) Paint(i);
+            // In some matches countries are gone, or not in it, from the start.
+            shut = new bool[colors.Length];
+            for (int c = 0; c < colors.Length; c++)
+            {
+                shut[c] = Closed(c);
+                labels.SetGone(c, world.CountProvinces(c) == 0 || shut[c]);
+            }
+            if (world.Plan?.Oil.Length > 0) oil = new OilMarks(world.Plan.Oil, Data, draw, art, transform);
             bordersDirty = true;
         }
 
@@ -125,7 +138,7 @@ namespace Game
             for (int c = 0; c < colors.Length; c++)
             {
                 var side = Sides.Of(world, viewer, c);
-                landMaterials[c].color = side.Land(colors[c]);
+                landMaterials[c].color = shut != null && shut[c] ? (Color)ScenarioText.Shut : side.Land(colors[c]);
                 labels.SetSide(c, side);
             }
             for (int p = 0; p < land.Length; p++) labels.SetCityShade(p, !world.Knows(viewer, world.OwnerOf(p)));
@@ -252,6 +265,7 @@ namespace Game
             flights.Tick(zoom, cam.transform.position, PointOf);
             shells.Tick(zoom, armies.Selected);
             arrow.Tick(zoom);
+            oil?.Tick(zoom);
             if (clock is { } now && !AlwaysDay) night.Tick(now.hours, now.speed, armies.Stages.Near);
             else night.Off();
             if (Mathf.Approximately(zoom, lastZoom)) return;

@@ -26,7 +26,8 @@ namespace Game
         Label clock, playerName, title, country;
         Button war, peace, alliance;
         Label score, rankingTime;
-        VisualElement scoreGlow;
+        VisualElement scoreGlow, scoreIcon, mission;
+        string shownMission;
         bool lastDay;
         /// <summary>How many of <see cref="Alarms"/> have been raised for a country.</summary>
         int[] alarmed;
@@ -47,6 +48,8 @@ namespace Game
         ResearchPanel research;
         ResearchButton researchButton;
         ResearchBanner researchBanner;
+        /// <summary>Only in a match with friends.</summary>
+        FriendHud friends;
         VisualElement[] sheets;
         Button airButton;
         Rect safeArea;
@@ -78,12 +81,12 @@ namespace Game
                 UiParts.Picture(row, art.Of((Rules.Resource)i), "yield-icon");
                 yields[i] = UiParts.Text(row, "", "yield-text");
             }
-            war = Bind("warButton", Icon.War, () => session.World.DeclareWar(session.Player, Owner));
+            war = Bind("warButton", Icon.War, DeclareWar);
             peace = Bind("peaceButton", Icon.Peace, OnPeaceButton);
             alliance = Bind("allianceButton", Icon.Alliance, () => Propose(Relation.Alliance));
             Bind("closeButton", () => Select(-1));
             var scoreButton = Bind("scoreButton", ToggleRanking);
-            UiParts.Picture(scoreButton, art.Of(Icon.Crown), "score-icon");
+            scoreIcon = UiParts.Picture(scoreButton, art.Of(Icon.Crown), "score-icon");
             score = UiParts.Text(scoreButton, "", "score-text");
             scoreGlow = UiParts.Box(scoreButton, "score-glow");
             scoreGlow.pickingMode = PickingMode.Ignore;
@@ -156,8 +159,67 @@ namespace Game
             session.World.ResearchFinished += OnResearched;
             map.Conquests.Counted += OnCounted;
             SetSpeed(session.Speed);
+            if (session.WithFriends) friends = new FriendHud(this, root, session, map, mapCamera, art, sound);
+            session.World.WaveCame += OnWave;
+            session.World.OilHeld += OnOil;
+            UiParts.SetPicture(scoreIcon, art.Of(ScenarioText.ScoreIcon(session.World)));
+            mission = new VisualElement { pickingMode = PickingMode.Ignore };
+            mission.AddToClassList("log-line");
+            mission.AddToClassList("mission");
+            logBox.Insert(0, mission);
             offers.Refresh();
             Refresh();
+        }
+
+        // ---- Scenarios ----
+
+        /// <summary>The line that stays: when the next attack comes, or who is about to win with oil.</summary>
+        void ShowMission()
+        {
+            var w = session.World;
+            int holder = -1;
+            string text = "";
+            if (w.Winner < 0 && w.Scenario == Scenario.LastStand)
+                text = w.WaveLeft >= 0 ? $"{w.Waves + 1}. saldırı {GameText.Duration(w.WaveLeft)} sonra" : $"Son saldırı geldi, {GameText.Duration(w.MatchLeft)} dayan";
+            if (w.Winner < 0 && w.Scenario == Scenario.Oil)
+                for (int c = 0; c < w.CountryCount; c++)
+                    if (w.HoldLeft(c) >= 0)
+                    {
+                        holder = c;
+                        text = c == session.Player ? $"Zafere {GameText.Duration(w.HoldLeft(c))}" : $"{Name(c)} {GameText.Duration(w.HoldLeft(c))} sonra kazanır";
+                    }
+            UiParts.Show(mission, text.Length > 0);
+            if (text == shownMission) return;
+            shownMission = text;
+            mission.Clear();
+            UiParts.Picture(mission, art.Of(w.Scenario == Scenario.Oil ? Icon.Oil : Icon.War), "log-icon");
+            if (holder >= 0) UiParts.Picture(mission, art.Flag(holder), "log-flag");
+            UiParts.Text(mission, text, "log-text");
+            mission.EnableInClassList("mission--bad", holder >= 0 && holder != session.Player);
+        }
+
+        void OnWave(int wave)
+        {
+            Alarm(Icon.War, -1, $"{wave}. saldırı geldi", true);
+            Refresh();
+        }
+
+        void OnOil(int who, bool held)
+        {
+            bool own = who == session.Player;
+            if (held) Alarm(Icon.Oil, who, own ? $"{Balance.OilGoal} petrol şehri senin, bir gün koru" : $"{Name(who)} {Balance.OilGoal} petrol şehrini aldı", !own);
+            else if (session.World.Winner < 0) Alarm(Icon.Oil, who, own ? "Petrol şehrini kaybettin, sayım durdu" : $"{Name(who)} sayımı durdu", false);
+            nextRefresh = 0;
+        }
+
+        void Alarm(Icon icon, int who, string text, bool danger)
+        {
+            Warn(icon, who, text);
+            var (line, _) = log[^1];
+            line.AddToClassList("log-line--alarm");
+            line.EnableInClassList("log-line--close", danger);
+            log[^1] = (line, Time.unscaledTime + AlarmSeconds);
+            if (danger) sound.PlayHorn();
         }
 
         /// <summary>The count of provinces lights up as the new flag reaches the top.</summary>
@@ -194,6 +256,7 @@ namespace Game
 
         void OnDestroy()
         {
+            friends?.Dispose();
             if (session == null || session.World == null) return;
             session.World.RelationChanged -= OnRelation;
             session.World.ProvinceCaptured -= OnCaptured;
@@ -213,6 +276,8 @@ namespace Game
             session.World.GeneralPromoted -= OnPromoted;
             session.World.GeneralWounded -= OnWounded;
             session.World.ResearchFinished -= OnResearched;
+            session.World.WaveCame -= OnWave;
+            session.World.OilHeld -= OnOil;
             if (map) map.Conquests.Counted -= OnCounted;
         }
 
@@ -243,14 +308,15 @@ namespace Game
                 army.Refresh();
                 if (air.Base >= 0 && session.World.OwnerOf(air.Base) != session.Player) SelectAir(-1);
                 air.Refresh();
-                score.text = $"{session.World.CountProvinces(session.Player) - map.Conquests.Pending}/{session.Goal}";
+                score.text = ScenarioText.Score(session.World, session.Player, map.Conquests.Pending);
+                ShowMission();
                 if (ranking.style.display == DisplayStyle.Flex) Standings.Fill(rankingList, session, map.Data, art);
                 double left = session.World.MatchLeft;
-                rankingTime.text = session.World.Winner >= 0 ? "Maç bitti" : session.World.Endless ? $"Maçı {map.Data.countries[session.World.Champion].name} kazandı · Süresiz oyun" : $"{Balance.VictoryProvinces} eyalet kazandırır · Bitişe {GameText.Duration(left)}";
+                rankingTime.text = session.World.Winner >= 0 ? "Maç bitti" : session.World.Endless ? $"Maçı {map.Data.countries[session.World.Champion].name} kazandı · Süresiz oyun" : ScenarioText.Aim(session.World);
                 if (!lastDay && left <= World.Day && session.World.Winner < 0 && !session.World.Endless)
                 {
                     lastDay = true;
-                    Warn(Icon.Crown, -1, "Son gün, en büyük ülke kazanacak");
+                    Warn(Icon.Crown, -1, ScenarioText.LastDay(session.World.Scenario));
                 }
                 if (session.Playing && !session.Paused) WatchLeaders();
                 RefreshInfo();
@@ -267,6 +333,7 @@ namespace Game
         void LateUpdate()
         {
             TickGenerals();
+            friends?.Tick();
             if (!drag.Active) return;
             if (!mapCamera.Holding) drag.Cancel();
             else drag.Tick(mapCamera.Finger, mapCamera.PointAt(mapCamera.Finger), mapCamera.Zoom);
@@ -281,6 +348,8 @@ namespace Game
                 dock.Cancel();
                 researchButton.Tick(false, sheets);
                 if (!session.Playing || session.World.Winner >= 0) research.Hide();
+                // Puts the cards away when the end came while they lay open.
+                choice.Tick(false);
                 return;
             }
             if (session.World.HasFallen(session.Player)) research.Hide();
@@ -288,6 +357,7 @@ namespace Game
             researchButton.Tick(!guide.On && !choice.IsOpen, sheets);
             researchBanner.Tick(!banner.Shown);
             choice.Tick(!research.IsOpen && !drag.Active && !dock.Dragging && !mapCamera.Busy);
+            dock.Crowded = logBox.layout.height > 64;
             dock.Tick();
             banner.Tick();
             guide.Tick();
@@ -331,7 +401,7 @@ namespace Game
             if (province >= 0 && Sides.Of(session.World, session.Player, session.World.OwnerOf(province)) == Side.Unknown) Select(province);
         }
 
-        void ApplySafeArea()
+        public void ApplySafeArea()
         {
             if (root.panel == null) return;
             safeArea = Screen.safeArea;
@@ -345,6 +415,14 @@ namespace Game
             menuSafe.style.marginTop = from.y;
             menuSafe.style.marginRight = to.x;
             menuSafe.style.marginBottom = to.y;
+            root.Query(className: "safe").ForEach(e => (e.style.marginLeft, e.style.marginTop) = (from.x, from.y));
+            root.Query(className: "safe-side").ForEach(e => (e.style.marginRight, e.style.marginTop, e.style.marginBottom) = (to.x, Screen.width > Screen.height ? from.y : 0, to.y));
+            root.Query(className: "safe-corner").ForEach(e => (e.style.marginLeft, e.style.marginBottom) = (from.x, to.y));
+            root.Query(className: "safe-pad").ForEach(e =>
+            {
+                float more = (float)e.userData;
+                (e.style.paddingLeft, e.style.paddingTop, e.style.paddingRight, e.style.paddingBottom) = (from.x + more, more + (e.resolvedStyle.top >= 1 ? 0 : from.y), to.x + more, to.y + more);
+            });
             root.EnableInClassList("wide", Screen.width > Screen.height);
             // iPads are nearly square: less room beside things in landscape and below them in portrait.
             root.EnableInClassList("tablet", Mathf.Max(Screen.width, Screen.height) < Mathf.Min(Screen.width, Screen.height) * 1.6f);
@@ -377,14 +455,44 @@ namespace Game
 
         void OnPeaceButton()
         {
-            if (session.World.RelationOf(session.Player, Owner) == Relation.Alliance) session.World.BreakAlliance(session.Player, Owner);
+            if (session.World.RelationOf(session.Player, Owner) == Relation.Alliance) session.Order(Command.Break(session.Player, Owner));
             else Propose(Relation.Peace);
         }
 
         void Propose(Relation wants)
         {
-            session.World.Propose(session.Player, Owner, wants);
-            sound.PlayOrder();
+            Told(session.Order(Command.Propose(session.Player, Owner, wants)));
+        }
+
+        void DeclareWar() => Told(session.Order(Command.War(session.Player, Owner)));
+
+        /// <summary>An order came too late: on the server things had already changed.</summary>
+        public void Late(CommandResult result)
+        {
+            Told(result);
+            if (result != CommandResult.AllianceFull && result != CommandResult.OathInTheWay && result != CommandResult.WarInTheWay) Warn(Icon.Hammer, -1, "Emir yetişmedi");
+        }
+
+        /// <summary>Says why a word to another country could not be given.</summary>
+        public void Told(CommandResult result)
+        {
+            if (result == CommandResult.Ok)
+            {
+                sound.PlayOrder();
+                return;
+            }
+            sound.PlayError();
+            if (result == CommandResult.AllianceFull) Warn(Icon.Alliance, -1, $"Bir ittifakta en çok {Balance.PactSize} ülke olur");
+            else if (result == CommandResult.OathInTheWay) Warn(Icon.Peace, -1, $"İttifakı bozdun, {GameText.Duration(session.World.OathLeft(session.Player))} savaş açamazsın");
+            else if (result == CommandResult.WarInTheWay) Warn(Icon.War, -1, "Müttefiklerden biriyle savaş var");
+            else if (result == CommandResult.NoConnection) Warn(Icon.War, -1, "Bağlantı yok");
+        }
+
+        /// <summary>Something the server does not allow just now.</summary>
+        public void Told(string text)
+        {
+            sound.PlayError();
+            Warn(Icon.Peace, -1, text);
         }
 
         void OnOffer(Offer offer)
@@ -406,7 +514,7 @@ namespace Game
 
         void OnFell(int country)
         {
-            if (map.Data.countries[country].playable) Warn(Icon.Capture, country, "Elendi");
+            if (session.World.Plan?.Active[country] ?? Playable(country)) Warn(Icon.Capture, country, "Elendi");
             Refresh();
         }
 
@@ -509,27 +617,27 @@ namespace Game
         void WatchLeaders()
         {
             var w = session.World;
-            if (w.Endless || w.Winner >= 0) return;
+            if (w.Endless || w.Winner >= 0 || w.Plan != null && w.Plan.Goal == 0) return;
             alarmed ??= new int[w.CountryCount];
             for (int c = 0; c < alarmed.Length; c++)
             {
-                int count = w.CountProvinces(c), level = 0;
-                foreach (int limit in Alarms) if (count >= limit) level++;
+                // One voice speaks for a whole team.
+                if (w.Plan != null && (w.Plan.Team[c] < 0 || c != Array.IndexOf(w.Plan.Team, w.Plan.Team[c]))) continue;
+                int goal = w.Plan?.Goal ?? Balance.VictoryProvinces, more = goal - Balance.VictoryProvinces;
+                int count = w.CountTeam(c), level = 0;
+                foreach (int limit in Alarms) if (count >= limit + more) level++;
                 // Some room below each limit, or a front that moves to and fro would raise it again and again.
-                while (alarmed[c] > 0 && count < Alarms[alarmed[c] - 1] - 3) alarmed[c]--;
+                while (alarmed[c] > 0 && count < Alarms[alarmed[c] - 1] + more - 3) alarmed[c]--;
                 if (level <= alarmed[c]) continue;
                 alarmed[c] = level;
-                int left = Balance.VictoryProvinces - count;
-                bool close = level == Alarms.Length;
-                string text = c == session.Player ? $"Zafere {left} eyalet kaldı"
-                    : close ? $"{map.Data.countries[c].name} kazanmak üzere, {left} eyaleti kaldı"
-                    : $"{map.Data.countries[c].name} {count} eyalete ulaştı, {Balance.VictoryProvinces} olursa kazanır";
-                Warn(Icon.Crown, c, text);
-                var (line, _) = log[^1];
-                line.AddToClassList("log-line--alarm");
-                line.EnableInClassList("log-line--close", close && c != session.Player);
-                log[^1] = (line, Time.unscaledTime + AlarmSeconds);
-                if (close) sound.PlayHorn();
+                int left = goal - count;
+                bool close = level == Alarms.Length, own = w.SameTeam(c, session.Player);
+                string who = w.Plan != null ? "Karşı blok" : map.Data.countries[c].name;
+                string text = own ? $"Zafere {left} eyalet kaldı"
+                    : close ? $"{who} kazanmak üzere, {left} eyaleti kaldı"
+                    : $"{who} {count} eyalete ulaştı, {goal} olursa kazanır";
+                Alarm(Icon.Crown, w.Plan != null ? -1 : c, text, close && !own);
+                if (close && own) sound.PlayHorn();
             }
         }
 
@@ -557,6 +665,7 @@ namespace Game
         void OnTapped(Vector2 point)
         {
             dock.CloseCard();
+            if (friends != null && friends.Tapped(point)) return;
             if (guide.On)
             {
                 guide.Tapped();
@@ -593,7 +702,7 @@ namespace Game
 
         void Strike(int from, Army target, int planes)
         {
-            var result = target.Owner == session.Player ? CommandResult.Invalid : session.World.Strike(session.Player, from, target, planes);
+            var result = target.Owner == session.Player ? CommandResult.Invalid : session.Order(Command.Strike(session.Player, from, target, planes));
             if (Sent(result)) return;
             if (result == CommandResult.TooFar) Warn(Icon.Plane, -1, "Menzil dışında");
             else if (result == CommandResult.AtPeace) Warn(Icon.Peace, target.Owner, "Önce savaş ilan et");
@@ -603,7 +712,7 @@ namespace Game
 
         void Transfer(int from, int to, int planes)
         {
-            var result = session.World.Transfer(session.Player, from, to, planes);
+            var result = session.Order(Command.Transfer(session.Player, from, to, planes));
             if (Sent(result)) return;
             if (result == CommandResult.TooFar) Warn(Icon.Plane, -1, "Menzil dışında");
             else if (result == CommandResult.NeedsBuilding) Warn(Icon.Plane, -1, "Orada hava üssü yok");
@@ -653,7 +762,8 @@ namespace Game
                 (x, y) = w.HarbourOf(province);
             }
             var moved = fleet;
-            var result = open && count == 0 ? CommandResult.Invalid : w.Sail(session.Player, fleet, x, y, count, out moved);
+            var result = open && count == 0 ? CommandResult.Invalid : session.Order(Command.Sail(session.Player, fleet, x, y, count), out moved);
+            moved ??= fleet;
             if (result == CommandResult.Ok) sound.PlayHorn(); else sound.PlayError();
             if (result == CommandResult.Ok) SelectArmy(open ? moved : null);
             else if (result == CommandResult.NoPath) Warn(Icon.Warship, -1, "Oraya deniz yolu yok");
@@ -663,7 +773,8 @@ namespace Game
 
         void Send(Army hand, int target, int[] units, bool open)
         {
-            var result = session.World.Move(session.Player, hand, target, units, out var moved);
+            var result = session.Order(Command.Move(session.Player, hand, target, units), out var moved);
+            moved ??= hand;
             int owner = session.World.OwnerOf(target);
             if (result == CommandResult.Ok || result == CommandResult.AlreadySo)
             {
@@ -679,6 +790,7 @@ namespace Game
                 Select(target);
             }
             else if (result == CommandResult.NoPath) Warn(Icon.Peace, -1, "Oraya yol yok");
+            else if (result == CommandResult.NoConnection) Told(result);
             else if (result == CommandResult.Invalid) Warn(Icon.Infantry, -1, "Gidecek birlik seç");
             map.RefreshArmies();
         }
@@ -721,9 +833,9 @@ namespace Game
             UiParts.SetPicture(flag, art.Flag(Owner));
             country.text = Name(Owner) + SideText(Owner);
             country.style.color = Color.Lerp(map.SideOf(Owner).Bright(), Color.white, .25f);
-            bool canDeal = !mine && session.World.Winner < 0 && !session.World.HasFallen(session.Player);
+            bool canDeal = !mine && !session.World.Fixed(session.Player, Owner) && !session.World.IsClosed(selected) && session.World.Winner < 0 && !session.World.HasFallen(session.Player);
             bool asked = session.World.HasOffer(session.Player, Owner);
-            UiParts.Show(war, canDeal && relation == Relation.Peace);
+            UiParts.Show(war, canDeal && relation == Relation.Peace && session.World.Try(Command.War(session.Player, Owner)) != CommandResult.Invalid);
             UiParts.Show(alliance, canDeal && relation == Relation.Peace && Playable(Owner));
             UiParts.Show(peace, canDeal && relation != Relation.Peace);
             alliance.SetEnabled(!asked);

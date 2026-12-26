@@ -27,3 +27,9 @@ MonoBehaviour:
   generals: {fileID: 2800000, guid: fc27b225fdcea3c248a4c67902687648, type: 3}
   faceShader: {fileID: 4800000, guid: e030a55c0415270469236c37a96933f0, type: 3}
   ground: {fileID: 2800000, guid: 6a788cd83d3819942bce00d8db59b66a, type: 3}
+  live:
+  - {fileID: 2800000, guid: b77efa6ba95c49d58ccffd2b733349ac, type: 3}
+  - {fileID: 2800000, guid: 0904fda7a7134cb59ebd4b176531a29e, type: 3}
+  - {fileID: 2800000, guid: 27e0fcaae45549f6a289abda2c1128e0, type: 3}
+  - {fileID: 2800000, guid: 23ea7d7dfd88457bbcbfc3ea8a9f3d8b, type: 3}
+  liveTable: {fileID: 4900000, guid: 9a200d5fe5fa48cfa681bcfaeb3f9da0, type: 3}

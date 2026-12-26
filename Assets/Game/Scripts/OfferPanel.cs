@@ -35,7 +35,7 @@ namespace Game
 
         void Choice(VisualElement row, string text, string style, int from, bool accept)
         {
-            var button = new Button(() => session.World.Answer(session.Player, from, accept)) { text = text };
+            var button = new Button(() => session.Order(Command.Answer(session.Player, from, accept))) { text = text };
             button.AddToClassList("offer-button");
             button.AddToClassList(style);
             row.Add(button);

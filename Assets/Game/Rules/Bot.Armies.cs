@@ -219,7 +219,7 @@ namespace Game.Rules
         {
             if (!a.OnRoad && a.From != to && world.OwnerOf(a.From) == Country)
             {
-                int guard = world.IsCapital(a.From) ? Math.Min(By(1, 2, 4), a.CountOf(Unit.Infantry)) : 0, stay = guard + a.CountOf(Unit.Artillery);
+                int guard = world.IsCapital(a.From) ? Math.Min(Total ? 12 : By(1, 2, 4), a.CountOf(Unit.Infantry)) : 0, stay = guard + a.CountOf(Unit.Artillery);
                 if (stay == a.Size) return;
                 if (stay > 0)
                 {
@@ -320,7 +320,8 @@ namespace Game.Rules
         }
 
         double Worth(int province) =>
-            1 + (world.IsCapital(province) ? 3 : 0) + (world.CoreOf(province) == Country ? 1 : 0) + world.LevelOf(province, Building.Factory) + world.YieldOf(province, Resource.Money) / 200;
+            1 + (world.IsCapital(province) ? 3 : 0) + (world.CoreOf(province) == Country ? 1 : 0) + world.LevelOf(province, Building.Factory) + world.YieldOf(province, Resource.Money) / 200
+            + (world.IsOil(province) ? 5 : 0) + (world.IsStronghold(province) || Total && world.IsCapital(province) ? 4 : 0);
 
         /// <summary>Enemies an attack on the province would meet.</summary>
         Force Defenders(int province)

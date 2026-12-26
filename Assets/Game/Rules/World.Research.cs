@@ -56,6 +56,7 @@ namespace Game.Rules
         {
             var can = CanResearch(country, t);
             if (can != CommandResult.Ok) return can;
+            if (rehearsing) return CommandResult.Ok;
             var cost = Balance.Of(t);
             Pay(country, cost);
             studies[country] = Begin((int)t, cost.hours, Job.Research, country, 0);

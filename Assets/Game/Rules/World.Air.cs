@@ -12,6 +12,7 @@ namespace Game.Rules
     public sealed class Flight
     {
         internal double hp, start, end;
+        internal int mark;
         internal bool alive = true;
 
         internal Flight(int owner, int home, Army target)
@@ -97,6 +98,7 @@ namespace Game.Rules
         {
             var can = CanStrike(country, from, target, count);
             if (can != CommandResult.Ok) return can;
+            if (rehearsing) return CommandResult.Ok;
             var f = TakeOff(from, new Flight(country, from, target), count);
             (f.X, f.Y) = PointOf(target);
             Fly(f, FlightPhase.Out, AirDistance(from, target) / Balance.Speed(Unit.Plane));
@@ -128,6 +130,7 @@ namespace Game.Rules
         {
             var can = CanTransfer(country, from, to, count);
             if (can != CommandResult.Ok) return can;
+            if (rehearsing) return CommandResult.Ok;
             var f = TakeOff(from, new Flight(country, to, null) { X = specs[from].x, Y = specs[from].y }, count);
             Fly(f, FlightPhase.Back, AirDistance(from, to) / Balance.Speed(Unit.Plane));
             FlightStarted?.Invoke(f);

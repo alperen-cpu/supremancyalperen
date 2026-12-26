@@ -41,7 +41,8 @@ namespace Game.Rules
 
         public int Country { get; }
         public Character Character { get; private set; }
-        public double Next => Math.Min(think, answer);
+        public Mind Mind { get; set; }
+        public double Next => Mind == Mind.Sleeps ? Never : Math.Min(think, answer);
 
         public Bot(World world, int country, IReadOnlyList<bool> playable, Skill skill, int seed)
         {
@@ -86,6 +87,7 @@ namespace Game.Rules
                 wish = s.Int(wish);
                 wishSince = s.Number(wishSince);
             }
+            if (s.Version >= 8) Mind = (Mind)s.Int((int)Mind);
             if (!s.Loading) return;
             flak.Clear();
             foreach (var x in seen) flak[x.Key] = x.Value;
@@ -96,7 +98,21 @@ namespace Game.Rules
         // ---- Memory ----
 
         /// <summary>Somebody made an offer; it takes a few minutes to answer.</summary>
-        public void Hear() => answer = Math.Min(answer, world.Time + random.Next(5, 20) * 60);
+        public void Hear()
+        {
+            if (Mind != Mind.Sleeps) answer = Math.Min(answer, world.Time + random.Next(5, 20) * 60);
+        }
+
+        /// <summary>Starts looking after the country of a person.</summary>
+        public void TakeOver()
+        {
+            if (Mind != Mind.Sleeps) return;
+            Mind = Mind.StandsIn;
+            think = world.Time;
+            answer = Never;
+            target = -1;
+            Hear();
+        }
 
         public void Note(int from, int to)
         {
@@ -194,7 +210,7 @@ namespace Game.Rules
                 || world.Time - m.moved > By(4, 3, 2) * World.Day;
         }
 
-        bool TakesPeace(int foe) => neutral || WantsPeace(foe) || memory[foe].lost >= memory[foe].gained && Odds(foe) < By(.6, 1, 1.3);
+        bool TakesPeace(int foe) => neutral || Total ? neutral || memory[foe].lost > memory[foe].gained && Odds(foe) < .8 : WantsPeace(foe) || memory[foe].lost >= memory[foe].gained && Odds(foe) < By(.6, 1, 1.3);
 
         bool SharesEnemy(int other)
         {
@@ -209,12 +225,14 @@ namespace Game.Rules
             return sum;
         }
 
-        bool TakesAlliance(int other) => !neutral && other != target && Allies() < 2 && SharesEnemy(other);
+        bool TakesAlliance(int other) => !neutral && Mind == Mind.Plays && other != target && Allies() < 2 && SharesEnemy(other);
 
         void Deal()
         {
             foreach (int foe in foes.ToArray())
-                if (WantsPeace(foe)) Ask(foe, Relation.Peace);
+                if (!Total && !world.Fixed(Country, foe) && WantsPeace(foe)) Ask(foe, Relation.Peace);
+            // Wars and alliances are for the person to begin and to end.
+            if (Mind == Mind.StandsIn) return;
 
             for (int c = 0; c < world.CountryCount; c++)
             {
@@ -238,7 +256,7 @@ namespace Game.Rules
                     if (Misjudged(Strength(on)) * Needed(on) <= power) world.DeclareWar(Country, on);
                 }
             }
-            else if (world.Time >= firstWar && foes.Count < By(2, 2, 1)) PickTarget();
+            else if (world.Time >= firstWar && Chosen() < By(2, 2, 1)) PickTarget();
         }
 
         void Ask(int country, Relation wants)
@@ -252,10 +270,21 @@ namespace Game.Rules
         double Needed(int country)
         {
             double busy = 0;
-            foreach (int foe in foes) busy += Strength(foe);
+            foreach (int foe in foes) busy += Strength(foe) * (world.Fixed(Country, foe) ? .15 : 1);
             // Weeks without new land make it bolder, so that a match does not freeze.
             double idle = Math.Max(0, (world.Time - Math.Max(grown, firstWar)) / World.Day - 1);
             return By(1.1, 1.35, 1.7) * (1 + busy / Math.Max(1, power)) * Math.Max(.6, 1 - .15 * idle);
+        }
+
+        /// <summary>Everybody fights everybody; peace is only for whoever asks and has earned it.</summary>
+        bool Total => world.Plan != null && world.Plan.Total;
+
+        /// <summary>Wars that were somebody's choice, unlike those between teams.</summary>
+        int Chosen()
+        {
+            int count = 0;
+            foreach (int foe in foes) if (!world.Fixed(Country, foe)) count++;
+            return count;
         }
 
         bool Borders(int country)
@@ -286,6 +315,7 @@ namespace Game.Rules
                 if (!seen.Add(c) || world.RelationOf(Country, c) != Relation.Peace || world.Time < memory[c].calmUntil) return;
                 double odds = power / Math.Max(1, Misjudged(Strength(c)));
                 if (odds < Needed(c)) return;
+                ease *= 1 + .8 * world.OilOf(c) + (world.HoldLeft(c) >= 0 ? 3 : 0);
                 double score = Math.Min(odds, 4) * (playable[c] ? 1 : 1.5) * (.7 + .6 * random.NextDouble()) * ease;
                 // Whoever already fights another great country is left alone, or everyone would jump on the same victim.
                 int rivals = 0;

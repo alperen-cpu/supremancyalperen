@@ -43,7 +43,8 @@ namespace Game
     /// <summary>Lets the colour of a captured province spread from its city and, from close up, changes the flag there.</summary>
     public class Conquests
     {
-        const int Most = 4;
+        /// <summary>At once, and when the land of a whole country falls to or from the player.</summary>
+        const int Most = 4, MostOwn = 8;
         const float FarthestZoom = 9;
 
         static readonly Color Gold = new(1, .72f, .12f), GoldCore = new(1, .94f, .72f), Red = new(1, .23f, .125f), RedCore = new(1, .815f, .74f);
@@ -104,7 +105,7 @@ namespace Game
             float zoom = cam.orthographicSize;
             Vector2 eye = cam.transform.position, half = new(zoom * cam.aspect, zoom);
             bool seen = zoom < FarthestZoom && Mathf.Abs(bounds.center.x - eye.x) < half.x + bounds.extents.x && Mathf.Abs(bounds.center.y - eye.y) < half.y + bounds.extents.y;
-            if (!seen || Active.Count >= Most && !mine)
+            if (!seen || Active.Count >= (mine ? MostOwn : Most))
             {
                 Taken?.Invoke(from, to);
                 return;

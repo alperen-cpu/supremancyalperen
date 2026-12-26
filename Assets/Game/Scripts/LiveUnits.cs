@@ -1,0 +1,191 @@
+using UnityEngine;
+
+namespace Game
+{
+    /// <summary>The moving pictures of Tools/Art/live.py, in the order of live.json.</summary>
+    public enum Pose
+    {
+        /// <summary>A tank without its turret.</summary>
+        Hull,
+        /// <summary>1 with the barrel thrown back.</summary>
+        Turret,
+        Run,
+        /// <summary>1 in the moment of a shot.</summary>
+        Stand,
+        Kneel, Fall,
+        /// <summary>A howitzer and its crew: the shell is brought (0 to 2), rammed in (3), fired (4), and the barrel comes back (5).</summary>
+        Gun,
+        /// <summary>A warship with its guns ahead and astern (0), to port (1) or to starboard (2).</summary>
+        Ship
+    }
+
+    /// <summary>
+    /// Where things are on the moving pictures. A heading is an angle on the ground, 0 to the right and a quarter turn away from
+    /// the viewer, who looks down at a slant: the ground is <see cref="Flat"/> as deep as wide. Lengths are those of the models;
+    /// a tank is 2.4 long and a man 1.75 tall. Every picture stands on the middle of its unit.
+    /// </summary>
+    public static class LiveUnits
+    {
+        public const float Flat = .5485f, Up = .836f;
+        /// <summary>How far a man gets with two steps.</summary>
+        public const float Stride = 2.3f;
+        /// <summary>Points for one length of the models beside a tank of 150 points.</summary>
+        public const float TankScale = 52, ManScale = 34, GunScale = 35, ShipScale = 45;
+        /// <summary>How far the middle of a unit is below that of the picture it used to have, in points.</summary>
+        public const float TankLow = 18, ManLow = 22, GunLow = 21, ShipLow = 28;
+        const float Tau = 2 * Mathf.PI, Broadside = 1.35f;
+
+        static readonly int[] Steps = { 1, 2, 8, 2, 2, 4, 6, 3 }, Turns = { 32, 32, 8, 8, 8, 8, 16, 32 };
+
+        public static int Cell(Pose pose, int step, float heading)
+        {
+            int start = 0, turns = Turns[(int)pose];
+            for (int i = 0; i < (int)pose; i++) start += Steps[i] * Turns[i];
+            int turn = Mathf.RoundToInt(heading / Tau * turns) % turns;
+            return start + Mathf.Clamp(step, 0, Steps[(int)pose] - 1) * turns + (turn < 0 ? turn + turns : turn);
+        }
+
+        /// <summary>A place on or above the ground, seen from the middle of a unit.</summary>
+        public static Vector2 At(float heading, float ahead, float high = 0) => new(Mathf.Cos(heading) * ahead, Mathf.Sin(heading) * Flat * ahead + high * Up);
+
+        /// <summary>The heading that points this way on the screen.</summary>
+        public static float Heading(Vector2 way) => Mathf.Atan2(way.y / Flat, way.x);
+
+        /// <summary>From one heading to another, the short way round.</summary>
+        public static float Between(float from, float to) => Mathf.Repeat(to - from + Mathf.PI, Tau) - Mathf.PI;
+        public static float Turn(float from, float to, float most) => from + Mathf.Clamp(Between(from, to), -most, most);
+
+        public static Vector2 TankMuzzle(float aim) => At(aim, 2.2f, .77f);
+        public static Vector2 ManMuzzle(float heading, bool kneels) => At(heading, 1.08f, kneels ? 1.06f : 1.48f);
+        public static Vector2 GunMuzzle(float heading) => At(heading, 1.5f, 1.55f);
+
+        /// <summary>What the crew of a gun does.</summary>
+        /// <param name="since">Seconds since the last shot.</param>
+        /// <param name="left">Seconds until the next one.</param>
+        public static int Crew(float since, float left) => since < .25f ? 4 : since < .6f ? 5 : left > 1.8f ? 0 : left > 1.4f ? 1 : left > 1 ? 2 : 3;
+
+        /// <summary>Where the guns of a ship point when its enemy lies in this direction.</summary>
+        public static int Side(float heading, float to)
+        {
+            float off = Between(heading, to);
+            return Mathf.Abs(off) < Broadside / 2 || Mathf.Abs(off) > Mathf.PI - Broadside / 2 ? 0 : off > 0 ? 1 : 2;
+        }
+
+        /// <summary>The way the forward or the after gun points.</summary>
+        public static float Barrel(float heading, int side, bool bow)
+        {
+            float turn = side == 0 ? 0 : side == 1 ? Broadside : -Broadside;
+            return bow ? heading + turn : heading + Mathf.PI - turn;
+        }
+
+        public static Vector2 ShipMuzzle(float heading, int side, bool bow) => At(heading, bow ? 1.3f : -1.62f, .93f) + At(Barrel(heading, side, bow), .72f);
+    }
+
+    /// <summary>One unit on the map: a picture that never moves, or a tank, a squad, a gun or a ship that does.</summary>
+    public class LiveFigure
+    {
+        public enum Look { Icon, Tank, Squad, Gun, Ship }
+
+        /// <summary>Where the men of a squad stand and who of them kneels.</summary>
+        static readonly Vector2[] Men = { new(.42f, -.42f), new(-.12f, .34f), new(-.6f, -.24f) };
+
+        readonly GameArt art;
+        readonly SpriteRenderer[] parts = new SpriteRenderer[3];
+        readonly int[] cells = { -1, -1, -1 };
+        Look look;
+        bool shown = true;
+
+        public LiveFigure(GameArt art, Transform root, int order)
+        {
+            this.art = art;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                parts[i] = art.Place(null, i == 0 ? root : parts[0].transform, Vector2.zero, 1, order);
+                // Of the same order the closer one covers the other.
+                if (i > 0) parts[i].transform.localPosition = new Vector3(0, 0, -.1f * i);
+                parts[i].enabled = i == 0;
+            }
+        }
+
+        public bool Enabled
+        {
+            get => shown;
+            set
+            {
+                if (shown == value) return;
+                shown = value;
+                Switch();
+            }
+        }
+
+        public bool Left { get => parts[0].flipX; set => parts[0].flipX = value && look == Look.Icon; }
+
+        int Count => look == Look.Tank ? 2 : look == Look.Squad ? 3 : 1;
+
+        void Switch()
+        {
+            for (int i = 0; i < parts.Length; i++) parts[i].enabled = shown && i < Count;
+        }
+
+        /// <param name="picture">For what does not move.</param>
+        /// <param name="width">Of that picture; the others are drawn to match it.</param>
+        public void Wear(Look what, Sprite picture, Vector2 at, float width)
+        {
+            look = what;
+            System.Array.Fill(cells, -1);
+            // A picture of a unit is 176 points wide where a tank has its usual size.
+            var (scale, low) = what switch
+            {
+                Look.Tank => (LiveUnits.TankScale / 176, .05f), Look.Squad => (.34f, .2f), Look.Gun => (LiveUnits.GunScale / 130, .1f),
+                Look.Ship => (LiveUnits.ShipScale / 230, .12f), _ => (1, 0f)
+            };
+            if (what == Look.Icon) parts[0].sprite = picture;
+            else parts[0].flipX = false;
+            parts[0].transform.localScale = Vector3.one * (width * scale);
+            parts[0].transform.localPosition = at - new Vector2(0, width * low) + (what == Look.Squad ? Spot(0) * (width * scale) : Vector2.zero);
+            for (int i = 1; i < parts.Length; i++)
+            {
+                var p = what == Look.Squad ? Spot(i) - Spot(0) : Vector2.zero;
+                parts[i].transform.localPosition = new Vector3(p.x, p.y, what == Look.Squad ? p.y * .5f : -.1f);
+            }
+            Switch();
+        }
+
+        static Vector2 Spot(int man) => new(Men[man].x, Men[man].y * LiveUnits.Flat);
+
+        /// <param name="aim">Where its guns point.</param>
+        /// <param name="fight">Seconds it has been shooting, or below 0.</param>
+        public void Show(float heading, float aim, float fight)
+        {
+            if (!shown || look == Look.Icon) return;
+            switch (look)
+            {
+                case Look.Tank:
+                    Set(0, Pose.Hull, 0, heading);
+                    Set(1, Pose.Turret, fight >= 0 && fight % 2.4f < .2f ? 1 : 0, aim);
+                    break;
+                case Look.Squad:
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float t = fight + i * .83f;
+                        Set(i, i == 0 ? Pose.Kneel : Pose.Stand, fight >= 0 && t % 2.2f < .5f && t * 10 % 1 < .5f ? 1 : 0, aim);
+                    }
+                    break;
+                case Look.Gun:
+                    Set(0, Pose.Gun, fight >= 0 ? LiveUnits.Crew(fight % 4.4f, 4.4f - fight % 4.4f) : 0, aim);
+                    break;
+                default:
+                    Set(0, Pose.Ship, fight >= 0 ? LiveUnits.Side(heading, aim) : 0, heading);
+                    break;
+            }
+        }
+
+        void Set(int part, Pose pose, int step, float heading)
+        {
+            int cell = LiveUnits.Cell(pose, step, heading);
+            if (cells[part] == cell) return;
+            cells[part] = cell;
+            parts[part].sprite = art.Live(cell);
+        }
+    }
+}

@@ -153,7 +153,7 @@ namespace Game
 
         void Begin()
         {
-            if (World.Research(Me, chosen) == CommandResult.Ok)
+            if (session.Order(Command.Research(Me, chosen)) == CommandResult.Ok)
             {
                 sound.PlayOrder();
                 return;

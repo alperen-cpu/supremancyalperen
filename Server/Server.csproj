@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Game.Server</RootNamespace>
+    <AssemblyName>sunucu</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <NoWarn>CS0649;CS0675</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Accounts are those of the game's own Unity project. -->
+    <AssemblyMetadata Include="UnityProject" Value="$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../ProjectSettings/ProjectSettings.asset')), '(?&lt;=cloudProjectId: )[0-9a-f-]+'))" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The very rules the game runs, not a copy. -->
+    <Compile Include="../Assets/Game/Rules/*.cs" LinkBase="Rules" />
+    <Content Include="../Assets/Game/Map/*.json" LinkBase="Map" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

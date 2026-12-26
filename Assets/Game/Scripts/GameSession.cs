@@ -11,7 +11,7 @@ namespace Game
         [SerializeField, Tooltip("Oyuncunun ülke kodu")] string playerCode = "TUR";
         [SerializeField, Tooltip("Maçın başladığı saat")] int startHour = 8;
 
-        public const double KilometresPerUnit = 100;
+        public const double KilometresPerUnit = MatchMap.KilometresPerUnit;
         /// <summary>Real seconds between two saves while a match runs.</summary>
         const float SaveEvery = 30;
 
@@ -39,33 +39,32 @@ namespace Game
         /// <summary>Game seconds the clock still has to catch up.</summary>
         double owed;
 
-        System.Func<World> makeWorld;
+        MatchMap matchMap;
+        OnlineMatch online;
+
+        /// <summary>Which of the saves this match is.</summary>
+        public int Slot { get; private set; }
+
+        /// <summary>A match with friends that runs on the server.</summary>
+        public bool WithFriends => online != null;
 
         void Awake()
         {
             // Phones draw only 30 pictures a second unless asked.
             if (Application.isMobilePlatform) Application.targetFrameRate = 60;
             var data = map.Data;
-            var specs = Balance.Distribute(
-                System.Array.ConvertAll(data.provinces, p => p.country),
-                System.Array.ConvertAll(data.provinces, p => (Rules.Resource)p.resource),
+            T[] Of<T>(System.Converter<ProvinceData, T> what) => System.Array.ConvertAll(data.provinces, what);
+            matchMap = new MatchMap(
                 System.Array.ConvertAll(data.countries, c => c.playable),
-                System.Array.ConvertAll(data.countries, c => c.Share));
-            for (int i = 0; i < specs.Length; i++)
-            {
-                var p = data.provinces[i];
-                specs[i].x = p.x * KilometresPerUnit;
-                specs[i].y = p.y * KilometresPerUnit;
-                specs[i].neighbors = p.neighbors;
-                specs[i].capital = p.capital;
-                (specs[i].infantry, specs[i].tanks) = Balance.StartingArmy(data.countries[p.country].playable, p.capital);
-            }
-            var lanes = System.Array.ConvertAll(map.Lanes, l => new SeaLane(l.a, l.b, System.Array.ConvertAll(l.p, v => v * KilometresPerUnit)));
-            makeWorld = () => new World(data.countries.Length, specs, lanes, Random.Range(1, int.MaxValue / 2));
+                System.Array.ConvertAll(data.countries, c => c.Share),
+                Of(p => p.country), Of(p => p.resource), Of(p => p.capital), Of(p => p.x), Of(p => p.y), Of(p => p.neighbors),
+                System.Array.ConvertAll(map.Lanes, l => MatchMap.Lane(l.a, l.b, l.p)),
+                System.Array.ConvertAll(data.countries, c => c.code), Of(p => p.name));
             World = NewWorld();
             player = Mathf.Max(0, System.Array.FindIndex(data.countries, c => c.code == playerCode));
-            if (GameMenu.Starting) return;
-            var save = SaveFile.Read();
+            if (LoadOnline() || GameMenu.Starting) return;
+            Slot = SaveFile.Slot;
+            var save = SaveFile.Read(Slot);
             if (!Snapshot.Check(save, out int country, out var difficulty) || !Snapshot.Fits(save, World)) return;
             try
             {
@@ -83,6 +82,61 @@ namespace Game
             }
         }
 
+        /// <summary>The match the server has just sent, if there is one.</summary>
+        bool LoadOnline()
+        {
+            var view = Online.TakeView();
+            if (view == null) return false;
+            try
+            {
+                World = matchMap.Mirror(view, (Scenario)Online.Match.scenario);
+            }
+            catch (System.Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException)
+            {
+                Debug.LogWarning("Sunucudan gelen maç okunamadı: " + e.Message);
+                Online.Close();
+                return false;
+            }
+            online = new OnlineMatch(World, Rules.Match.RateOf(Online.Match.quick), Online.Match.country, Online.Match.room);
+            player = online.Country;
+            Speed = (float)online.Rate;
+            Playing = true;
+            Online.Ran += online.Hear;
+            Online.Resumed += online.Resume;
+            Online.Showing = true;
+            return true;
+        }
+
+        void OnEnable() => Online.MatchReady += Reload;
+
+        void OnDisable() => Online.MatchReady -= Reload;
+
+        void OnDestroy()
+        {
+            if (online == null) return;
+            Online.Ran -= online.Hear;
+            Online.Resumed -= online.Resume;
+            Online.Showing = false;
+        }
+
+        /// <summary>Every match gets a scene of its own.</summary>
+        public static void Reload() => UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
+
+        /// <summary>
+        /// Every order of the player goes through here. Against computers it is carried out at once; with friends it is
+        /// checked here and carried out when the server says so, a moment later.
+        /// </summary>
+        /// <param name="moved">The army on its way, or null when that is not known yet.</param>
+        public CommandResult Order(Command command, out Army moved)
+        {
+            moved = null;
+            if (online == null) return World.Do(command, out moved);
+            var result = World.Try(command);
+            return result == CommandResult.Ok && !Online.Order(command) ? CommandResult.NoConnection : result;
+        }
+
+        public CommandResult Order(Command command) => Order(command, out _);
+
         void Start()
         {
             map.Bind(World);
@@ -92,12 +146,17 @@ namespace Game
         /// <summary>Provinces to aim for: those that win, or all of them once the match has been won.</summary>
         public int Goal => World.Endless ? World.ProvinceCount : Balance.VictoryProvinces;
 
+        /// <summary>What a scenario changes, or null for a free match.</summary>
+        public Plan PlanOf(Scenario scenario) => matchMap.PlanOf(scenario);
+
         /// <summary>A fresh match on the same map, apart from the one being played.</summary>
-        public World NewWorld() => makeWorld();
+        public World NewWorld() => matchMap.NewWorld(Random.Range(1, int.MaxValue / 2));
 
         /// <summary>The player takes a country and computers take all the others.</summary>
-        public void Begin(int country, Difficulty difficulty)
+        /// <param name="slot">Where it is saved from now on.</param>
+        public void Begin(int country, Difficulty difficulty, int slot)
         {
+            SaveFile.Slot = Slot = slot;
             Player = country;
             level = difficulty;
             bots = MakeBots(World, country, difficulty);
@@ -106,22 +165,25 @@ namespace Game
         }
 
         Bots MakeBots(World world, int country, Difficulty difficulty) =>
-            new Bots(world, System.Array.ConvertAll(map.Data.countries, c => c.playable), c => c == country, difficulty, Random.Range(1, int.MaxValue));
+            new Bots(world, matchMap.playable, c => c == country, difficulty, Random.Range(1, int.MaxValue));
 
         /// <summary>Keeps the match for the next time the game is opened. A finished one is kept too: the player may go on with it.</summary>
         public void Save()
         {
             nextSave = Time.unscaledTime + SaveEvery;
-            if (Playing) SaveFile.Write(Snapshot.Save(World, bots, player, level));
+            if (Playing && online == null) SaveFile.Write(Slot, Snapshot.Save(World, bots, player, level));
         }
 
         /// <summary>Forgets the running match without saving it; another one is about to be loaded.</summary>
         public void Drop() => Playing = false;
 
+        /// <summary>Whether this version of the game can go on with the match.</summary>
+        public bool CanRead(byte[] save) => Snapshot.Check(save, out _, out _) && Snapshot.Fits(save, World);
+
         /// <summary>A saved match just to look at.</summary>
-        public World Preview(byte[] save, out int country)
+        public World Preview(byte[] save, out int country, out Difficulty difficulty)
         {
-            Snapshot.Check(save, out country, out var difficulty);
+            Snapshot.Check(save, out country, out difficulty);
             var world = NewWorld();
             Snapshot.Load(save, world, MakeBots(world, country, difficulty));
             return world;
@@ -130,7 +192,7 @@ namespace Game
         // Phones close a game in the background without a word, so it is saved on the way there.
         void OnApplicationPause(bool paused)
         {
-            if (paused) Save();
+            if (paused) Save(); else Online.Hurry();
         }
 
         void OnApplicationQuit() => Save();
@@ -146,6 +208,11 @@ namespace Game
         /// </summary>
         void Advance()
         {
+            if (online != null)
+            {
+                online.Advance(Time.unscaledDeltaTime, Budget);
+                return;
+            }
             owed = System.Math.Min(owed + Time.unscaledDeltaTime * (double)Speed, MostOwed * Speed);
             var watch = System.Diagnostics.Stopwatch.StartNew();
             while (owed > 0 && World.Winner < 0 && watch.Elapsed.TotalMilliseconds < Budget)
@@ -158,11 +225,13 @@ namespace Game
 
         void Update()
         {
+            Online.Tick();
             if (Playing) map.SetClock(World.Time / World.Hour + startHour, Speed);
             else map.StopClock();
-            if (!Playing || Paused) return;
+            // Friends do not wait while the menu is open.
+            if (!Playing || Paused && online == null) return;
             Advance();
-            if (Time.unscaledTime >= nextSave) Save();
+            if (online == null && Time.unscaledTime >= nextSave) Save();
         }
 
         public string DayText() => DayText(World.Time);

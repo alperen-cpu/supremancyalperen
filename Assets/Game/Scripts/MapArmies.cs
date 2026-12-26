@@ -13,7 +13,12 @@ namespace Game
         class Piece
         {
             public Transform root, bar;
-            public SpriteRenderer unit, second, flag;
+            public LiveFigure unit, second;
+            public SpriteRenderer flag;
+            /// <summary>Where it was last seen, where it is going, and the headings it is drawn with.</summary>
+            public Vector2 seen;
+            public float course = -.55f, heading = -.55f, aim = -.55f, foeward, shelled = -99;
+            public bool met;
             public TextMeshPro count;
             public GameObject health;
             public MeshRenderer plate, rim;
@@ -67,6 +72,10 @@ namespace Game
         readonly MeshFilter[] roads = new MeshFilter[3];
         readonly bool[] standing;
         World world;
+        /// <summary>Whether the clock of the match runs; the guns rest while it does not.</summary>
+        bool running;
+        double clock;
+        float moved;
         float nextStanding, nextPath, nextTidy, tidyZoom, lastScale = .1f;
         readonly List<(Army army, Piece piece)> crowd = new();
         readonly List<(Rect box, Piece piece, int owner)> taken = new();
@@ -131,6 +140,12 @@ namespace Game
             world = match;
             Raids.Bind(match);
             Sea.Bind(match);
+            match.Shelled += (guns, at) =>
+            {
+                if (!pieces.TryGetValue(guns, out var p)) return;
+                p.shelled = Time.unscaledTime;
+                p.foeward = LiveUnits.Heading(Point(at) - Point(guns));
+            };
         }
 
         /// <summary>Where the units of an army are to be seen right now.</summary>
@@ -224,6 +239,9 @@ namespace Game
         public void Tick(float zoom, Vector2 eye)
         {
             if (world == null) return;
+            if (world.Time != clock) moved = Time.unscaledTime;
+            clock = world.Time;
+            running = Time.unscaledTime - moved < .3f;
             Stages.Tick(world, Seen, zoom, eye, Point);
             float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
             Sea.Tick(a => world.Sees(Viewer, a), zoom, eye, dt);
@@ -441,11 +459,10 @@ namespace Game
             root.SetParent(parent, false);
             // One army covers another as a whole; their numbers must not mix.
             root.gameObject.AddComponent<UnityEngine.Rendering.SortingGroup>().sortingOrder = Order + a.Id % 6;
-            var middle = new Vector2(0, UnitY);
             var low = new Vector2(0, Bottom + PlateHeight / 2);
             var p = new Piece { root = root };
-            p.unit = art.Place(art.Of(Unit.Infantry), root, middle, Size, Order);
-            p.second = art.Place(art.Of(Unit.Infantry), root, middle, Size, Order - 1);
+            p.unit = new LiveFigure(art, root, Order);
+            p.second = new LiveFigure(art, root, Order - 1);
             p.flag = art.Place(art.Flag(a.Owner), root, low + new Vector2(-PlateWidth * .27f, .15f), FlagSize, Order + 3);
             p.rim = Slab(rimMesh, Order + 1);
             p.plate = Slab(plateMesh, Order + 2);
@@ -500,9 +517,8 @@ namespace Game
             if (a.IsFleet)
             {
                 var way = a.UnderWay ? world.CourseLeft(a) : null;
-                back = way == null || way.Count < 4 || way[2] == way[0] ? p.unit.flipX : way[2] < way[0];
+                back = way == null || way.Count < 4 || way[2] == way[0] ? p.unit.Left : way[2] < way[0];
             }
-            if (p.unit.flipX != back) p.unit.flipX = p.second.flipX = back;
             var (first, behind) = Faces(a);
             // On the road infantry rides and trucks tow the guns, but not in a fight or on a ship.
             bool ride = a.OnRoad && a.Battle == null && !world.AtSea(a);
@@ -513,8 +529,6 @@ namespace Game
                 p.count.text = p.extra > 0 ? shown + "+" : shown.ToString();
                 p.count.fontSize = p.count.text.Length < 3 ? 32 : p.count.text.Length == 3 ? 26 : 21;
             }
-            if (p.unit.enabled != p.figure) p.unit.enabled = p.figure;
-            if (p.second.enabled != (p.figure && p.many)) p.second.enabled = p.figure && p.many;
             if (p.size != size || p.ship != ship || p.ride != ride || p.first != first || p.behind != behind)
             {
                 p.ride = ride;
@@ -525,18 +539,21 @@ namespace Game
                 Sprite Face(Unit u) => ride && u == Unit.Infantry ? art.Of(Icon.Truck) : ride && u == Unit.Artillery ? art.Of(Icon.Towed) : art.Of(u);
                 // Truck and gun share one picture, so it is drawn larger.
                 float Long(Unit u) => ride && !ship && u == Unit.Artillery ? 1.3f : 1;
-                p.unit.sprite = ship ? art.Of(Icon.Ship) : Face(first);
+                LiveFigure.Look Look(Unit u) => ship || ride && u is Unit.Infantry or Unit.Artillery ? LiveFigure.Look.Icon : u switch
+                {
+                    Unit.Tank => LiveFigure.Look.Tank, Unit.Infantry => LiveFigure.Look.Squad, Unit.Artillery => LiveFigure.Look.Gun, Unit.Warship => LiveFigure.Look.Ship, _ => LiveFigure.Look.Icon
+                };
                 // A big army shows a second squad, tank or ship behind the first; guns and air defence always show.
                 bool many = size > (a.IsFleet ? 1 : ManyFrom) || !ship && behind != first;
                 float width = ship || a.IsFleet ? Size * 1.4f : first == Unit.Infantry && !ride ? Size * 1.02f : Size * 1.15f, y = first != Unit.Infantry || ship || ride ? UnitY - Size * .12f : UnitY;
-                p.second.sprite = ship ? p.unit.sprite : Face(behind);
-                p.second.transform.localPosition = new Vector3(Size * .24f, y + Size * .2f);
-                p.second.transform.localScale = Vector3.one * (width * .86f * Long(behind));
-                p.unit.transform.localPosition = new Vector3(many ? -Size * .12f : 0, y);
-                p.unit.transform.localScale = Vector3.one * (width * Long(first));
+                p.second.Wear(Look(behind), ship ? art.Of(Icon.Ship) : Face(behind), new Vector2(Size * .24f, y + Size * .2f), width * .86f * Long(behind));
+                p.unit.Wear(Look(first), ship ? art.Of(Icon.Ship) : Face(first), new Vector2(many ? -Size * .12f : 0, y), width * Long(first));
                 p.many = many;
-                p.second.enabled = p.figure && many;
             }
+            p.unit.Left = p.second.Left = back;
+            p.unit.Enabled = p.figure;
+            p.second.Enabled = p.figure && p.many;
+            if (p.figure) Steer(a, p);
             float health = (float)world.HealthOf(a);
             bool hurt = health < .995f || a.Battle != null;
             if (p.health.activeSelf != hurt) p.health.SetActive(hurt);
@@ -544,6 +561,42 @@ namespace Game
             p.bar.localPosition = new Vector3(.15f, 0);
             p.bar.localScale = new Vector3((BarWidth - .3f) * health, BarHeight - .3f, 1);
             p.bar.GetComponent<MeshRenderer>().sharedMaterial = health < .4f ? barLow : barFill;
+        }
+
+        /// <summary>Units look where they go, and at the enemy while they fight.</summary>
+        void Steer(Army a, Piece p)
+        {
+            var here = Point(a);
+            float now = Time.unscaledTime, dt = Time.unscaledDeltaTime;
+            bool first = !p.met;
+            if (first)
+            {
+                p.met = true;
+                p.seen = here;
+                if (a.OnRoad) p.course = LiveUnits.Heading(Center(a.To) - here);
+            }
+            else if ((here - p.seen).sqrMagnitude > 1e-6f)
+            {
+                p.course = LiveUnits.Heading(here - p.seen);
+                p.seen = here;
+            }
+            bool shells = now - p.shelled < 4.3f;
+            float aim = p.course, fight = -1;
+            if (a.Battle != null)
+            {
+                var way = BattlePoint(a.Battle) - p.at;
+                if (way.sqrMagnitude > 1e-4f) p.course = aim = LiveUnits.Heading(way);
+                if (running) fight = now + a.Id * .7f;
+            }
+            else if (shells)
+            {
+                aim = p.foeward;
+                fight = now - p.shelled;
+            }
+            p.heading = first ? p.course : LiveUnits.Turn(p.heading, p.course, dt * 3);
+            p.aim = first ? aim : LiveUnits.Turn(p.aim, aim, dt * 3.4f);
+            p.unit.Show(p.heading, p.aim, fight);
+            p.second.Show(p.heading, p.aim, fight < 0 ? fight : fight + (shells ? 0 : 1.1f));
         }
 
         /// <summary>The unit drawn in front and the one behind it.</summary>

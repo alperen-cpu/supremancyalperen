@@ -6,25 +6,27 @@ using UnityEngine.UIElements;
 namespace Game
 {
     /// <summary>The account page of the menu, and the choice between two matches when both went on.</summary>
-    public class AccountPage
+    public class AccountPage : Account.ISaves
     {
         readonly Label title, info;
         readonly VisualElement body;
         readonly GameSession session;
         readonly MapData data;
         readonly GameArt art;
-        readonly System.Action<byte[]> restore;
+        /// <summary>The save on the screen is another one now, so the scene has to be loaded anew.</summary>
+        readonly System.Action reload;
+        bool stale;
         /// <summary>The button that takes a second tap and has had its first.</summary>
         Button armed;
         Texture2D logo;
 
-        public AccountPage(VisualElement root, GameSession session, MapData data, GameArt art, System.Action<byte[]> restore)
+        public AccountPage(VisualElement root, GameSession session, MapData data, GameArt art, System.Action reload)
         {
-            (this.session, this.data, this.art, this.restore) = (session, data, art, restore);
+            (this.session, this.data, this.art, this.reload) = (session, data, art, reload);
             title = root.Q<Label>("accountTitle");
             info = root.Q<Label>("accountInfo");
             body = root.Q("accountBody");
-            Account.CanRead = save => Snapshot.Check(save, out _, out _) && Snapshot.Fits(save, session.World);
+            Account.CanRead = session.CanRead;
             Account.Changed += Fill;
             Fill();
         }
@@ -40,15 +42,45 @@ namespace Game
         {
             // Does nothing for guests; tries again when there was no internet last time.
             await Account.Resume();
-            if (!session || Account.Now != Account.State.SignedIn) return;
+            if (!session || session.WithFriends || Account.Now != Account.State.SignedIn) return;
             session.Save();
-            var local = session.Playing ? SaveFile.Read() : null;
-            var cloud = await Account.Sync(local);
-            if (cloud == null || !session) return;
-            // Saved again meanwhile: the next round sees a match that went on, and asks.
-            if (session.Playing && !SaveFile.Read().SequenceEqual(local)) return;
-            restore(Account.TakeOther());
+            stale = false;
+            await Account.Sync(this);
+            if (stale && session) reload();
         }
+
+        byte[] Account.ISaves.Read(int slot)
+        {
+            var save = SaveFile.Read(slot);
+            return save != null && session && session.CanRead(save) ? save : null;
+        }
+
+        bool Account.ISaves.Take(int slot, byte[] old, byte[] data)
+        {
+            if (!Unchanged(slot, old)) return false;
+            SaveFile.Write(slot, data);
+            Replaced(slot);
+            return true;
+        }
+
+        bool Account.ISaves.Remove(int slot, byte[] old)
+        {
+            if (!Unchanged(slot, old)) return false;
+            SaveFile.Delete(slot);
+            SaveFile.ForgetDeleted(slot);
+            Replaced(slot);
+            return true;
+        }
+
+        void Replaced(int slot)
+        {
+            if (session.WithFriends || session.Playing && slot != session.Slot) return;
+            // At once: the match on the screen must not be saved over the new file.
+            session.Drop();
+            stale = true;
+        }
+
+        bool Unchanged(int slot, byte[] old) => session && (old == null ? !SaveFile.Exists(slot) || !session.CanRead(SaveFile.Read(slot)) : old.SequenceEqual(SaveFile.Read(slot) ?? System.Array.Empty<byte>()));
 
         async void SignIn()
         {
@@ -59,7 +91,7 @@ namespace Game
         async void KeepOwn()
         {
             session.Save();
-            await Account.KeepOwn(SaveFile.Read());
+            await Account.KeepOwn(SaveFile.Read(Account.OtherSlot));
             if (session) Sync();
         }
 
@@ -72,7 +104,7 @@ namespace Game
             info.text = choose ? "Seç" : Account.Now switch
             {
                 Account.State.Working => "Bağlanıyor",
-                Account.State.SignedIn => Account.Problem != null ? "Yedeklenemedi" : "Maçın yedekte",
+                Account.State.SignedIn => Account.Problem != null ? "Yedeklenemedi" : "Kayıtların yedekte",
                 _ => "Giriş yap"
             };
             if (choose) Choices();
@@ -85,7 +117,7 @@ namespace Game
 
         void Guest()
         {
-            Text("Giriş yaparsan maçın buluta da kaydolur. Telefonun değişse ya da oyun silinse bile kaldığın yerden sürdürürsün.");
+            Text("Giriş yaparsan kayıtların buluta da yedeklenir. Telefonun değişse ya da oyun silinse bile kaldığın yerden sürdürürsün.");
             if (Account.Problem != null) Text(Account.Problem, "account-problem");
             if (!AppleSignIn.Available)
             {
@@ -102,7 +134,7 @@ namespace Game
 
         void SignedIn()
         {
-            Text(Account.Safe is { } at ? $"Maçın bulutta. Son yedek {at:HH:mm}." : "Hesabın açık.");
+            Text(Account.Safe is { } at ? $"Kayıtların bulutta. Son yedek {at:HH:mm}." : "Hesabın açık.");
             if (Account.Problem != null) Text(Account.Problem, "account-problem");
             Text("Oyun birkaç dakikada bir ve menüye her dönüşünde kendiliğinden yedekler.", "account-note");
             var row = UiParts.Box(body, "account-row");
@@ -131,14 +163,22 @@ namespace Game
 
         void Choices()
         {
-            Text("Bu cihazda ve bulutta iki ayrı maç var. Seçmediğin silinir.");
-            Choice("BU CİHAZDAKİ", SaveFile.Read(), KeepOwn);
-            Choice("BULUTTAKİ", Account.Other, () => restore(Account.TakeOther()));
+            Text($"{Account.OtherSlot + 1}. kayıt bu cihazda ve bulutta farklı. Seçmediğin silinir.");
+            Choice("BU CİHAZDAKİ", SaveFile.Read(Account.OtherSlot), KeepOwn);
+            Choice("BULUTTAKİ", Account.Other, TakeOther);
+        }
+
+        void TakeOther()
+        {
+            int slot = Account.OtherSlot;
+            SaveFile.Write(slot, Account.TakeOther());
+            Replaced(slot);
+            if (stale) reload(); else Sync();
         }
 
         void Choice(string where, byte[] save, System.Action pick)
         {
-            var world = session.Preview(save, out int country);
+            var world = session.Preview(save, out int country, out _);
             var row = UiParts.Box(body, "pick");
             row.pickingMode = PickingMode.Position;
             UiParts.Picture(row, art.Flag(country), "pick-flag");

@@ -95,7 +95,7 @@ namespace Game
         public void Play()
         {
             var data = map.Data;
-            film = new Film(session.World, session.Player, c => data.countries[c].playable);
+            film = new Film(session.World, session.Player, c => session.World.Plan?.Active[c] ?? data.countries[c].playable);
             Running = true;
             map.AlwaysDay = true;
             gameCamera.enabled = false;

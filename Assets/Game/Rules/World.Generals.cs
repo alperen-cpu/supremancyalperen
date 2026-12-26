@@ -13,7 +13,7 @@ namespace Game.Rules
     {
         /// <summary>When the journey ends or the wounds have healed.</summary>
         internal double until;
-        internal int stamp;
+        internal int stamp, mark;
 
         internal General(GeneralKind kind, int owner)
         {
@@ -93,6 +93,7 @@ namespace Game.Rules
         public CommandResult Choose(int country, GeneralKind kind)
         {
             if (!CandidatesFor(country).Contains(kind)) return CommandResult.Invalid;
+            if (rehearsing) return CommandResult.Ok;
             var g = new General(kind, country);
             generals.Add(g);
             GeneralChosen?.Invoke(g);
@@ -115,6 +116,7 @@ namespace Game.Rules
         {
             var can = CanAssign(country, g, army);
             if (can != CommandResult.Ok) return can;
+            if (rehearsing) return CommandResult.Ok;
             bool far = StateOf(g) != GeneralState.Free;
             if (g.Army != null) SetGeneral(g.Army, null);
             g.stamp++;

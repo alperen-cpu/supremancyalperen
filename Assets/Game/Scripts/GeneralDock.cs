@@ -47,6 +47,8 @@ namespace Game
 
         /// <summary>Armies a general may be given to besides what the rules say.</summary>
         public Func<Army, bool> May = _ => true;
+        /// <summary>News stand where the hint would be.</summary>
+        public bool Crowded { private get; set; }
 
         public bool Dragging => dragging;
         public bool Pressed => pressed != null;
@@ -128,7 +130,7 @@ namespace Game
             Cancel();
             slot.box.ReleasePointer(e.pointerId);
             if (!drop) Toggle(slot);
-            else if (army != null && World.Assign(session.Player, slot.general, army) == CommandResult.Ok)
+            else if (army != null && session.Order(Command.Assign(session.Player, slot.general, army)) == CommandResult.Ok)
             {
                 sound.PlayOrder();
                 map.Pop(army);
@@ -215,6 +217,7 @@ namespace Game
             }
             // Until the first one has an army nobody can know what the portraits are for.
             bool help = free >= 0 && !dragging && open == null && own.TrueForAll(g => World.StateOf(g) == GeneralState.Free && g.Kills == 0);
+            help &= !Crowded;
             UiParts.Show(hint, help);
             if (help) hint.style.top = slots[free].box.layout.center.y - 26 + 2 * Mathf.Sin(Time.unscaledTime * 3);
             if (open != null && (open.general == null || Time.unscaledTime > cardUntil)) CloseCard();

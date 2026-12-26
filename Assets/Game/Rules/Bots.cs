@@ -32,6 +32,9 @@ namespace Game.Rules
         public static Skill Of(Difficulty d) => all[(int)d];
     }
 
+    /// <summary>Saved as a number: never change the order.</summary>
+    internal enum Mind { Plays, Sleeps, StandsIn }
+
     /// <summary>Plays every country no person plays, and moves the match clock so that they think at fixed game times.</summary>
     public sealed class Bots
     {
@@ -54,6 +57,29 @@ namespace Game.Rules
             world.AirStruck += (flight, target, lost) => { foreach (var b in bots) b.Note(flight, target, lost); };
             world.RelationChanged += (a, b, next) => { foreach (var x in bots) x.Note(a, b, next); };
         }
+
+        Bots(World world, IReadOnlyList<bool> playable, Difficulty difficulty, int seed) : this(world, playable, _ => false, difficulty, seed) { }
+
+        /// <summary>For a match among people: their countries have a computer too, which sleeps until it has to stand in.</summary>
+        public static Bots Among(World world, IReadOnlyList<bool> playable, Func<int, bool> human, Difficulty difficulty, int seed)
+        {
+            var all = new Bots(world, playable, difficulty, seed);
+            foreach (var b in all.bots) if (human(b.Country)) b.Mind = Mind.Sleeps;
+            return all;
+        }
+
+        /// <summary>The person has been away for long: keeps the country going without starting or ending anything big.</summary>
+        internal void StandIn(int country) => bots.Find(b => b.Country == country)?.TakeOver();
+
+        /// <summary>The person is back.</summary>
+        internal void Sleep(int country)
+        {
+            var bot = bots.Find(b => b.Country == country);
+            if (bot != null) bot.Mind = Mind.Sleeps;
+        }
+
+        /// <summary>Whether a computer looks after the country of a person.</summary>
+        public bool StandsIn(int country) => bots.Exists(b => b.Country == country && b.Mind == Mind.StandsIn);
 
         internal void Sync(Archive s)
         {

@@ -21,12 +21,15 @@ namespace Game
             public Vector2 at;
             public float die = 99, smoke;
             public bool blown;
-            public SpriteRenderer picture, flag;
+            public SpriteRenderer picture, turret, flag;
+            public float heading, aim, scale, low;
+            public Vector2 was;
         }
 
         const int Layer = 30, OrderGround = -30000, OrderFigure = 1000;
         const float P = BattleEffects.Point, Arrive = .35f, FireFrom = 1.15f, Advance = 3.4f, Hoist = 3.6f;
         const int Columns = 14;
+        static readonly Color Burnt = new(.31f, .27f, .24f);
 
         readonly GameArt art;
         readonly GameAudio sound;
@@ -169,7 +172,11 @@ namespace Game
             void Add(Kind kind, float x, float y, int number)
             {
                 var f = new Figure { kind = kind, mine = mine, seed = number, kneels = number % 2 == 1, at = new Vector2((x - 800) * stretch.x, (450 - Mathf.Clamp(y, 235, 735)) * stretch.y) };
-                f.picture = Take(kind == Kind.Soldier ? 112 : kind == Kind.Tank ? 215 : 190);
+                // As large as the pictures of 112, 215 and 190 points they once were.
+                (f.scale, f.low) = kind == Kind.Soldier ? (LiveUnits.ManScale * 1.7f, LiveUnits.ManLow * 1.7f) : kind == Kind.Tank ? (LiveUnits.TankScale * 1.22f, LiveUnits.TankLow * 1.22f) : (LiveUnits.GunScale * 1.46f, LiveUnits.GunLow * 1.46f);
+                f.heading = f.aim = mine ? -.5f : Mathf.PI - .5f;
+                f.picture = Take(f.scale);
+                if (kind == Kind.Tank) f.turret = Take(f.scale);
                 if (kind != Kind.Soldier)
                 {
                     f.flag = Take(34);
@@ -189,6 +196,7 @@ namespace Game
             }
             var r = pool[used++];
             r.enabled = true;
+            r.flipX = false;
             r.color = Color.white;
             r.transform.localScale = Vector3.one * (size * P);
             r.transform.localRotation = Quaternion.identity;
@@ -272,21 +280,46 @@ namespace Game
                 if (foe == null) fires = false; else Shoot(f, at, foe, now, d);
             }
             f.picture.sortingOrder = OrderFigure + Mathf.RoundToInt(450 - at.y);
+            var feet = at - new Vector2(0, f.low);
+            if (!dead)
+            {
+                // Guns point at the next one to be shot at.
+                var next = Foe(f, (int)beat + 1, now);
+                float to = next != null ? LiveUnits.Heading(PlaceOf(next, now, out _) - at) : f.heading;
+                var way = at - f.was;
+                f.was = at;
+                if (moves && dt > 0 && way.sqrMagnitude is > .01f and < 10000) f.heading = LiveUnits.Turn(f.heading, LiveUnits.Heading(way), dt * 7);
+                else if (f.kind != Kind.Tank && next != null) f.heading = LiveUnits.Turn(f.heading, to, dt * 7);
+                f.aim = LiveUnits.Turn(f.aim, to, dt * 4);
+            }
             if (f.kind == Kind.Soldier)
             {
-                f.picture.sprite = art.Of(f.kneels && !moves && !dead ? f.mine ? Icon.Kneel : Icon.KneelBack : f.mine ? Icon.Stand : Icon.StandBack);
-                float fall = dead ? Smooth(since / .3f) : 0;
-                f.picture.transform.localPosition = (at + new Vector2(0, moves && !dead ? Mathf.Abs(Mathf.Sin(now * 13 + f.seed)) * 7 : -22 * fall)) * P;
-                f.picture.transform.localRotation = Quaternion.Euler(0, 0, d * 83 * fall);
+                f.picture.sprite = dead ? art.Live(Pose.Fall, (int)(since / .13f), f.heading)
+                    : moves ? art.Live(Pose.Run, (int)((now * 1.9f + Rnd(f.seed)) * 8) % 8, f.heading)
+                    : art.Live(f.kneels ? Pose.Kneel : Pose.Stand, fires && after < .06f ? 1 : 0, f.heading);
+                f.picture.transform.localPosition = feet * P;
                 f.picture.color = new Color(1, 1, 1, dead ? (1 - .35f * Smooth(since)) * (1 - Smooth((since - 1.6f) / .8f)) : 1);
                 return;
             }
             f.flag.enabled = !dead;
             if (dead)
             {
-                f.picture.sprite = art.Of(Icon.Wreck);
-                f.picture.flipX = !f.mine;
-                f.picture.transform.localPosition = at * P;
+                f.picture.color = Burnt;
+                if (f.turret)
+                {
+                    // The blast throws the turret off its ring.
+                    f.turret.sprite = art.Live(Pose.Turret, 0, f.aim + .45f);
+                    f.turret.color = Burnt;
+                    f.turret.sortingOrder = f.picture.sortingOrder;
+                    f.turret.transform.localPosition = new Vector3(feet.x - 6, feet.y + 3, -20) * P;
+                    f.picture.transform.localPosition = feet * P;
+                }
+                else
+                {
+                    f.picture.sprite = art.Of(f.mine ? Icon.Artillery : Icon.ArtilleryBack);
+                    f.picture.transform.localScale = Vector3.one * (190 * P);
+                    f.picture.transform.localPosition = at * P;
+                }
                 if (!f.blown)
                 {
                     f.blown = true;
@@ -297,11 +330,17 @@ namespace Game
                 effects.Burn((at + new Vector2(0, 14)) * P, dt, 1);
                 return;
             }
-            f.picture.flipX = false;
-            f.picture.sprite = art.Of(f.kind == Kind.Tank ? f.mine ? Icon.Tank : Icon.TankBack : f.mine ? Icon.Artillery : Icon.ArtilleryBack);
             // The shot throws it back a little.
-            float kick = fires && f.shots >= 0 ? d * 10 * (1 - Smooth(after / .22f)) : 0;
-            f.picture.transform.localPosition = (at + new Vector2(kick, -kick * .45f)) * P;
+            var kick = f.turret && fires && f.shots >= 0 ? LiveUnits.At(f.aim, -9 * (1 - Smooth(after / .22f))) : Vector2.zero;
+            if (f.turret)
+            {
+                f.picture.sprite = art.Live(Pose.Hull, 0, f.heading);
+                f.turret.sprite = art.Live(Pose.Turret, fires && after < .2f ? 1 : 0, f.aim);
+                f.turret.sortingOrder = f.picture.sortingOrder;
+                f.turret.transform.localPosition = new Vector3(feet.x + kick.x, feet.y + kick.y, -20) * P;
+            }
+            else f.picture.sprite = art.Live(Pose.Gun, fires ? LiveUnits.Crew(after, every - after) : 0, f.heading);
+            f.picture.transform.localPosition = (feet + kick) * P;
             f.flag.sortingOrder = f.picture.sortingOrder + 1;
             f.flag.transform.localPosition = (at + new Vector2(-d * -18, f.kind == Kind.Tank ? 77 : 68)) * P;
             if (!moves) return;
@@ -312,7 +351,7 @@ namespace Game
         void Shoot(Figure f, Vector2 at, Figure foe, float now, float d)
         {
             bool man = f.kind == Kind.Soldier;
-            var from = at + (man ? new Vector2(-d * 48, 22) : f.kind == Kind.Tank ? new Vector2(-d * 100, 26) : new Vector2(-d * 88, 44));
+            var from = at - new Vector2(0, f.low) + (man ? LiveUnits.ManMuzzle(f.heading, f.kneels) : f.turret ? LiveUnits.TankMuzzle(f.aim) : LiveUnits.GunMuzzle(f.heading)) * f.scale;
             var to = PlaceOf(foe, now, out _) + new Vector2((Rnd(f.shots) - .5f) * 50, (Rnd(f.shots + 4) - .5f) * 40);
             effects.Tracer(from * P, to * P, man);
             effects.Flash(from * P, man ? 40 : 150, man ? .07f : .13f);

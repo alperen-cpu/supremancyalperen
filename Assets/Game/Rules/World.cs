@@ -5,7 +5,7 @@ namespace Game.Rules
 {
     public enum Relation { Peace, Alliance, War }
 
-    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar, NoCoast, NeedsResearch }
+    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar, NoCoast, NeedsResearch, AllianceFull, OathInTheWay, NoConnection }
 
     /// <summary>
     /// The whole match: clock, owners, diplomacy, economy and armies. Knows nothing about Unity, so a server can run the same code.
@@ -17,7 +17,7 @@ namespace Game.Rules
         /// <summary>Game time until a captured province fully belongs to its new owner.</summary>
         public const double IntegrationTime = Day;
 
-        enum Job { Integration, Construction, Training, Arrival, Meeting, Round, Lapse, Fall, Flight, End, Nothing, Barrage, Sail, General, Research }
+        enum Job { Integration, Construction, Training, Arrival, Meeting, Round, Lapse, Fall, Flight, End, Nothing, Barrage, Sail, General, Research, Wave, Hold }
 
         struct Scheduled
         {
@@ -40,10 +40,11 @@ namespace Game.Rules
         public event Action<int> ProvinceIntegrated;
 
         /// <param name="seed">Decides which generals the countries may choose from.</param>
-        public World(int countryCount, ProvinceSpec[] provinces, IReadOnlyList<SeaLane> lanes = null, int seed = 0)
+        public World(int countryCount, ProvinceSpec[] provinces, IReadOnlyList<SeaLane> lanes = null, int seed = 0, Plan plan = null)
         {
             CountryCount = countryCount;
             this.seed = seed;
+            Plan = plan;
             int n = provinces.Length;
             owner = new int[n];
             core = new int[n];
@@ -56,14 +57,16 @@ namespace Game.Rules
             }
             relations = new Relation[countryCount, countryCount];
             fallen = new bool[countryCount];
+            calmUntil = new double[countryCount];
             InitResearch();
             InitEconomy(provinces);
             InitSea(lanes);
             InitFleets(lanes);
             InitAir();
             InitArmies();
-            Schedule(new Scheduled { at = Balance.MatchLength, job = Job.End });
+            Schedule(new Scheduled { at = EndsAt, job = Job.End });
             Schedule(new Scheduled { at = Hour, job = Job.Barrage });
+            InitPlan();
         }
 
         public int CountryCount { get; }
@@ -96,6 +99,7 @@ namespace Game.Rules
             if (now == next) return CommandResult.AlreadySo;
             if (now == Relation.Alliance && next == Relation.War) return CommandResult.AllianceInTheWay;
             if (now == Relation.War && next == Relation.Alliance) return CommandResult.WarInTheWay;
+            if (rehearsing) return CommandResult.Ok;
             relations[a, b] = relations[b, a] = next;
             DropOffers(o => o.from == a && o.to == b || o.from == b && o.to == a);
             ArmiesFollowRelations();
@@ -110,6 +114,14 @@ namespace Game.Rules
             int from = owner[province];
             if (from == by) return CommandResult.AlreadySo;
             if (relations[from, by] != Relation.War) return CommandResult.NotAtWar;
+            HandOver(province, by);
+            Judge(province, from, by);
+            return CommandResult.Ok;
+        }
+
+        void HandOver(int province, int by)
+        {
+            int from = owner[province];
             owner[province] = by;
             capturedAt[province] = Time;
             stamp[province]++;
@@ -118,8 +130,6 @@ namespace Game.Rules
             if (IsOccupied(province)) Schedule(new Scheduled { at = Time + IntegrationTime, province = province, stamp = stamp[province] });
             NoteTaking(province, from, by);
             ProvinceCaptured?.Invoke(province, from, by);
-            Judge(from, by);
-            return CommandResult.Ok;
         }
 
         /// <summary>Moves the clock and runs everything due on the way, in order. One long step equals many short ones.</summary>
@@ -171,10 +181,15 @@ namespace Game.Rules
             }
             else if (job.job == Job.Research) FinishResearch(p);
             else if (job.job == Job.Lapse) DropOffers(o => o.until <= Time);
-            else if (job.job == Job.Fall) Fall(p);
+            else if (job.job == Job.Fall) Fall(p, job.otherStamp);
             else if (job.job == Job.End)
             {
-                if (!Endless) Win(Largest());
+                if (!Endless) Win(Verdict());
+            }
+            else if (job.job == Job.Wave) Wave();
+            else if (job.job == Job.Hold)
+            {
+                if (HoldLeft(p) == 0) Win(p);
             }
             else if (job.job == Job.Construction)
             {

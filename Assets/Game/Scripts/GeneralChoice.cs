@@ -10,6 +10,8 @@ namespace Game
     public class GeneralChoice
     {
         const float K = FacePaint.K, FadeAt = .55f, GoneAt = .9f, FlySeconds = .6f, LookEvery = .3f;
+        /// <summary>How long it waits for the server.</summary>
+        const float PatienceSeconds = 6;
 
         class Card
         {
@@ -104,14 +106,17 @@ namespace Game
 
         void Choose(int index)
         {
-            if (chosen >= 0 || session.World.Choose(session.Player, cards[index].kind) != CommandResult.Ok) return;
+            if (chosen >= 0 || session.Order(Command.Choose(session.Player, cards[index].kind)) != CommandResult.Ok) return;
             chosen = index;
             chosenAt = Time.unscaledTime;
             flies = false;
-            Coming = session.World.GeneralsOf(session.Player)[^1];
+            Coming = Chosen();
             for (int i = 0; i < cards.Count; i++) cards[i].root.AddToClassList(i == index ? "general-card--on" : "general-card--off");
             sound.PlayOrder();
         }
+
+        /// <summary>The general that has been chosen, once he is there.</summary>
+        General Chosen() => session.World.GeneralsOf(session.Player).Find(g => g.Kind == cards[chosen].kind);
 
         void Go(float t)
         {
@@ -119,6 +124,17 @@ namespace Game
             card.picture.Set(new Look(Mood.Calm, Mood.Happy, Mathf.SmoothStep(0, 1, t / .28f)));
             if (t >= FadeAt) veil.AddToClassList("general-veil--out");
             if (t < GoneAt) return;
+            if (Coming == null)
+            {
+                Coming = Chosen();
+                if (Coming != null) chosenAt = Time.unscaledTime - GoneAt;
+                else if (t > GoneAt + PatienceSeconds)
+                {
+                    Close();
+                    chosen = -1;
+                }
+                return;
+            }
             if (!flies)
             {
                 flies = true;

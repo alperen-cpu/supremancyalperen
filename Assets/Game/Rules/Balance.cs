@@ -51,8 +51,29 @@ namespace Game.Rules
         public const int VictoryProvinces = 40;
         /// <summary>Game seconds per real second at normal speed.</summary>
         public const double ClockRate = 3;
+        /// <summary>The same in a quick match among friends: fifteen game days in two hours.</summary>
+        public const double QuickRate = 180;
+        /// <summary>Among friends: countries in one alliance, and game hours without a new war for whoever breaks one.</summary>
+        public const int PactSize = 3, OathHours = 24;
         /// <summary>Game time after which the largest country wins: five real days at normal speed.</summary>
         public const double MatchLength = 5 * ClockRate * World.Day;
+        // ---- Scenarios ----
+
+        /// <summary>Game time of a scenario in an hour of the quick clock.</summary>
+        public const double ShortMatch = 7.5 * World.Day;
+        /// <summary>Two blocs: provinces to win, out of 184.</summary>
+        public const int BlocGoal = 90;
+        /// <summary>Oil war: cities to hold, for how long, and the money each brings per game hour.</summary>
+        public const int OilGoal = 4;
+        public const double OilHold = World.Day, OilMoney = 150;
+        /// <summary>Last stand: when the first attack comes, the end of the seventh day, and capitals that must stand then.</summary>
+        public const double FirstWave = World.Day / 2, StandLength = 7 * World.Day - 8 * World.Hour;
+        public const int StrongholdsNeeded = 2;
+        public static int WaveInfantry(int wave) => 2 + 2 * wave;
+        public static int WaveTanks(int wave) => 1 + 3 * wave / 2;
+        /// <summary>Great war: planes in every capital at the start.</summary>
+        public const int GreatWarPlanes = 3, GreatWarFort = 3;
+
         /// <summary>Game time in which computer countries keep the peace.</summary>
         public const double QuietStart = World.Day;
         /// <summary>Share of its yield a province gives while occupied.</summary>
@@ -201,6 +222,8 @@ namespace Game.Rules
         public static double Fire(Unit from, Unit to, bool attacking) => (attacking ? attack : defence)[(int)from, (int)to];
 
         public static (int infantry, int tanks) StartingArmy(bool playable, bool capital) => !playable ? (2, 0) : capital ? (3, 1) : (1, 0);
+
+        public static (int infantry, int tanks) GreatWarArmy(bool playable, bool capital) => capital && playable ? (12, 4) : (1, 0);
 
         /// <summary>Income per game hour a playable country with a share of 1 starts with.</summary>
         public static double CountryIncome(Resource r) => countryIncome[(int)r];
