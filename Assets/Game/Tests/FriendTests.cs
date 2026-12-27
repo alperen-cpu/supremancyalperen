@@ -63,6 +63,7 @@ namespace Game.Tests
                 case 8: return Command.Answer(me, other, r.Next(3) > 0);
                 case 9: if (r.Next(6) == 0) return Command.Break(me, other); break;
                 case 10: if (w.Armies.Count > 0) return Command.Strike(me, province, w.Armies[r.Next(w.Armies.Count)], 1); break;
+                case 11: if (army != null) return Command.Recall(me, army.Id); break;
             }
             return army == null ? Command.War(me, other) : Command.Move(me, army, r.Next(w.ProvinceCount), null);
         }

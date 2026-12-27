@@ -232,7 +232,10 @@ namespace Game
         }
 
         /// <summary>Something heavy hits the ground.</summary>
-        public void Shake(float points) => shake = Mathf.Max(shake, points);
+        public void Shake(float points)
+        {
+            if (Visuals.Shake) shake = Mathf.Max(shake, points);
+        }
 
         static Vector2 Turn(Stage s, Vector2 v) => s.mirror ? new Vector2(-v.x, v.y) : v;
 

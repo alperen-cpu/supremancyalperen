@@ -8,13 +8,13 @@ using Random = UnityEngine.Random;
 namespace Game
 {
     /// <summary>
-    /// Flights seen from close up: jets circle along their way, dive on their target, drop bombs, meet air defence and
-    /// other planes. The rules have decided the strike before the first bomb falls; a jet goes down only when they took one.
+    /// Flights seen from close up: jets fly straight to their target, drop their bombs, turn once and fly home; on the way they
+    /// meet air defence and other planes. The rules have decided the strike before the first bomb falls; a jet goes down only when they took one.
     /// Lengths are in points, like those of <see cref="BattleEffects"/>.
     /// </summary>
     public class AirRaids
     {
-        enum Mode { Circle, Fight, Run, Leave }
+        enum Mode { Cruise, Fight, Run, Home, Leave }
 
         class Jet
         {
@@ -24,6 +24,9 @@ namespace Game
             /// <summary>Still growing to its full size after take-off.</summary>
             public bool small;
             public bool falling, placed;
+            /// <summary>What the raid did in the last picture, and how far this jet is still off its new place.</summary>
+            public Mode kind;
+            public Vector2 off;
             public Color tint;
             public SpriteRenderer body, shadow;
             /// <summary>Place in the formation, 0 for the leader.</summary>
@@ -35,17 +38,23 @@ namespace Game
             public Flight flight;
             public readonly List<Jet> jets = new(), guards = new();
             public Mode mode;
-            /// <summary>Where the formation flies; each jet follows this trace.</summary>
+            /// <summary>Where the leader is; the others follow the same way.</summary>
             public Vector2 at;
-            public float head, since, born, seen;
-            public readonly List<(float time, Vector2 at)> trace = new();
+            public float head, since;
+            /// <summary>Pictures since the match last told of it. Not seconds: a hitch must not send them away.</summary>
+            public int unseen;
+            /// <summary>Map units a second.</summary>
+            public float speed;
             /// <summary>How far the wingmen keep to the side.</summary>
             public float wide = 120;
-            /// <summary>Where the match has the flight.</summary>
-            public Vector2 middle, before;
-            public float pace;
+            /// <summary>Where the match has the flight, and the ends of the leg it is on.</summary>
+            public Vector2 middle, before, from, to;
+            /// <summary>The share of the leg behind it, and whether that leg leads away from a target.</summary>
+            public float share, pace;
+            public bool back;
             public int turn = 1;
-            public float radius = Radius;
+            /// <summary>Raids on the same way keep beside each other; in points to the right.</summary>
+            public float lane;
 
             // The strike.
             public bool struck, water, fired, dropped;
@@ -54,7 +63,8 @@ namespace Game
             public int losses, toPlanes, downed, flak;
             public float impact;
             public List<Vector2> way;
-            public float gone, length;
+            /// <summary>How far along the way, how far it is to the target, and to the end.</summary>
+            public float gone, length, whole;
         }
 
         class Bomb
@@ -76,8 +86,13 @@ namespace Game
             public bool burns;
         }
 
-        const float K = BattleEffects.Point, Speed = 530, Width = 205, High = 210, Radius = 225, Squeeze = .549f;
-        const float FightSeconds = 3.4f, TooFast = 1.2f;
+        const float K = BattleEffects.Point, Speed = 530, Width = 205, High = 210, Loop = 225, Squeeze = .549f;
+        /// <summary>One loop with the interceptors behind them.</summary>
+        const float FightSeconds = Mathf.PI * 2 * Loop / Speed, TooFast = 1.2f;
+        /// <summary>How far before the target they wait for the strike and are back on their way home after it; points, and the share of a short way.</summary>
+        const float Hold = 500, HoldShare = .45f;
+        /// <summary>Points a second, each second, and how close behind the leader the others fly.</summary>
+        const float Push = 700, Behind = 159;
         const int MostRaids = 4, MostMarks = 24;
 
         readonly GameArt art;
@@ -151,16 +166,20 @@ namespace Game
         }
 
         /// <summary>Tells where a flight is; it is shown when it is close to the middle of the screen and slow enough to be followed.</summary>
+        /// <param name="from">Where this leg began.</param>
         /// <param name="goal">Where it is flying to.</param>
+        /// <param name="share">How much of the leg is behind it.</param>
         /// <param name="lifting">It has just left a runway that is on the screen.</param>
-        public void Follow(Flight f, Vector2 at, Vector2 goal, float zoom, Vector2 eye, bool lifting)
+        public void Follow(Flight f, Vector2 at, Vector2 from, Vector2 goal, float share, float zoom, Vector2 eye, bool lifting)
         {
             var r = Of(f);
             if (r == null)
             {
                 if (!stages.Near || raids.Count >= MostRaids || (at - eye).magnitude > zoom * 2.2f) return;
                 r = Open(f, at, goal, f.Count);
-                float left = f.Phase == FlightPhase.Out || f.Target == null ? (float)world.ProgressOf(f) : 1;
+                Leg(r, from, goal, share);
+                r.at = Place(r);
+                float left = f.Phase == FlightPhase.Out || f.Target == null ? share : 1;
                 // Fresh from the runway it still has to climb.
                 if (left < .03f || lifting) foreach (var j in r.jets) j.height = 10;
                 if (lifting)
@@ -172,22 +191,42 @@ namespace Game
             float dt = Mathf.Max(Time.unscaledDeltaTime, .001f);
             r.pace = Mathf.Lerp(r.pace, (at - r.before).magnitude / dt, .2f);
             r.before = r.middle = at;
-            r.seen = Time.unscaledTime;
-            // Too quick to circle: leave it to its sign until it strikes.
-            if (r.mode == Mode.Circle && (r.pace > TooFast || (at - eye).magnitude > zoom * 2.8f)) Remove(r);
+            r.unseen = 0;
+            bool turned = Leg(r, from, goal, share);
+            // The target is gone or at peace: home without a strike.
+            if (turned && r.mode == Mode.Cruise) TurnHome(r, new List<Vector2> { r.at });
+            // Too quick to be followed: leave it to its sign until it strikes.
+            if (r.mode == Mode.Cruise && (r.pace > TooFast || (at - eye).magnitude > zoom * 2.8f)) Remove(r);
+        }
+
+        /// <summary>Tells a raid its way; true when it has just turned back from its target.</summary>
+        static bool Leg(Raid r, Vector2 from, Vector2 goal, float share)
+        {
+            bool back = r.flight.Phase == FlightPhase.Back && r.flight.Target != null, turned = back && !r.back;
+            (r.from, r.to, r.share, r.back) = (from, goal, share, back);
+            return turned;
+        }
+
+        /// <summary>Where a raid under way is shown: on the straight line, but short of its target until the bombs fall.</summary>
+        static Vector2 Place(Raid r)
+        {
+            var way = r.to - r.from;
+            float length = way.magnitude, hold = Mathf.Min(Hold * K, length * HoldShare);
+            if (length < .001f) return r.to;
+            way /= length;
+            float far = r.back ? hold + r.share * (length - hold) : r.flight.Target != null ? r.share * (length - hold) : r.share * length;
+            float aside = r.lane * K * Mathf.Clamp01(far / (300 * K)) * Mathf.Clamp01((length - far) / (300 * K)) * (r.back ? -1 : 1);
+            return r.from + way * far - Left(way) * aside;
         }
 
         Raid Open(Flight f, Vector2 at, Vector2 goal, int count)
         {
             var way = goal - at;
-            var r = new Raid { flight = f, at = at, middle = at, before = at, head = way.sqrMagnitude > .001f ? Angle(way) : 0, since = Time.unscaledTime, born = Time.unscaledTime, turn = f.Base % 2 == 0 ? 1 : -1 };
-            // Raids in the same air circle at their own distance and against each other.
-            foreach (var other in raids)
-            {
-                if ((other.middle - at).magnitude > Radius * 3 * K || other.radius != r.radius) continue;
-                r.radius += 85;
-                r.turn = -other.turn;
-            }
+            var r = new Raid { flight = f, at = at, middle = at, before = at, head = way.sqrMagnitude > .001f ? Angle(way) : 0, since = Time.unscaledTime, turn = f.Base % 2 == 0 ? 1 : -1 };
+            // Raids in the same air fly beside each other.
+            int near = 0;
+            foreach (var other in raids) if (other.flight.Base == f.Base && (other.middle - at).magnitude < 700 * K) near++;
+            r.lane = near == 0 ? 0 : (near % 2 == 0 ? -1 : 1) * 190 * ((near + 1) / 2);
             for (int i = 0; i < Mathf.Min(3, count); i++) r.jets.Add(Make(Tint(f.Owner), i));
             raids.Add(r);
             return r;
@@ -218,8 +257,11 @@ namespace Game
                 var back = (from - at).sqrMagnitude > .01f ? (from - at).normalized : new Vector2(-.6f, .8f);
                 r.at = r.middle = r.before = at + back * (1000 * K);
                 r.head = Angle(-back);
+                r.speed = Speed * K;
             }
             r.struck = true;
+            r.back = true;
+            (r.from, r.to, r.share) = (at, from, 0);
             r.target = target;
             r.water = target.IsFleet || world.AtSea(target);
             r.aim = Spot(target, Unit.Tank);
@@ -238,7 +280,17 @@ namespace Game
         /// <summary>Planes of the defender take off and get behind the raid.</summary>
         void Scramble(Raid r)
         {
+            // One loop to the side that ends where it began, then on to the target.
             Go(r, Mode.Fight);
+            r.speed = Speed * K;
+            Vector2 way = Way(r.head), side = Left(way) * r.turn;
+            var loop = new List<Vector2>();
+            for (int i = 0; i <= 40; i++)
+            {
+                float a = i * Mathf.PI / 20;
+                loop.Add(r.at + (way * Mathf.Sin(a) + side * (1 - Mathf.Cos(a))) * (Loop * K));
+            }
+            Take(r, loop);
             r.impact = Time.unscaledTime + FightSeconds + 2.2f;
             int owner = world.OwnerOf(r.target.From), count = Mathf.Min(2, r.flight.Met);
             for (int i = 0; i < count; i++)
@@ -256,8 +308,8 @@ namespace Game
                     for (int i = 0; i < 6; i++)
                         Later(r, i * .045f, () =>
                         {
-                            Vector2 way = Way(g.head), nose = Seen(g) + way * (70 * K), side = Left(way);
-                            effects.Tracer(nose, nose + way * (Random.Range(300, 360) * K) + side * (Random.Range(-16, 16) * K), true);
+                            Vector2 ahead = Way(g.head), nose = Seen(g) + ahead * (70 * K);
+                            effects.Tracer(nose, nose + ahead * (Random.Range(300, 360) * K) + Left(ahead) * (Random.Range(-16, 16) * K), true);
                             effects.Flash(nose, 26, .04f);
                         });
                     Heard?.Invoke(BattleSound.Rifle, g.at);
@@ -281,38 +333,33 @@ namespace Game
                 });
         }
 
-        /// <summary>A wide turn away from the target and back over it.</summary>
+        /// <summary>Straight over the target. Only when it is too close for that they swing out first.</summary>
         void Dive(Raid r)
         {
-            Go(r, Mode.Run);
             foreach (var g in r.guards) g.slot = -1;
             Vector2 from = r.at, rel = from - r.aim;
-            r.way = new List<Vector2>();
-            if (rel.magnitude > 700 * K) r.way.Add(from);
+            var way = new List<Vector2>();
+            if (rel.magnitude > 280 * K) way.Add(from);
             else
             {
                 float side = Mathf.Sign(Way(r.head).x * -rel.y + Way(r.head).y * rel.x + .0001f);
                 var gate = r.aim + (rel.sqrMagnitude > .01f ? (Vector2)(Quaternion.Euler(0, 0, side * 50) * rel.normalized) : -Way(r.head)) * (470 * K);
-                Vector2 a = from + Way(r.head) * (300 * K), b = gate + (gate - r.aim).normalized * (240 * K);
-                for (int i = 0; i <= 20; i++)
-                {
-                    float t = i / 20f, u = 1 - t;
-                    r.way.Add(u * u * u * from + 3 * u * u * t * a + 3 * u * t * t * b + t * t * t * gate);
-                }
+                Bend(way, from, Way(r.head) * (300 * K), gate, (r.aim - gate).normalized * (240 * K));
             }
-            var last = (r.aim - r.way[^1]).normalized;
-            r.way.Add(r.aim);
-            r.length = 0;
-            for (int i = 1; i < r.way.Count; i++) r.length += (r.way[i] - r.way[i - 1]).magnitude;
-            r.way.Add(r.aim + last * (1500 * K));
-            r.gone = 0;
+            way.Add(r.aim);
+            Go(r, Mode.Run);
+            r.length = Length(way);
+            // Fast enough for the bombs to reach the target.
+            r.speed = Mathf.Max(r.speed, (r.length < 430 * K ? Speed : 200) * K);
+            float arrives = Arrival(r);
+            TurnHome(r, way);
             // The second bomb of the leader is the one that counts.
-            r.impact = Time.unscaledTime + r.length / (Speed * K) + .34f;
+            r.impact = Time.unscaledTime + arrives + .34f;
             int falls = Mathf.Min(r.losses - r.toPlanes, Alive(r.jets));
             if (r.flak == 0) return;
             stages.Watch(r.target, Sky(r), false);
             // The missiles have to be there before the bombs are.
-            float first = Mathf.Max(0, r.length / (Speed * K) - 1.55f);
+            float first = Mathf.Max(0, arrives - 1.55f);
             bool all = r.flight.Count == 0;
             for (int k = 0; k < falls; k++)
             {
@@ -326,6 +373,57 @@ namespace Game
             if (all) return;
             Later(r, first + .1f + falls * .2f, () => Hunt(Battery(r), Up(r), null, 200, .15f, 5));
             Later(r, first + .45f, () => Flare(r, 5));
+        }
+
+        /// <summary>Adds what is left to do to a way: a little past the target, one turn, and back onto the line home.</summary>
+        void TurnHome(Raid r, List<Vector2> way)
+        {
+            var last = way.Count > 1 ? (way[^1] - way[^2]).normalized : Way(r.head);
+            var past = way[^1] + last * ((way.Count > 1 ? 260 : 60) * K);
+            r.back = true;
+            var goal = Place(r);
+            var home = (r.to - r.from).sqrMagnitude > .001f ? (r.to - r.from).normalized : -last;
+            // To the side on which the way home lies.
+            var side = Left(last);
+            float lies = Vector2.Dot(goal - past, side);
+            if (Mathf.Abs(lies) > 20 * K ? lies < 0 : r.turn < 0) side = -side;
+            const float round = 150;
+            for (int i = 0; i <= 14; i++)
+            {
+                float a = i * Mathf.PI / 14;
+                way.Add(past + (last * Mathf.Sin(a) + side * (1 - Mathf.Cos(a))) * (round * K));
+            }
+            var from = way[^1];
+            float far = (goal - from).magnitude * .45f;
+            Bend(way, from, -last * far, goal, home * far);
+            if (r.mode != Mode.Run) Go(r, Mode.Home);
+            Take(r, way);
+        }
+
+        /// <summary>A soft curve that leaves and arrives in these directions.</summary>
+        static void Bend(List<Vector2> way, Vector2 from, Vector2 leave, Vector2 to, Vector2 arrive)
+        {
+            for (int i = 0; i <= 20; i++)
+            {
+                float t = i / 20f, u = 1 - t;
+                way.Add(u * u * u * from + 3 * u * u * t * (from + leave) + 3 * u * t * t * (to - arrive) + t * t * t * to);
+            }
+        }
+
+        static float Length(List<Vector2> way)
+        {
+            float sum = 0;
+            for (int i = 1; i < way.Count; i++) sum += (way[i] - way[i - 1]).magnitude;
+            return sum;
+        }
+
+        static void Take(Raid r, List<Vector2> way) => (r.way, r.gone, r.whole) = (way, 0, Length(way));
+
+        /// <summary>Seconds to the end of <see cref="Raid.length"/> while they gather speed.</summary>
+        static float Arrival(Raid r)
+        {
+            float most = Speed * K, push = Push * K, wait = (most - r.speed) / push, gone = (most + r.speed) / 2 * wait;
+            return gone < r.length ? wait + (r.length - gone) / most : (Mathf.Sqrt(r.speed * r.speed + 2 * push * r.length) - r.speed) / push;
         }
 
         Vector2 Battery(Raid r) => stages.Watch(r.target, Sky(r), true) ?? (r.target.Alive ? Spot(r.target, Unit.AirDefence) + new Vector2(0, 50) * K : r.aim + new Vector2(0, 40) * K);
@@ -447,46 +545,48 @@ namespace Game
 
         void Move(Raid r, float now, float dt)
         {
-            float speed = Speed * K;
             var f = r.flight;
+            r.unseen++;
             bool flying = f.Alive && f.Phase != FlightPhase.Rearming;
             switch (r.mode)
             {
-                case Mode.Circle:
-                case Mode.Fight:
-                    var centre = r.mode == Mode.Fight ? r.aim : r.middle;
-                    var rel = r.at - centre;
-                    float inward = Mathf.Clamp((rel.magnitude / (r.radius * K) - 1) * 1.3f, -1.2f, 1.5f);
-                    float want = Angle(rel) + r.turn * (Mathf.PI / 2 + inward);
-                    r.head = Turn(r.head, want, 3.1f * dt);
-                    speed = Mathf.Max(speed, r.pace * 1.15f);
-                    r.at += Way(r.head) * (speed * dt);
-                    if (r.mode == Mode.Fight && now - r.since > FightSeconds) Dive(r);
-                    if (r.mode == Mode.Circle && (!flying || now - r.seen > .5f)) Go(r, Mode.Leave);
+                case Mode.Cruise:
+                    // Straight on, as far as the match has it; never backwards.
+                    Vector2 way = (r.to - r.from).normalized, rest = Place(r) - r.at;
+                    if (Vector2.Dot(rest, way) < 0) rest -= way * Vector2.Dot(rest, way);
+                    r.at += Vector2.ClampMagnitude(rest * (1 - Mathf.Exp(-3 * dt)), Speed * K * dt);
+                    if (way != Vector2.zero) r.head = Turn(r.head, Angle(way), 2.2f * dt);
+                    r.speed = Mathf.Lerp(r.speed, r.pace, 1 - Mathf.Exp(-3 * dt));
+                    if (!flying || r.unseen > 5) Go(r, Mode.Leave);
                     break;
-                case Mode.Run:
-                    r.gone += speed * dt;
+                case Mode.Leave:
+                    r.at += Way(r.head) * (Speed * .4f * K * dt);
+                    break;
+                default:
+                    // Slower again where they are back on the line.
+                    float most = r.mode == Mode.Fight ? Speed : Mathf.Min(Speed, 50 + Mathf.Sqrt(Mathf.Max(0, 2 * Push * (r.whole - r.gone) / K)));
+                    r.speed = Mathf.Min(r.speed + Push * K * dt, most * K);
+                    r.gone += r.speed * dt;
                     var at = Along(r.way, r.gone);
                     if ((at - r.at).sqrMagnitude > 1e-8f) r.head = Angle(at - r.at);
                     r.at = at;
-                    if (!r.dropped && r.gone > r.length - 340 * K) Drop(r);
-                    if (r.gone < r.length + 330 * K) break;
-                    // Home: slow clocks let it be followed on, fast ones have landed it already.
+                    if (r.mode == Mode.Run && !r.dropped && r.gone > r.length - 340 * K) Drop(r);
+                    if (r.gone < r.whole) break;
+                    if (r.mode == Mode.Fight)
+                    {
+                        Dive(r);
+                        break;
+                    }
                     r.struck = false;
-                    Go(r, flying && r.pace <= TooFast && Alive(r.jets) > 0 ? Mode.Circle : Mode.Leave);
-                    break;
-                default:
-                    r.at += Way(r.head) * (speed * dt);
+                    Go(r, flying && r.pace <= TooFast && Alive(r.jets) > 0 ? Mode.Cruise : Mode.Leave);
                     break;
             }
-            r.trace.Add((now, r.at));
-            while (r.trace.Count > 2 && now - r.trace[1].time > 2) r.trace.RemoveAt(0);
 
             bool leaves = r.mode == Mode.Leave;
             // They close up for the run, so that the bombs fall together.
             r.wide = Mathf.MoveTowards(r.wide, r.mode == Mode.Run && r.gone < r.length ? 66 : 120, 45 * dt);
             // Planes that are left but not shown take the places of the fallen.
-            if (r.mode == Mode.Circle && !r.struck)
+            if (r.mode == Mode.Cruise && !r.struck)
             {
                 int most = Mathf.Min(3, f.Count);
                 for (int slot = 0; slot < most; slot++) if (!r.jets.Exists(j => j.slot == slot)) r.jets.Add(Make(Tint(f.Owner), slot));
@@ -495,8 +595,9 @@ namespace Game
             for (int i = r.jets.Count - 1; i >= 0; i--)
             {
                 var j = r.jets[i];
-                if (!j.falling && j.slot >= 0) Form(r, j, j.slot == 0 ? 0 : .3f, j.slot == 0 ? 0 : j.slot == 1 ? r.wide : -r.wide, now, 1);
-                if (Fly(j, dt, leaves || j.slot < 0)) continue;
+                if (!j.falling && j.slot >= 0) Form(r, j, j.slot == 0 ? 0 : Behind, j.slot == 0 ? 0 : j.slot == 1 ? r.wide : -r.wide, 1);
+                if (leaves && !j.falling && j.speed.magnitude < 200 * K) j.speed = Way(j.head) * (200 * K);
+                if (Fly(j, dt, leaves || j.slot < 0, r.mode == Mode.Cruise, r.head)) continue;
                 r.jets.RemoveAt(i);
             }
             for (int i = r.guards.Count - 1; i >= 0; i--)
@@ -505,35 +606,39 @@ namespace Game
                 if (!g.falling && r.mode == Mode.Fight)
                 {
                     float t = now - r.since, close = Mathf.SmoothStep(0, 1, t / 1.5f);
-                    Form(r, g, Mathf.Lerp(1.7f, .55f, close) + (g.slot - 3) * .2f, (g.slot - 3) * 70, now, Mathf.SmoothStep(0, 1, t / 1.3f));
+                    Form(r, g, (Mathf.Lerp(1.7f, .55f, close) + (g.slot - 3) * .2f) * Speed, (g.slot - 3) * 70, Mathf.SmoothStep(0, 1, t / 1.3f));
                     g.height = Mathf.Lerp(8, High - 10, Mathf.SmoothStep(0, 1, t / 1.2f));
                 }
-                if (Fly(g, dt, r.mode != Mode.Fight)) continue;
+                if (Fly(g, dt, r.mode != Mode.Fight, false)) continue;
                 r.guards.RemoveAt(i);
             }
-            if (r.jets.Count == 0 && r.guards.Count == 0 || !flying && r.mode == Mode.Circle && r.jets.Count == 0) Remove(r);
+            if (r.jets.Count == 0 && r.guards.Count == 0 || !flying && r.mode == Mode.Cruise && r.jets.Count == 0) Remove(r);
         }
 
-        /// <summary>Puts a jet where the formation was a moment ago, to one side of it.</summary>
-        void Form(Raid r, Jet j, float lag, float side, float now, float share)
+        /// <summary>Puts a jet some way behind the leader, on the same way, and to one side of it.</summary>
+        void Form(Raid r, Jet j, float behind, float side, float share)
         {
-            Vector2 a = At(r, now - lag), b = At(r, now - lag - .06f), way = a - b;
-            if (r.trace.Count < 3 || way.sqrMagnitude < 1e-8f) way = Way(r.head);
-            // Before the formation has a trace, the others hang behind it.
-            var goal = a + Left(way.normalized) * (side * K) - (now - lag < r.trace[0].time ? way.normalized * ((r.trace[0].time - now + lag) * Speed * K) : Vector2.zero);
+            Vector2 a = Trail(r, behind), b = Trail(r, behind + 30), way = (a - b).normalized;
+            var goal = a + Left(way) * (side * K);
+            // In the still air of a long way they never stand quite still.
+            if (r.mode == Mode.Cruise)
+            {
+                float t = Time.unscaledTime * .9f + j.slot * 2.1f;
+                goal += way * (Mathf.Sin(t) * 9 * K) + Left(way) * (Mathf.Sin(t * .63f + 1) * 7 * K);
+            }
             j.last = j.at;
+            // From one kind of flight to the next without a jump.
+            if (j.kind != r.mode) (j.kind, j.off) = (r.mode, j.placed ? j.at - goal : Vector2.zero);
+            j.off *= Mathf.Exp(-2.5f * Time.unscaledDeltaTime);
+            goal += j.off;
             j.at = !j.placed || share >= 1 ? goal : Vector2.Lerp(j.at, goal, 1 - Mathf.Exp(-16 * share * Time.unscaledDeltaTime));
             if (!j.placed && share < 1) j.at = r.city;
             if (!j.placed) (j.last, j.head) = (j.at, r.head);
             j.placed = true;
         }
 
-        static Vector2 At(Raid r, float time)
-        {
-            for (int i = r.trace.Count - 1; i > 0; i--)
-                if (r.trace[i - 1].time <= time) return Vector2.LerpUnclamped(r.trace[i - 1].at, r.trace[i].at, Mathf.InverseLerp(r.trace[i - 1].time, r.trace[i].time, time));
-            return r.trace[0].at;
-        }
+        /// <summary>A point so far behind the leader.</summary>
+        static Vector2 Trail(Raid r, float points) => r.mode is Mode.Cruise or Mode.Leave ? r.at - Way(r.head) * (points * K) : Along(r.way, r.gone - points * K);
 
         static Vector2 Along(List<Vector2> way, float far)
         {
@@ -549,7 +654,7 @@ namespace Game
         static float Turn(float from, float to, float most) => Mathf.MoveTowardsAngle(from * Mathf.Rad2Deg, to * Mathf.Rad2Deg, most * Mathf.Rad2Deg) * Mathf.Deg2Rad;
 
         /// <summary>Moves on and draws one jet; false when it is gone.</summary>
-        bool Fly(Jet j, float dt, bool leaves)
+        bool Fly(Jet j, float dt, bool leaves, bool cruise, float heading = 0)
         {
             if (j.falling)
             {
@@ -573,6 +678,17 @@ namespace Game
             else
             {
                 if (leaves || !j.placed) j.at += j.speed * dt;
+                else if (cruise)
+                {
+                    // Too slow on the map to tell its heading from its steps.
+                    float turn = Mathf.DeltaAngle(j.head * Mathf.Rad2Deg, heading * Mathf.Rad2Deg);
+                    j.head = Turn(j.head, heading, 2.2f * dt);
+                    j.speed = Way(j.head) * (Speed * .4f * K);
+                    j.bank = Mathf.Lerp(j.bank, Mathf.Clamp(turn * .03f, -1, 1), 1 - Mathf.Exp(-4 * dt));
+                    // The wind shows how fast they really are.
+                    if (j.alpha > .5f && Random.value < dt * 26)
+                        for (int s = -1; s < 2; s += 2) effects.Streak(Seen(j) - Way(j.head) * (Width * .3f * K) + Vector2.Scale(Left(Way(j.head)), new Vector2(.05f, .04f)) * (s * Width * K), -Way(j.head) * 190, 15, .85f, .34f);
+                }
                 else
                 {
                     var step = j.at - j.last;

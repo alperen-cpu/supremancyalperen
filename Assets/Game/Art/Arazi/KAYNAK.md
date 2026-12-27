@@ -8,3 +8,4 @@
 - `doku.png`: 4 birimde döşenir; kırmızı pütür, yeşil sırt, mavi ağaç, saydamlık iri leke
 - `tarla.png`: 4 birimde döşenir
 - `iz.png`: savaşın yaktığı toprak
+- `deniz.png`: kıyıya uzaklık, `arazi.png` ile aynı kare; `dalga.png`: döşenen dalga. İkisini `Tools/MapBake/deniz.py` haritadan ve hesapla çizer, kaynakları yok.

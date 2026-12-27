@@ -16,7 +16,6 @@ namespace Game
         [SerializeField] Camera cam;
         [SerializeField] GameArt art;
         [SerializeField] Color sea = new(.10f, .19f, .27f);
-        [SerializeField] Color shallow = new(.20f, .36f, .45f);
         [SerializeField] Color outside = new(.24f, .26f, .27f);
         [SerializeField, Tooltip("Şehir adları bu yakınlıkta görünür")] float cityLabelZoom = 6f;
         [SerializeField, Tooltip("Başkent adları bu yakınlıkta görünür")] float capitalLabelZoom = 11f;
@@ -64,7 +63,7 @@ namespace Game
             cam.allowHDR = false;
             art.Terrain.Load();
             BuildLand();
-            borders = new MapBorders(Data, draw, wireShader, art.Terrain, colors, sea, shallow);
+            borders = new MapBorders(Data, draw, wireShader, art.Terrain, colors);
             roads = new Roads(Data, draw, landMask);
             selectMaterial = draw.Fill(new Color(1, 1, 1, .25f), 0, 0);
             selectFill = draw.Add("Seçim", null, selectMaterial, MapDraw.OrderSelect);
@@ -171,7 +170,7 @@ namespace Game
             // The sea is drawn, too, so that it grows dark at night.
             var water = new Mesh { name = "Deniz", vertices = new[] { new Vector3(-SeaSize, -SeaSize), new Vector3(-SeaSize, SeaSize), new Vector3(SeaSize, SeaSize), new Vector3(SeaSize, -SeaSize) }, triangles = new[] { 0, 1, 2, 0, 2, 3 } };
             water.RecalculateBounds();
-            draw.Add("Deniz", water, MapDraw.Ground(draw.Fill(sea, 0, 0)), MapDraw.OrderShore - 1);
+            draw.Add("Deniz", water, art.Terrain.Sea(), MapDraw.OrderShore - 1);
             landMask = new LandMask(Data);
             draw.Add("Harita dışı", MapMeshes.Fill("Harita dışı", Data.backVerts, Data.backTris), art.Terrain.Land(Color.Lerp(Color.black, outside, .42f), 0, false), MapDraw.OrderOutside);
 
@@ -287,7 +286,7 @@ namespace Game
             shells.Tick(zoom, armies.Selected);
             arrow.Tick(zoom);
             oil?.Tick(zoom);
-            if (clock is { } now && !AlwaysDay) night.Tick(now.hours, now.speed, armies.Stages.Near);
+            if (clock is { } now && !AlwaysDay && Visuals.Night) night.Tick(now.hours, now.speed, armies.Stages.Near);
             else night.Off();
             if (Mathf.Approximately(zoom, lastZoom)) return;
             lastZoom = zoom;
@@ -374,7 +373,10 @@ namespace Game
         public Cities Cities => cities;
         public Army ArmyAt(Vector2 point) => armies.At(point);
         /// <summary>The province whose planes are drawn here, or -1.</summary>
-        public int PlanesAt(Vector2 point) => labels.PlanesAt(point);
+        /// <param name="reach">Map units a finger may be off its picture.</param>
+        public int PlanesAt(Vector2 point, float reach = 0) => labels.PlanesAt(point, reach);
+        /// <summary>The player's planes in the air at this point, or null.</summary>
+        public Flight FlightAt(Vector2 point, float reach) => flights.At(point, reach, out _);
         public Vector2? PlanesOf(int province) => labels.PlanesOf(province);
         /// <summary>The arrow of an order that is being dragged.</summary>
         public OrderArrow Arrow => arrow;

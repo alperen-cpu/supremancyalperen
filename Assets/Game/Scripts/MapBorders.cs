@@ -34,22 +34,19 @@ namespace Game
         readonly Layers all;
         readonly Dictionary<Conquest, (Layers old, Layers next)> spreading = new();
 
-        public MapBorders(MapData data, MapDraw draw, Shader wireShader, TerrainArt terrain, Color[] colors, Color sea, Color shallow)
+        public MapBorders(MapData data, MapDraw draw, Shader wireShader, TerrainArt terrain, Color[] colors)
         {
             this.data = data;
             this.draw = draw;
             this.colors = colors;
             wirePaths = new float[data.borders.Length][];
 
-            var shore = new StripBuilder();
             var coast = new StripBuilder();
             foreach (var b in data.borders)
             {
                 if (b.b != -1) continue;
-                shore.Add(StripBuilder.Subdivide(b.p, .06f), 0, 1, false, 24);
                 coast.Add(b.p, -1, 1, false);
             }
-            draw.Add("Sığ su", shore.Build("Sığ su"), MapDraw.Ground(draw.Line(shallow, sea, .45f, 0, 1, 0, BlendOp.Max)), MapDraw.OrderShore);
             draw.Add("Kıyılar", coast.Build("Kıyı"), MapDraw.Ground(draw.Line(new Color(.05f, .08f, .1f, .9f), .008f, .9f)), MapDraw.OrderCountry);
 
             tintMaterials = new Material[colors.Length];

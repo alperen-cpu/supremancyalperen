@@ -81,6 +81,7 @@ Label { padding: 0; margin: 0; }
 .tab { flex-direction: row; align-items: center; height: 54px; margin: 0 4px 0 0; padding: 0 16px 0 8px; background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .tab--active { background-image: url("Metal/sari.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .tab--active .action-text { color: rgb(28, 22, 10); }
+.back-icon { width: 28px; height: 28px; margin: 0 9px 0 4px; color: rgb(238, 196, 104); }
 .tab-icon { width: 38px; height: 38px; margin-right: 6px; }
 .tiles { flex-direction: row; margin-top: 8px; }
 .cost { flex-direction: row; align-items: center; }
@@ -201,6 +202,9 @@ Label { padding: 0; margin: 0; }
 .page-head { flex-direction: row; align-items: center; justify-content: space-between; }
 .levels { flex-direction: row; margin-bottom: 14px; }
 .level { width: 160px; height: 62px; margin: 0 0 0 8px; padding: 0; font-size: 22px; color: rgb(226, 224, 210); background-image: none; background-color: rgba(16, 23, 29, 0.96); border-width: 0; border-radius: 0; }
+.option { flex-direction: row; align-items: center; margin: 5px 0; }
+.option-name { flex-grow: 1; font-size: 26px; }
+.option-button { width: 112px; height: 58px; margin: 0 0 0 8px; padding: 0; font-size: 22px; color: rgb(226, 224, 210); background-image: none; background-color: rgb(42, 52, 60); border-width: 0; border-radius: 0; }
 .level--on { color: rgb(21, 17, 10); background-color: rgb(227, 169, 47); }
 .result-title { font-size: 84px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); letter-spacing: 5px; color: rgb(238, 196, 104); text-shadow: 0 4px 10px rgba(0, 0, 0, 0.9); }
 .result-flag { width: 128px; height: 96px; }
@@ -346,9 +350,10 @@ Label { padding: 0; margin: 0; }
 .wide #menuMain { width: auto; margin: 8px -11px 14px -49px; }
 .wide.tablet #menuMain { margin: 8px 0 14px -16px; }
 .wide .home-top { flex-direction: row-reverse; justify-content: space-between; align-items: flex-start; }
-.logo { width: 100%; height: 118px; margin-top: 26px; background-image: url("../Art/Giris/logo.png"); -unity-background-scale-mode: scale-to-fit; }
-.wide .logo { width: 667px; height: 104px; margin-top: 2px; }
-.wide.tablet .logo { width: 560px; }
+.logo { width: 100%; height: 270px; margin-top: 10px; background-image: url("../Art/Giris/logo.png"); -unity-background-scale-mode: scale-to-fit; }
+.tablet .logo { height: 236px; margin-top: -86px; }
+.wide .logo { width: 430px; height: 256px; margin: -14px 0 0 -10px; }
+.wide.tablet .logo { width: 430px; margin-top: -6px; }
 .home-bar { flex-direction: row; }
 .metal { height: 93px; margin: 0; padding: 0; color: rgb(243, 239, 226); background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; transition-property: scale; transition-duration: 0.1s; }
 .metal:hover { -unity-background-image-tint-color: rgb(225, 225, 210); }

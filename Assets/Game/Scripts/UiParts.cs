@@ -31,7 +31,77 @@ namespace Game
             return label;
         }
 
+        /// <summary>The closing cross. Drawn, because the game's font has no such letter and phones show "?" for it.</summary>
+        public static Button Cross(Button button)
+        {
+            button.text = "";
+            button.Add(new CrossIcon());
+            return button;
+        }
+
         public static void Show(VisualElement e, bool visible) => e.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+    }
+
+    /// <summary>A cross in the middle of its button, as big as the button's letters.</summary>
+    public class CrossIcon : VisualElement
+    {
+        public CrossIcon()
+        {
+            pickingMode = PickingMode.Ignore;
+            style.position = Position.Absolute;
+            style.left = style.top = style.right = style.bottom = 0;
+            generateVisualContent += Draw;
+        }
+
+        void Draw(MeshGenerationContext context)
+        {
+            var p = context.painter2D;
+            Vector2 c = contentRect.center;
+            float a = resolvedStyle.fontSize * .34f;
+            p.strokeColor = resolvedStyle.color;
+            p.lineWidth = resolvedStyle.fontSize * .14f;
+            p.lineCap = LineCap.Round;
+            p.BeginPath();
+            p.MoveTo(c + new Vector2(-a, -a));
+            p.LineTo(c + new Vector2(a, a));
+            p.MoveTo(c + new Vector2(a, -a));
+            p.LineTo(c + new Vector2(-a, a));
+            p.Stroke();
+        }
+    }
+
+    /// <summary>An arrow that turns back.</summary>
+    public class BackIcon : VisualElement
+    {
+        public BackIcon()
+        {
+            pickingMode = PickingMode.Ignore;
+            AddToClassList("back-icon");
+            generateVisualContent += Draw;
+        }
+
+        void Draw(MeshGenerationContext context)
+        {
+            var p = context.painter2D;
+            var box = contentRect;
+            float u = box.height / 24;
+            Vector2 At(float x, float y) => new(box.x + x * u, box.y + y * u);
+            p.strokeColor = p.fillColor = resolvedStyle.color;
+            p.lineWidth = 3 * u;
+            p.lineCap = LineCap.Round;
+            p.BeginPath();
+            p.MoveTo(At(6, 19));
+            p.LineTo(At(14.5f, 19));
+            p.Arc(At(14.5f, 13.5f), 5.5f * u, 90, -90, ArcDirection.CounterClockwise);
+            p.LineTo(At(9, 8));
+            p.Stroke();
+            p.BeginPath();
+            p.MoveTo(At(2, 8));
+            p.LineTo(At(9.5f, 2.5f));
+            p.LineTo(At(9.5f, 13.5f));
+            p.ClosePath();
+            p.Fill();
+        }
     }
 
     /// <summary>Pause bars, or one to three play arrows.</summary>

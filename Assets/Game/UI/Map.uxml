@@ -24,13 +24,13 @@
                 <ui:Label text="Sıralama" class="title" />
                 <ui:Label name="rankingTime" class="hint" />
                 <ui:VisualElement name="rankingList" />
-                <ui:Button name="rankingClose" text="✕" class="close" />
+                <ui:Button name="rankingClose" class="close" />
             </ui:VisualElement>
             <ui:VisualElement name="budget" class="sheet budget">
                 <ui:Label text="Saatlik para" class="title" />
                 <ui:VisualElement name="budgetRows" />
                 <ui:Label name="budgetHint" class="hint" />
-                <ui:Button name="budgetClose" text="✕" class="close" />
+                <ui:Button name="budgetClose" class="close" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="card" class="card">
@@ -53,7 +53,7 @@
                 <ui:Button name="allianceButton" class="action action--alliance"><ui:Label text="İttifak" class="action-text" /></ui:Button>
                 <ui:Button name="peaceButton" class="action"><ui:Label text="Barış" class="action-text" /></ui:Button>
             </ui:VisualElement>
-            <ui:Button name="closeButton" text="✕" class="close" />
+            <ui:Button name="closeButton" class="close" />
         </ui:VisualElement>
         <ui:VisualElement name="armyCard" class="card card--army">
             <ui:VisualElement class="head" picking-mode="Ignore">
@@ -62,6 +62,7 @@
                     <ui:Label name="armyTitle" class="title" />
                     <ui:Label name="armySide" class="side" />
                 </ui:VisualElement>
+                <ui:Button name="armyRecall" class="tab army-province"><ui:Label name="armyRecallText" text="Geri çağır" class="action-text" /></ui:Button>
                 <ui:Button name="armyProvince" class="tab army-province"><ui:Label text="Eyalet" class="action-text" /></ui:Button>
             </ui:VisualElement>
             <ui:VisualElement class="order">
@@ -74,19 +75,20 @@
             <ui:VisualElement name="armyRoad" class="order" />
             <ui:VisualElement name="armyUnits" class="tiles" />
             <ui:Label name="armyHint" class="hint" />
-            <ui:Button name="armyClose" text="✕" class="close" />
+            <ui:Button name="armyClose" class="close" />
         </ui:VisualElement>
         <ui:VisualElement name="airCard" class="card card--army">
             <ui:VisualElement class="head" picking-mode="Ignore">
                 <ui:VisualElement class="names">
                     <ui:Label name="airTitle" class="title" />
-                    <ui:Label text="Hava üssü" class="side" />
+                    <ui:Label name="airSide" class="side" />
                 </ui:VisualElement>
+                <ui:Button name="airRecall" class="tab army-province"><ui:Label text="Geri çağır" class="action-text" /></ui:Button>
             </ui:VisualElement>
             <ui:VisualElement name="airUnits" class="tiles" />
             <ui:VisualElement name="airRearm" class="order" />
-            <ui:Label text="Vurmak için düşman orduya, taşımak için halkalı üssüne dokun" class="hint" />
-            <ui:Button name="airClose" text="✕" class="close" />
+            <ui:Label name="airHint" class="hint" />
+            <ui:Button name="airClose" class="close" />
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="menu" class="menu">
@@ -104,7 +106,7 @@
                         <ui:Button name="helpButton" text="?" class="metal home-round" />
                         <ui:Button name="settingsButton" class="metal home-round" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="logo" />
+                    <ui:VisualElement class="logo" picking-mode="Ignore" />
                 </ui:VisualElement>
                 <ui:VisualElement class="home-bottom">
                     <ui:VisualElement name="match" class="match">
@@ -192,6 +194,7 @@
                     <ui:Label text="Ses efektleri" class="setting" />
                     <ui:Slider name="effectSlider" low-value="0" high-value="1" class="slider" />
                 </ui:VisualElement>
+                <ui:VisualElement name="visuals" class="sheet" />
                 <ui:Button name="settingsBack" text="GERİ" class="menu-item menu-item--back" />
             </ui:VisualElement>
             <ui:VisualElement name="menuAccount" class="menu-page menu-page--account">

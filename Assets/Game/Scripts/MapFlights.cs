@@ -18,7 +18,9 @@ namespace Game
             public float angle;
             /// <summary>Was on the runway in the last picture.</summary>
             public bool rolled;
-            public Vector2 at, goal;
+            /// <summary>Drawn by <see cref="Raids"/> now.</summary>
+            public bool live;
+            public Vector2 at, goal, seen;
         }
 
         /// <summary>A mark on the radar that lights up when the beam passes.</summary>
@@ -202,7 +204,7 @@ namespace Game
             {
                 var f = pair.Key;
                 if (f.Phase != FlightPhase.Out) continue;
-                Vector2 at = pair.Value.at, goal = pair.Value.goal;
+                Vector2 at = pair.Value.live ? pair.Value.seen : pair.Value.at, goal = pair.Value.goal;
                 if ((goal - at).sqrMagnitude > .01f) strips[f.Owner == Viewer ? 0 : 1].Add(new[] { goal.x, goal.y, at.x, at.y }, -1, 1, false);
             }
             for (int i = 0; i < ways.Length; i++)
@@ -211,6 +213,24 @@ namespace Game
                 ways[i].sharedMesh = strips[i].IsEmpty ? null : strips[i].Build("Uçuş yolu");
             }
         }
+
+        /// <summary>The player's planes in the air under a finger, or null.</summary>
+        /// <param name="reach">Map units a finger may be off.</param>
+        public Flight At(Vector2 point, float reach, out float far)
+        {
+            Flight best = null;
+            far = reach;
+            foreach (var pair in pieces)
+            {
+                float d = Vector2.Distance(pair.Value.seen, point);
+                if (pair.Key.Owner != Viewer || !pair.Key.Alive || d >= far) continue;
+                (far, best) = (d, pair.Key);
+            }
+            return best;
+        }
+
+        /// <summary>Where the planes are drawn.</summary>
+        public Vector2? PlaceOf(Flight f) => pieces.TryGetValue(f, out var p) ? p.seen : null;
 
         public bool Sees(Flight f) => world.Knows(Viewer, f.Owner) || f.Target?.Owner == Viewer;
 
@@ -249,7 +269,7 @@ namespace Game
                 p.root.localScale = Vector3.one * (scale * climbed);
                 bool rolling = Rolling(f);
                 // The close-up takes over where the runway ends.
-                if (!rolling) Raids.Follow(f, p.at, to, zoom, eye, p.rolled);
+                if (!rolling) Raids.Follow(f, p.at, from, to, t, zoom, eye, p.rolled);
                 p.rolled = rolling;
                 bool live = Raids.Shows(f, out var leader, out bool striking);
                 // Low over the airfield, high in between.
@@ -271,6 +291,9 @@ namespace Game
                 }
                 p.count.rectTransform.localPosition = new Vector3(Size * .42f, height - Size * .38f);
                 p.count.text = f.Count > 1 && !striking && !rolling ? f.Count.ToString() : "";
+                // Where a finger has to tap.
+                p.live = live;
+                p.seen = live ? leader : p.at + new Vector2(0, height * scale);
                 if (live) p.root.localPosition = leader - new Vector2(0, height) * scale;
             }
             DrawWays(center);

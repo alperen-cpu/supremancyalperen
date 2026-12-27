@@ -168,7 +168,8 @@ namespace Game.Rules
             }
             else if (job.job == Job.Flight)
             {
-                if (job.flight.alive) Land(job.flight);
+                // Planes called back have another moment to land.
+                if (job.flight.alive && job.at == job.flight.end) Land(job.flight);
             }
             else if (job.job == Job.Barrage) Barrage();
             else if (job.job == Job.Sail)

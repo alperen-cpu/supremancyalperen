@@ -13,6 +13,9 @@ namespace Game.Rules
         internal List<double> course;
         internal double start, end, held, since;
         internal int stamp;
+        /// <summary>Where it last stood before it was sent out: a province, for fleets a place in kilometres.</summary>
+        internal int left;
+        internal double leftX, leftY;
         /// <summary>Its last line in the chronicle, or -1.</summary>
         internal int track = -1;
         internal bool alive = true, retiring, boards;
@@ -21,7 +24,7 @@ namespace Game.Rules
         {
             Id = id;
             Owner = owner;
-            From = To = Origin = province;
+            From = To = Origin = left = province;
         }
 
         public int Id { get; }
@@ -187,6 +190,7 @@ namespace Game.Rules
             if (part) moved = army = Split(army, send);
 
             var battle = army.Battle;
+            if (!army.OnRoad && (battle == null || !IsAttacking(army))) army.left = army.From;
             if (battle != null)
             {
                 var fighters = Sizes(battle);
@@ -359,6 +363,7 @@ namespace Game.Rules
             var home = Route(a, p => owner[p] == a.Owner || relations[owner[p], a.Owner] == Relation.Alliance, _ => true);
             if (home == null) return;
             a.retiring = true;
+            a.left = home[home.Count - 1];
             Follow(a, home);
         }
 

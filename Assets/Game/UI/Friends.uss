@@ -188,7 +188,7 @@
 .popup-note { margin-top: 14px; font-size: 21px; white-space: normal; -unity-text-align: middle-center; color: rgb(154, 163, 159); }
 .invite-map { height: 330px; margin-bottom: 16px; }
 .invite-shade { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 24px; background-color: rgba(11, 17, 21, 0.82); }
-.invite-logo { width: 330px; height: 52px; background-image: url("../Art/Giris/logo.png"); -unity-background-scale-mode: scale-to-fit; }
+.invite-logo { width: 330px; height: 52px; background-image: url("../Art/Giris/logo-serit.png"); -unity-background-scale-mode: scale-to-fit; }
 .invite-line { flex-direction: row; align-items: center; justify-content: space-between; }
 .invite-text { flex-shrink: 1; font-size: 22px; white-space: normal; }
 .invite-copy { height: 80px; margin: 12px 0 0 0; -unity-text-align: middle-center; background-color: rgb(34, 45, 53); }

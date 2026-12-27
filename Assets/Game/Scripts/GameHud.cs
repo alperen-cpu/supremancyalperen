@@ -58,6 +58,7 @@ namespace Game
         void OnEnable()
         {
             root = GetComponent<UIDocument>().rootVisualElement;
+            root.Query<Button>(className: "close").ForEach(b => UiParts.Cross(b));
             root.pickingMode = PickingMode.Ignore;
             screen = root.Q("screen");
             menuSafe = root.Q("menuSafe");
@@ -101,8 +102,8 @@ namespace Game
             Bind("budgetClose", ToggleBudget);
             UiParts.Show(budget, false);
             city = new CityPanel(root, session, map.Data, art, sound, SelectAir, () => Select(-1));
-            army = new ArmyPanel(root, session, map.Data, art, () => SelectArmy(null), Select);
-            air = new AirPanel(root, session, map.Data, art, () => SelectAir(-1));
+            army = new ArmyPanel(root, session, map.Data, art, () => SelectArmy(null), Select, Recall);
+            air = new AirPanel(root, session, map.Data, art, () => SelectAir(-1), Recall);
             for (int i = 0; i < Speeds.Length; i++)
             {
                 var (id, speed) = Speeds[i];
@@ -128,7 +129,7 @@ namespace Game
                 Transfer = Transfer,
                 Refused = OnRefused
             };
-            mapCamera.Grab = at => guide.MayGrab && drag.Take(at, a => a == army.Army ? (int[])army.Send.Clone() : null, p => p == air.Base ? air.Count : session.World.PlanesReady(p));
+            mapCamera.Grab = at => guide.MayGrab && drag.Take(at, mapCamera.Zoom, a => a == army.Army ? (int[])army.Send.Clone() : null, p => p == air.Base ? air.Count : session.World.PlanesReady(p));
             mapCamera.Dropped += OnDropped;
             mapCamera.Released += drag.Cancel;
             mapCamera.Tapped += OnTapped;
@@ -307,6 +308,7 @@ namespace Game
                 army.Refresh();
                 if (air.Base >= 0 && session.World.OwnerOf(air.Base) != session.Player) SelectAir(-1);
                 air.Refresh();
+                if (air.Landed is var home and >= 0) SelectAir(home);
                 score.text = ScenarioText.Score(session.World, session.Player, map.Conquests.Pending);
                 ShowMission();
                 if (ranking.style.display == DisplayStyle.Flex) Standings.Fill(rankingList, session, map.Data, art);
@@ -671,6 +673,7 @@ namespace Game
                 return;
             }
             var hit = map.ArmyAt(point);
+            if (air.Base < 0 && TapPlanes(point, hit)) return;
             if (air.Base >= 0)
             {
                 int place = hit == null ? map.ProvinceAt(point) : hit.Owner == session.Player && !hit.OnRoad ? hit.From : -1;
@@ -699,6 +702,25 @@ namespace Game
             if (target < 0) SelectArmy(null); else Send(hand, target, army.Send, true);
         }
 
+        /// <summary>Opens the card of the planes under the finger, on the ground or in the air.</summary>
+        bool TapPlanes(Vector2 point, Army hit)
+        {
+            bool free = hit == null && army.Army == null;
+            // A finger is wide; but next to an army, or with one in hand, only the plane itself counts.
+            float reach = free ? mapCamera.Zoom * .12f : 0;
+            var flight = map.FlightAt(point, free ? reach : mapCamera.Zoom * .05f);
+            int hangar = flight != null ? -1 : map.PlanesAt(point, reach);
+            if (hangar >= 0 && hit != null && Vector2.Distance(point, map.PlanesOf(hangar) ?? point) > Vector2.Distance(point, map.HandleOf(hit))) hangar = -1;
+            if (flight != null)
+            {
+                Select(-1);
+                sound.PlayPanel();
+                air.Select(flight);
+            }
+            else if (hangar >= 0) SelectAir(hangar);
+            return flight != null || hangar >= 0;
+        }
+
         void Strike(int from, Army target, int planes)
         {
             var result = target.Owner == session.Player ? CommandResult.Invalid : session.Order(Command.Strike(session.Player, from, target, planes));
@@ -707,6 +729,29 @@ namespace Game
             else if (result == CommandResult.AtPeace) Warn(Icon.Peace, target.Owner, "Önce savaş ilan et");
             else if (session.World.PlanesReady(from) == 0) Warn(Icon.Plane, -1, "Hazır uçak yok");
             else Warn(Icon.Plane, -1, "Düşman orduya dokun");
+        }
+
+        void Recall(Flight flight)
+        {
+            var result = session.Order(session.World.RecallOf(flight));
+            Recalled(result, sound.PlayOrder);
+            air.Refresh();
+        }
+
+        void Recall(Army a)
+        {
+            var result = session.Order(Command.Recall(session.Player, a.Id), out _);
+            Recalled(result, a.IsFleet ? sound.PlayHorn : sound.PlayOrder);
+            // Falling back under fire may cost the last of them.
+            if (!a.Alive) SelectArmy(null); else army.Refresh();
+            map.RefreshArmies();
+        }
+
+        void Recalled(CommandResult result, System.Action play)
+        {
+            if (result == CommandResult.Ok) play(); else sound.PlayError();
+            if (result == CommandResult.NoPath) Warn(Icon.Peace, -1, "Dönecek yol yok");
+            else if (result == CommandResult.NoConnection) Told(result);
         }
 
         void Transfer(int from, int to, int planes)
@@ -796,7 +841,7 @@ namespace Game
 
         public void SelectArmy(Army next)
         {
-            if (next != null && selected >= 0) Select(-1);
+            if (next != null && (selected >= 0 || air.Open)) Select(-1);
             if (next != null && army.Army == null) sound.PlayPanel();
             army.Select(next);
             map.Select(next);
@@ -805,7 +850,7 @@ namespace Game
         public void Select(int province)
         {
             if (army.Army != null) SelectArmy(null);
-            if (air.Base >= 0) SelectAir(-1);
+            if (air.Open) SelectAir(-1);
             if (province >= 0 && selected < 0) sound.PlayPanel();
             selected = province;
             map.Select(province);

@@ -82,7 +82,7 @@ namespace Game
             planes = Push("airButton", "city-button", () => openPlanes(province));
             UiParts.Picture(planes, art.Of(Icon.Plane), "city-button-icon");
             close = Push("cityClose", "city-button", shut);
-            close.text = "✕";
+            UiParts.Cross(close);
         }
 
         ResearchPen Pen(VisualElement e, Action<ResearchPen> draw)

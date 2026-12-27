@@ -86,6 +86,7 @@ namespace Game.Rules
                 s.All(calmUntil);
             }
             if (s.Version >= 9) SyncPlan(s);
+            foreach (var a in Forces) SyncLeft(s, a);
             if (s.Loading && s.Version < 2) Schedule(new Scheduled { at = (Math.Floor(Time / Hour) + 1) * Hour, job = Job.Barrage });
             if (s.Loading) UpdateIncome();
         }
@@ -94,6 +95,19 @@ namespace Game.Rules
         {
             for (int i = 0; i < orders.Length; i++)
                 orders[i] = new Order { what = s.Int(orders[i].what), start = s.Number(orders[i].start), end = s.Number(orders[i].end) };
+        }
+
+        /// <summary>Where it set out. Older files know only the last stop.</summary>
+        static void SyncLeft(Archive s, Army a)
+        {
+            if (s.Version < 10)
+            {
+                a.left = a.From;
+                if (a.IsFleet) (a.leftX, a.leftY) = (a.course[0], a.course[1]);
+                return;
+            }
+            a.left = s.Int(a.left);
+            if (a.IsFleet) (a.leftX, a.leftY) = (s.Number(a.leftX), s.Number(a.leftY));
         }
 
         static Army Sync(Archive s, Army a)

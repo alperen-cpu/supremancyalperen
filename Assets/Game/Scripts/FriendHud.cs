@@ -301,7 +301,7 @@ namespace Game
             UiParts.Text(head, "İTTİFAK", "popup-title");
             UiParts.Text(head, $"{(members.Count > 1 ? members.Count : 0)}/{Balance.PactSize}", "popup-count");
             UiParts.Box(head, "space");
-            var close = new Button(ClosePact) { text = "✕", name = "pactClose" };
+            var close = UiParts.Cross(new Button(ClosePact) { name = "pactClose" });
             close.AddToClassList("chat-close");
             head.Add(close);
 

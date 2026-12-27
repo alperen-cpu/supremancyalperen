@@ -167,6 +167,7 @@ namespace Game.Rules
                 moved = fleet = some;
             }
             int left = fleet.From;
+            if (!fleet.UnderWay) (fleet.leftX, fleet.leftY) = (atX, atY);
             fleet.course = course;
             fleet.start = Time;
             fleet.end = Time + seconds;

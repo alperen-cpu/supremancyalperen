@@ -123,6 +123,7 @@ namespace Game
             open.clicked += Open;
             Volume(root.Q<Slider>("musicSlider"), sound.Music, v => sound.Music = v);
             Volume(root.Q<Slider>("effectSlider"), sound.Effects, v => sound.Effects = v);
+            FillVisuals(root.Q("visuals"));
             FillCountries(root.Q("countryList"));
             FillLevels(root.Q("levels"));
             root.Q<Button>("resultMap").clicked += Continue;
@@ -316,6 +317,36 @@ namespace Game
         {
             slider.SetValueWithoutNotify(value);
             slider.RegisterValueChangedCallback(e => set(e.newValue));
+        }
+
+        static void FillVisuals(VisualElement box)
+        {
+            Choice(box, "Grafik", Visuals.Quality, v => Visuals.Quality = v, "Düşük", "Orta", "Yüksek");
+            Choice(box, "Akıcılık", Visuals.Rate < 60 ? 0 : 1, v => Visuals.Rate = v == 0 ? 30 : 60, "30 kare", "60 kare");
+            Choice(box, "Duman ve ateş", Visuals.FullEffects ? 1 : 0, v => Visuals.FullEffects = v == 1, "Az", "Çok");
+            Choice(box, "Gece ve gündüz", Visuals.Night ? 1 : 0, v => Visuals.Night = v == 1, "Kapalı", "Açık");
+            Choice(box, "Ekran titremesi", Visuals.Shake ? 1 : 0, v => Visuals.Shake = v == 1, "Kapalı", "Açık");
+        }
+
+        /// <summary>A line with a name and buttons of which one is on.</summary>
+        static void Choice(VisualElement box, string name, int now, System.Action<int> set, params string[] options)
+        {
+            var line = UiParts.Box(box, "option");
+            UiParts.Text(line, name, "option-name");
+            var buttons = new Button[options.Length];
+            for (int i = 0; i < options.Length; i++)
+            {
+                int n = i;
+                buttons[i] = new Button { text = options[i], name = $"option{box.childCount}{i}" };
+                buttons[i].AddToClassList("option-button");
+                buttons[i].EnableInClassList("level--on", i == now);
+                buttons[i].clicked += () =>
+                {
+                    set(n);
+                    for (int k = 0; k < buttons.Length; k++) buttons[k].EnableInClassList("level--on", k == n);
+                };
+                line.Add(buttons[i]);
+            }
         }
 
         void FillCountries(VisualElement list)

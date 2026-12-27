@@ -9,8 +9,9 @@ namespace Game
     [Serializable]
     public class TerrainArt
     {
-        [SerializeField] Shader land, edge, tint;
+        [SerializeField] Shader land, edge, tint, sea;
         [SerializeField] Texture2D terrain, cover, grain, fields, scar;
+        [SerializeField, Tooltip("Tools/MapBake/deniz.py çıktısı")] Texture2D shore, wave;
 
         [NonSerialized] Sprite scarSprite;
 
@@ -21,6 +22,8 @@ namespace Game
             Shader.SetGlobalTexture("_Cover", cover);
             Shader.SetGlobalTexture("_Grain", grain);
             Shader.SetGlobalTexture("_Fields", fields);
+            Shader.SetGlobalTexture("_SeaShore", shore);
+            Shader.SetGlobalTexture("_SeaWave", wave);
         }
 
         static Material Make(Shader shader, int stencil)
@@ -29,6 +32,9 @@ namespace Game
             m.SetFloat("_Ref", stencil);
             return m;
         }
+
+        /// <summary>Light along the coast, dark far out; waves and foam from close up.</summary>
+        public Material Sea() => new(sea);
 
         public Material Land(Color color, int stencil, bool known = true)
         {

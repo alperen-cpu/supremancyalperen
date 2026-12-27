@@ -77,7 +77,7 @@ namespace Game
             head = UiParts.Box(sheet, "research-fill");
             headPen = Pen(head, DrawHead);
             close = Push(sheet, "researchClose", "city-button", Close);
-            close.text = "✕";
+            UiParts.Cross(close);
             UiParts.Show(box, false);
         }
 

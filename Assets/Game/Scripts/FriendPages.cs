@@ -575,7 +575,7 @@ namespace Game
             var box = UiParts.Box(invite, "popup");
             var head = UiParts.Box(box, "popup-head");
             UiParts.Text(head, "DAVET ET", "popup-title");
-            var close = new Button(CloseInvite) { text = "✕" };
+            var close = UiParts.Cross(new Button(CloseInvite));
             close.AddToClassList("chat-close");
             head.Add(close);
             var picture = new OwnerMap(data).Look(new Vector2(6, -6), 24);

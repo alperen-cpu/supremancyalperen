@@ -50,8 +50,6 @@ namespace Game
 
         void Awake()
         {
-            // Phones draw only 30 pictures a second unless asked.
-            if (Application.isMobilePlatform) Application.targetFrameRate = 60;
             var data = map.Data;
             T[] Of<T>(System.Converter<ProvinceData, T> what) => System.Array.ConvertAll(data.provinces, what);
             matchMap = new MatchMap(

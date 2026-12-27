@@ -19,7 +19,7 @@ namespace Game
             var name = UiParts.Text(head, title, "popup-title");
             name.AddToClassList("person-name");
             name.enableRichText = name.parseEscapeSequences = false;
-            var close = new Button(veil.RemoveFromHierarchy) { text = "✕", name = "personClose" };
+            var close = UiParts.Cross(new Button(veil.RemoveFromHierarchy) { name = "personClose" });
             close.AddToClassList("chat-close");
             head.Add(close);
             return box;

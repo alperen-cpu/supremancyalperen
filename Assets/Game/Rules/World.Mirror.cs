@@ -114,7 +114,8 @@ namespace Game.Rules
         internal Army ShowForce(Archive s, Army a)
         {
             int id = s.Int(a?.Id ?? 0), country = s.Int(a?.Owner ?? 0);
-            if (s.Loading && !seenForces.TryGetValue(id, out a)) seenForces[id] = a = new Army(id, country, 0);
+            bool fresh = s.Loading && !seenForces.TryGetValue(id, out a);
+            if (fresh) seenForces[id] = a = new Army(id, country, 0);
             a.From = s.Int(a.From);
             a.To = s.Int(a.To);
             a.Origin = s.Int(a.Origin);
@@ -126,9 +127,12 @@ namespace Game.Rules
             a.held = s.Number(a.held);
             a.since = s.Number(a.since);
             a.boards = s.Flag(a.boards);
+            // Where it set out is not told, only noticed; the server knows better.
+            if (s.Loading && (fresh || !a.OnRoad && a.Battle == null)) a.left = a.From;
             if (!s.Flag(a.IsFleet)) return a;
             a.course ??= new List<double>();
             s.List(a.course, s.Number);
+            if (s.Loading && (fresh || !a.UnderWay)) (a.leftX, a.leftY) = (a.course[0], a.course[1]);
             return a;
         }
 

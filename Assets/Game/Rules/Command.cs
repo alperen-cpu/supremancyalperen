@@ -3,7 +3,7 @@ using System;
 namespace Game.Rules
 {
     /// <summary>Sent over the network and kept in files: never change the order.</summary>
-    public enum CommandKind { Build, Train, Research, Choose, Assign, Move, Sail, Strike, Transfer, War, Break, Propose, Answer, StandIn, GiveBack }
+    public enum CommandKind { Build, Train, Research, Choose, Assign, Move, Sail, Strike, Transfer, War, Break, Propose, Answer, StandIn, GiveBack, Recall }
 
     /// <summary>
     /// One order as plain numbers, so that it can travel to a server and be carried out at the same moment everywhere.
@@ -33,6 +33,8 @@ namespace Game.Rules
         public static Command Sail(int country, Army fleet, double x, double y, int count) => Of(CommandKind.Sail, country, fleet.Id, (int)Math.Round(x * 100), (int)Math.Round(y * 100), new[] { count });
         public static Command Strike(int country, int from, Army target, int count) => Of(CommandKind.Strike, country, from, target.Id, count);
         public static Command Transfer(int country, int from, int to, int count) => Of(CommandKind.Transfer, country, from, to, count);
+        /// <param name="force">Number of an army or fleet; for planes see <see cref="World.RecallOf"/>.</param>
+        public static Command Recall(int country, int force, int flight = 0) => Of(CommandKind.Recall, country, force, flight);
         public static Command War(int country, int on) => Of(CommandKind.War, country, on);
         public static Command Break(int country, int ally) => Of(CommandKind.Break, country, ally);
         public static Command Propose(int country, int to, Relation wants) => Of(CommandKind.Propose, country, to, (int)wants);
@@ -83,6 +85,7 @@ namespace Game.Rules
                 case CommandKind.Sail: return Sail(c.country, ForceOf(c.a), c.b / 100.0, c.c / 100.0, c.units != null && c.units.Length > 0 ? c.units[0] : 0, out moved);
                 case CommandKind.Strike: return Strike(c.country, c.a, ForceOf(c.b), c.c);
                 case CommandKind.Transfer: return Transfer(c.country, c.a, c.b, c.c);
+                case CommandKind.Recall: return c.b == 0 ? Recall(c.country, ForceOf(c.a), out moved) : Recall(c.country, FlightOf(c.b));
                 case CommandKind.War: return DeclareWar(c.country, c.a);
                 case CommandKind.Break: return BreakAlliance(c.country, c.a);
                 case CommandKind.Propose: return c.b == (int)Relation.Peace || c.b == (int)Relation.Alliance ? Propose(c.country, c.a, (Relation)c.b) : CommandResult.Invalid;

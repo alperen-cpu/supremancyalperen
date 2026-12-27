@@ -22,14 +22,15 @@ namespace Game
         readonly GameArt art;
         readonly VisualElement card, flag, health, foes, foeFlag, road;
         readonly Label hint, title, status, healthText, foeRound, roadTime, roadClock;
-        readonly Button province;
+        readonly Button province, recall;
+        readonly Label recallText;
         readonly Tile[] tiles = new Tile[Balance.UnitCount];
         readonly Label[] foeCounts = new Label[Balance.UnitCount];
         readonly int[] send = new int[Balance.UnitCount], known = new int[Balance.UnitCount];
 
         public Army Army { get; private set; }
 
-        public ArmyPanel(VisualElement root, GameSession session, MapData data, GameArt art, Action close, Action<int> openProvince)
+        public ArmyPanel(VisualElement root, GameSession session, MapData data, GameArt art, Action close, Action<int> openProvince, Action<Army> callBack)
         {
             this.session = session;
             this.data = data;
@@ -44,6 +45,11 @@ namespace Game
             province = root.Q<Button>("armyProvince");
             province.clicked += () => openProvince(Army.From);
             province.Insert(0, UiParts.Picture(null, art.Of(Icon.Hammer), "tab-icon"));
+
+            recall = root.Q<Button>("armyRecall");
+            recall.clicked += () => callBack(Army);
+            recall.Insert(0, new BackIcon());
+            recallText = root.Q<Label>("armyRecallText");
 
             var row = root.Q("armyUnits");
             foreach (var u in Kinds)
@@ -145,6 +151,8 @@ namespace Game
             if (Army.CountOf(Unit.Artillery) > 0) hint.text += $"\nTopçu dururken {w.ShellRangeOf(Army.Owner):0} km içindeki en yakın düşmanı her saat vurur";
             // What a crowd loses is told where the player can still split it.
             hint.text += Army.Size > Balance.CrowdFrom ? $"\n{Balance.CrowdFrom} birlikten sonrası çeyrek güçle vurur · Bakım {Army.Size * w.UpkeepOf(Army.Owner, Army.IsFleet ? Unit.Warship : Unit.Infantry):0} para/saat" : $"\nBakım {Army.Size * w.UpkeepOf(Army.Owner, Army.IsFleet ? Unit.Warship : Unit.Infantry):0} para/saat";
+            UiParts.Show(recall, mine && w.MayRecall(Army));
+            recallText.text = fighting ? "Geri çekil" : "Geri çağır";
             UiParts.Show(province, mine && !Army.IsFleet && !Army.OnRoad && w.OwnerOf(Army.From) == Army.Owner);
         }
 

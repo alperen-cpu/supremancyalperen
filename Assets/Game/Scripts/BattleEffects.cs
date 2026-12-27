@@ -91,6 +91,10 @@ namespace Game
             Emit(smoke, at, new Vector2(Range(6), Random.Range(-2f, 8)), size, life, new Color(1, 1, 1, alpha));
         }
 
+        /// <summary>White air left behind by a jet.</summary>
+        /// <param name="speed">Points a second.</param>
+        public void Streak(Vector2 at, Vector2 speed, float size, float life, float alpha) => Emit(smoke, at, speed, size, life, new Color(1, 1, 1, alpha));
+
         /// <summary>A shell falls into the water.</summary>
         public void Splash(Vector2 at, float k)
         {
@@ -214,15 +218,20 @@ namespace Game
         void Emit(ParticleSystem system, Vector2 at, Vector2 speed, float size, float life, Color color) =>
             Emit(system, at, speed, new Vector2(size, size), life, color, system == fire ? 0 : Random.Range(0, 360f));
 
-        void Emit(ParticleSystem system, Vector2 at, Vector2 speed, Vector2 size, float life, Color color, float turn = 0) => system.Emit(new ParticleSystem.EmitParams
+        void Emit(ParticleSystem system, Vector2 at, Vector2 speed, Vector2 size, float life, Color color, float turn = 0)
         {
-            position = at,
-            velocity = speed * Point,
-            startSize3D = new Vector3(size.x, size.y, size.x) * Point,
-            startLifetime = life,
-            startColor = color,
-            rotation = turn
-        }, 1);
+            // Light and fire tell what happens; of the rest half will do.
+            if (!Visuals.FullEffects && (system == smoke || system == dirt || system == sparks || system == water) && Random.value < .5f) return;
+            system.Emit(new ParticleSystem.EmitParams
+            {
+                position = at,
+                velocity = speed * Point,
+                startSize3D = new Vector3(size.x, size.y, size.x) * Point,
+                startLifetime = life,
+                startColor = color,
+                rotation = turn
+            }, 1);
+        }
 
         // ---- Making the systems ----
 

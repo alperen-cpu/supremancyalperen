@@ -212,15 +212,22 @@ namespace Game
         }
 
         /// <summary>The province whose planes are drawn at this point, or -1.</summary>
-        public int PlanesAt(Vector2 point)
+        /// <param name="reach">Map units a finger may be off; seen from close up the airfield counts, too.</param>
+        public int PlanesAt(Vector2 point, float reach)
         {
             int best = -1;
             float least = float.MaxValue;
             foreach (var c in cities)
             {
                 if (PlanesOf(c.province) is not { } at) continue;
-                float far = Vector2.Distance(at, point) / c.root.localScale.x;
-                if (far > PlaneSize * .62f || far >= least) continue;
+                float far = Vector2.Distance(at, point), most = Mathf.Max(reach, PlaneSize * .62f * c.root.localScale.x);
+                if (reach > 0 && Hangar(c.province) is { } field)
+                {
+                    field.y -= 78 * BattleEffects.Point;
+                    far = Mathf.Min(far, Vector2.Distance(field, point));
+                    most = Mathf.Max(most, 70 * BattleEffects.Point);
+                }
+                if (far > most || far >= least) continue;
                 least = far;
                 best = c.province;
             }

@@ -141,7 +141,7 @@ namespace Game
             if (allied) Tab(Wire.Allies, "İttifak", art.Of(Icon.Alliance));
             foreach (var s in Online.Seats) if (s.country != Me && s.country >= 0) Tab(s.country, Online.Seats.Length > 3 ? "" : s.name, art.Flag(s.country));
             UiParts.Box(tabs, "space");
-            var close = new Button(() => Closed?.Invoke()) { text = "✕", name = "chatClose" };
+            var close = UiParts.Cross(new Button(() => Closed?.Invoke()) { name = "chatClose" });
             close.AddToClassList("chat-close");
             tabs.Add(close);
         }

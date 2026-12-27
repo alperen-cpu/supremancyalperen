@@ -58,12 +58,14 @@ namespace Game
         /// <summary>Whether something that takes orders is at this point; it is in hand from now on.</summary>
         /// <param name="chosen">Units the open army card would send, or null for all.</param>
         /// <param name="planes">Planes the open card of a base would send.</param>
-        public bool Take(Vector2 at, Func<Army, int[]> chosen, Func<int, int> planes)
+        public bool Take(Vector2 at, float zoom, Func<Army, int[]> chosen, Func<int, int> planes)
         {
             if (!session.Playing || World.Winner >= 0) return false;
             var hit = map.ArmyAt(at);
             if (hit != null && hit.Owner != session.Player) return false;
-            int hangar = hit == null ? map.PlanesAt(at) : -1;
+            int hangar = hit == null ? map.PlanesAt(at, zoom * .07f) : map.PlanesAt(at);
+            // The planes stand next to the army: what lies right under the finger counts.
+            if (hit != null && hangar >= 0 && Vector2.Distance(at, map.PlanesOf(hangar) ?? at) < Vector2.Distance(at, map.HandleOf(hit)) && World.PlanesReady(hangar) > 0) hit = null; else if (hit != null) hangar = -1;
             if (hit == null && (hangar < 0 || World.OwnerOf(hangar) != session.Player || World.PlanesReady(hangar) == 0)) return false;
             army = hit;
             from = hangar;
