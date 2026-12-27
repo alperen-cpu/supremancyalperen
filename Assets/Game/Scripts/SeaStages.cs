@@ -31,7 +31,7 @@ namespace Game
         {
             public Army army;
             public bool transport, back, mirror, over, dead;
-            public Vector2 centre, facing, plate;
+            public Vector2 centre, facing, plate, seen;
             public float course;
             public Army foe;
             public float fought, refill, check;
@@ -57,18 +57,6 @@ namespace Game
         static readonly Vector2[] Front = { new(133, 100), new(-157, 18), new(23, -122) }, Back = { new(-163, -10), new(57, 105), new(117, -90) };
         static readonly float[] Closer = { 1, .75f, .5f, .3f, 0 };
 
-        /// <summary>Of one picture, as shares of its size from the top left: the bow and stern guns, the launcher, and where the water cuts the hull at the left edge and how much lower it does at the right.</summary>
-        readonly struct Look
-        {
-            public readonly Vector2 bow, stern, launcher;
-            public readonly float line, slope;
-            public Look(Vector2 bow, Vector2 stern, Vector2 launcher, float line, float slope) => (this.bow, this.stern, this.launcher, this.line, this.slope) = (bow, stern, launcher, line, slope);
-        }
-
-        static readonly Look WarshipFront = new(new(.855f, .565f), new(.125f, .373f), new(.665f, .57f), .545f, .21f),
-            WarshipBack = new(new(.147f, .373f), new(.87f, .565f), new(.303f, .475f), .486f, .316f),
-            ShipFront = new(new(.8f, .5f), new(.2f, .4f), new(.5f, .5f), .545f, .254f), ShipBack = new(new(.2f, .4f), new(.8f, .5f), new(.5f, .5f), .483f, .262f);
-
         readonly GameArt art;
         readonly BattleStages stages;
         readonly BattleEffects effects;
@@ -84,6 +72,8 @@ namespace Game
 
         public Func<Vector2, bool> Land = _ => false;
         public Func<Army, Vector2> Point = _ => Vector2.zero;
+        /// <summary>Where a transport is bound.</summary>
+        public Func<Army, Vector2> Goal = _ => Vector2.zero;
         public Func<Army, float> BombsOn = _ => 0;
         public event Action<BattleSound, Vector2> Heard;
 
@@ -139,12 +129,10 @@ namespace Game
         }
 
         static Vector2 Turn(Squadron s, Vector2 v) => s.mirror ? new Vector2(-v.x, v.y) : v;
-        static Look LookOf(Squadron s) => s.transport ? s.back ? ShipBack : ShipFront : s.back ? WarshipBack : WarshipFront;
-        /// <summary>A place on a warship, from the middle of the ship.</summary>
+        /// <summary>A place on a ship, from the middle of the ship.</summary>
         static Vector2 On(Ship ship, Vector2 place) => ship.at + (place * LiveUnits.ShipScale - new Vector2(0, LiveUnits.ShipLow)) * K;
-        static Vector2 Launcher(Squadron s, Ship ship) => s.transport ? Place(s, ship, LookOf(s).launcher) : On(ship, LiveUnits.At(ship.heading, .95f, .7f));
-        static Vector2 Gatling(Squadron s, Ship ship) => s.transport ? Place(s, ship, LookOf(s).stern) : On(ship, LiveUnits.At(ship.heading, -1.1f, .95f));
-        static Vector2 Place(Squadron s, Ship ship, Vector2 share) => ship.at + Turn(s, new Vector2(share.x - .5f, .5f - share.y)) * (Width * K);
+        static Vector2 Launcher(Ship ship) => On(ship, LiveUnits.At(ship.heading, .95f, .7f));
+        static Vector2 Gatling(Ship ship) => On(ship, LiveUnits.At(ship.heading, -1.1f, .95f));
 
         // ---- Following the rules ----
 
@@ -212,7 +200,9 @@ namespace Game
             s.back = way.y > 0;
             s.mirror = way.x > 0 == s.back;
             s.facing = Turn(s, new Vector2(.95f, -.3f) * (s.back ? -1 : 1));
-            if (!s.transport) Steer(s, way);
+            s.seen = Point(a);
+            if (s.transport) Head(s, Goal(a) - s.seen);
+            else Steer(s, way);
             s.centre = Middle(s);
             squadrons.Add(s);
             for (int i = 0; i < Shown(s); i++) Enter(s, true);
@@ -232,6 +222,14 @@ namespace Game
                 s.course = course;
             }
             s.facing = LiveUnits.At(s.course, 1).normalized;
+        }
+
+        /// <summary>Transports keep to their way.</summary>
+        static void Head(Squadron s, Vector2 way)
+        {
+            if (way.sqrMagnitude < 1e-7f) return;
+            s.course = LiveUnits.Heading(way);
+            s.facing = way.normalized;
         }
 
         /// <summary>Under the lowest of its ships.</summary>
@@ -301,22 +299,17 @@ namespace Game
             for (int slot = 0; slot < 3; slot++)
             {
                 if (s.ships.Exists(x => x.slot == slot && !x.leaving) || !Find(s, slot, null, out var place)) continue;
-                var icon = s.transport ? s.back ? Icon.ShipBack : Icon.Ship : s.back ? Icon.WarshipBack : Icon.Warship;
                 var ship = new Ship { slot = slot, place = place, at = s.centre + place - (first ? Vector2.zero : s.facing * (110 * K)), alpha = 0, next = Random.Range(.5f, 2.2f), phase = Random.Range(0, 6f) };
-                ship.picture = art.Stand(art.Of(icon), root, ship.at, Width * K, 0);
-                if (s.transport) ship.picture.flipX = s.mirror;
-                else
-                {
-                    // It comes in on a curve.
-                    ship.heading = s.course + (Random.value < .5f ? -.8f : .8f) * (first ? .4f : 1);
-                    ship.picture.sprite = art.Live(Pose.Ship, 0, ship.heading);
-                    ship.picture.transform.localScale = Vector3.one * (LiveUnits.ShipScale * K);
-                }
+                // It comes in on a curve.
+                ship.heading = s.course + (Random.value < .5f ? -.8f : .8f) * (first ? .4f : 1);
+                ship.picture = art.Stand(Picture(s, ship), root, ship.at, LiveUnits.ShipScale * K, 0);
                 s.ships.Add(ship);
                 return true;
             }
             return false;
         }
+
+        Sprite Picture(Squadron s, Ship x) => art.Live(s.transport ? Pose.Landing : Pose.Ship, x.side, x.heading);
 
         void OnShelled(Army guns, Army target)
         {
@@ -415,6 +408,12 @@ namespace Game
             }
             if (a.Alive && !s.over)
             {
+                if (s.transport)
+                {
+                    var at = Point(a);
+                    Head(s, at - s.seen);
+                    s.seen = at;
+                }
                 s.centre = Vector2.Lerp(s.centre, Middle(s), 1 - Mathf.Exp(-1.5f * dt));
                 if (now > s.check)
                 {
@@ -453,27 +452,21 @@ namespace Game
                     continue;
                 }
                 float sway = now * .3f + x.phase;
-                x.at = Vector2.Lerp(x.at, s.centre + x.place + (s.transport ? Vector2.zero : s.facing * (Mathf.Sin(sway) * 15 * K)), 1 - Mathf.Exp(-1.2f * dt));
-                x.picture.transform.localPosition = x.at + new Vector2(0, Mathf.Sin(now * 1.5f + x.phase) * 2 - (s.transport ? 0 : LiveUnits.ShipLow)) * K;
-                if (!s.transport)
-                {
-                    // A straight course is an easy target.
-                    x.heading = LiveUnits.Turn(x.heading, s.course + Mathf.Sin(sway * 1.3f) * .17f, dt * .45f);
-                    if (enemy != null) x.side = LiveUnits.Side(x.heading, LiveUnits.Heading(enemy.centre - x.at));
-                    x.picture.sprite = art.Live(Pose.Ship, x.side, x.heading);
-                }
+                x.at = Vector2.Lerp(x.at, s.centre + x.place + s.facing * (Mathf.Sin(sway) * 15 * K), 1 - Mathf.Exp(-1.2f * dt));
+                x.picture.transform.localPosition = x.at + new Vector2(0, Mathf.Sin(now * 1.5f + x.phase) * 2 - LiveUnits.ShipLow) * K;
+                // A straight course is an easy target.
+                x.heading = LiveUnits.Turn(x.heading, s.course + Mathf.Sin(sway * 1.3f) * .17f, dt * .45f);
+                if (enemy != null && !s.transport) x.side = LiveUnits.Side(x.heading, LiveUnits.Heading(enemy.centre - x.at));
+                x.picture.sprite = Picture(s, x);
                 x.picture.sortingOrder = Order(x.at);
                 x.picture.color = new Color(1, 1, 1, x.alpha);
                 // The wake behind the stern.
-                if (!s.transport)
+                if (Random.value < dt * 13)
                 {
-                    if (Random.value < dt * 13)
-                    {
-                        var back = LiveUnits.At(x.heading, -1);
-                        effects.Spray(On(x, back * 2.15f + LiveUnits.At(x.heading + Mathf.PI / 2, Random.value < .5f ? -.3f : .3f)), back * Random.Range(8, 20), Random.Range(24, 42), Random.Range(1.8f, 3), .4f * x.alpha);
-                    }
+                    var back = LiveUnits.At(x.heading, -1);
+                    float beam = s.transport ? .5f : .3f;
+                    effects.Spray(On(x, back * 2.15f + LiveUnits.At(x.heading + Mathf.PI / 2, Random.value < .5f ? -beam : beam)), back * Random.Range(8, 20), Random.Range(24, 42), Random.Range(1.8f, 3), .4f * x.alpha);
                 }
-                else if (Random.value < dt * 6) effects.Spray(x.at + (-s.facing * (Width * .46f) + new Vector2(Random.Range(-6, 6), Waterline(s, x, -s.facing.x > 0 ? .46f : -.46f) + Random.Range(-8, 2))) * K, -s.facing * Random.Range(4, 14), Random.Range(30, 52), Random.Range(1.4f, 2.4f), .42f * x.alpha);
                 if (!war || s.over || s.transport || x.leaving || enemy == null) continue;
                 x.next -= dt;
                 if (x.next > 0) continue;
@@ -488,36 +481,25 @@ namespace Game
 
         /// <summary>Height of the water at the hull, in points from the middle of the picture.</summary>
         /// <param name="along">From -.5 at the left edge to .5 at the right one, of the picture on screen.</param>
-        static float Waterline(Squadron s, Ship x, float along)
-        {
-            if (!s.transport) return -LiveUnits.ShipLow - .42f * Mathf.Abs(Mathf.Cos(x.heading)) * LiveUnits.Flat * LiveUnits.ShipScale + along * Width * Slope(x);
-            var look = LookOf(s);
-            return (.5f - look.line - ((s.mirror ? -along : along) + .5f) * look.slope) * Width;
-        }
+        static float Waterline(Squadron s, Ship x, float along) => -LiveUnits.ShipLow - (s.transport ? .6f : .42f) * Mathf.Abs(Mathf.Cos(x.heading)) * LiveUnits.Flat * LiveUnits.ShipScale + along * Width * Slope(x);
 
-        /// <summary>How the side of a warship rises across the screen.</summary>
+        /// <summary>How the side of a ship rises across the screen.</summary>
         static float Slope(Ship x) => Mathf.Clamp(Mathf.Tan(x.heading) * LiveUnits.Flat, -1.2f, 1.2f);
 
         static int Order(Vector2 at) => Mathf.RoundToInt((Width * .12f * K - at.y) * 200);
 
         void Fire(Squadron s, Ship from, Squadron enemy, Ship prey, bool hits)
         {
-            var look = LookOf(s);
             for (int i = 0; i < 2; i++)
             {
                 bool bow = i == 0, first = i == 0;
                 Later(s, i * .16f, () =>
                 {
                     if (!from.Fights || !from.picture) return;
-                    var muzzle = Place(s, from, bow ? look.bow : look.stern);
-                    var ahead = s.facing * (bow ? 1 : -1);
-                    if (!s.transport)
-                    {
-                        // Only the guns on the enemy's end can reach it when they point along the ship.
-                        bool fore = from.side == 0 ? Mathf.Cos(LiveUnits.Between(from.heading, LiveUnits.Heading(prey.at - from.at))) > 0 : bow;
-                        muzzle = On(from, LiveUnits.ShipMuzzle(from.heading, from.side, fore));
-                        ahead = LiveUnits.At(LiveUnits.Barrel(from.heading, from.side, fore), 1);
-                    }
+                    // Only the guns on the enemy's end can reach it when they point along the ship.
+                    bool fore = from.side == 0 ? Mathf.Cos(LiveUnits.Between(from.heading, LiveUnits.Heading(prey.at - from.at))) > 0 : bow;
+                    var muzzle = On(from, LiveUnits.ShipMuzzle(from.heading, from.side, fore));
+                    var ahead = LiveUnits.At(LiveUnits.Barrel(from.heading, from.side, fore), 1);
                     effects.Flash(muzzle, 120, .11f);
                     effects.Flash(muzzle + ahead * (18 * K), 70, .08f);
                     effects.Smoke(muzzle, 5, false, 40, 24, 1.5f, .55f);
@@ -568,10 +550,10 @@ namespace Game
         void Send(Squadron s, Ship from, Squadron enemy, Ship prey, Action<Vector2> hit, float shot)
         {
             if (!from.picture || !prey.picture) return;
-            missiles.Launch(Launcher(s, from), Mathf.PI / 2 - Mathf.Sign(s.facing.x) * .12f, () => prey.picture && !prey.sunk ? prey.at + new Vector2(0, 6 * K) : null, hit, .42f, 3.4f, 150, shot, at =>
+            missiles.Launch(Launcher(from), Mathf.PI / 2 - Mathf.Sign(s.facing.x) * .12f, () => prey.picture && !prey.sunk ? prey.at + new Vector2(0, 6 * K) : null, hit, .42f, 3.4f, 150, shot, at =>
             {
                 if (!prey.Fights || Random.value > .5f) return;
-                var gun = Gatling(enemy, prey) + new Vector2(0, 14 * K);
+                var gun = Gatling(prey) + new Vector2(0, 14 * K);
                 effects.Tracer(gun, at + Random.insideUnitCircle * (9 * K), true);
                 effects.Flash(gun, 22, .04f);
             });
@@ -600,8 +582,7 @@ namespace Game
             Later(s, 2.2f, () => { effects.Fireball(at - along * .16f, .6f, 10); effects.Flash(at - along * .16f, 150, .2f); });
             for (int i = 0; i < 8; i++) Later(s, Random.Range(.2f, .9f), () => effects.Splash(at + along * Random.Range(-.45f, .45f) - new Vector2(0, Random.Range(14, 46)) * K, Random.Range(.35f, .6f)));
             x.cut = art.SceneMaterial(x.picture.sprite.texture);
-            var look = LookOf(s);
-            x.cut.SetVector("_Line", new Vector4(at.x, at.y + Waterline(s, x, 0) * K, s.transport ? s.mirror ? -look.slope : look.slope : -Slope(x), 1));
+            x.cut.SetVector("_Line", new Vector4(at.x, at.y + Waterline(s, x, 0) * K, -Slope(x), 1));
             x.picture.sharedMaterial = x.cut;
             x.oil = art.Stand(effects.Scorch, root, at - new Vector2(0, 16) * K, 1, BattleEffects.Below + 1);
             x.oil.transform.localScale = new Vector3(Width * 1.1f, Width * .42f, 1) * K;
@@ -622,7 +603,7 @@ namespace Game
             if (x.picture.enabled && under >= 1) x.picture.enabled = false;
             // The bow, at the side it faces, rises last.
             float lean = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.4f, 4.8f, t)) * .52f * Mathf.Sign(s.facing.x);
-            x.picture.transform.localPosition = x.at - new Vector2(0, under * Width * .62f + (s.transport ? 0 : LiveUnits.ShipLow)) * K;
+            x.picture.transform.localPosition = x.at - new Vector2(0, under * Width * .62f + LiveUnits.ShipLow) * K;
             x.picture.transform.localRotation = Quaternion.Euler(0, 0, lean * Mathf.Rad2Deg);
             x.picture.color = Color.Lerp(Color.white, new Color(.3f, .27f, .25f), dark);
             if (fire > 0) effects.Burn(x.at + new Vector2(-s.facing.x * .06f * Width, -under * Width * .3f) * K, dt * 1.5f, fire);

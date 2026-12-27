@@ -34,11 +34,15 @@ namespace Game
         VisualElement screen, menu;
         VisualElement[] pages;
         Button resume, start;
-        /// <summary>Made when the menu first opens; a new match starts without it.</summary>
-        MenuMap scene;
         /// <summary>Made when it is first watched.</summary>
         WarFilm film;
-        MenuShade shade;
+        MenuPhoto photo;
+        OwnerMap matchMap;
+        GeneralFace me;
+        /// <summary>What the camera of the map draws while the menu does not cover it.</summary>
+        int mapLayers;
+        /// <summary>The page from which a country is chosen.</summary>
+        int before;
         CountryMap countryMap;
         AccountPage account;
         FriendPages friends;
@@ -78,10 +82,8 @@ namespace Game
             menu.Q("menuSafe").Add(saves.Page);
             pages = new List<VisualElement>(pages) { friends.Matches, friends.Making, friends.Room, saves.Page, lobbies.List, lobbies.Lobby }.ToArray();
             var together = root.Q<Button>("friendsButton");
-            UiParts.SetPicture(root.Q("friendsIcon"), art.Of(Icon.Alliance));
             UiParts.Show(together, Online.Available);
             var lobbyButton = root.Q<Button>("lobbyButton");
-            UiParts.SetPicture(root.Q("lobbyIcon"), art.Of(Icon.War));
             UiParts.Show(lobbyButton, Online.Available);
             lobbyButton.clicked += () => Show(lobbies.List);
             together.clicked += () => Show(friends.Matches);
@@ -92,23 +94,29 @@ namespace Game
             Account.Changed += OnAccount;
             root.Q<Button>("accountButton").clicked += () => Show(AccountPageIndex);
             root.Q<Button>("accountBack").clicked += () => Show(MainPage);
-            shade = new MenuShade();
-            menu.Insert(0, shade);
+            photo = new MenuPhoto(art.MenuPhoto);
+            menu.Insert(0, photo);
+            mapLayers = mapCamera.GetComponent<Camera>().cullingMask;
+            root.Q("matchMap").Add(matchMap = new OwnerMap(map.Data));
+            root.Q("meFace").Add(me = new GeneralFace(art));
+            root.Q("settingsButton").Add(new Glyph(Glyph.Kind.Gear));
+            menu.Query(className: "door-photo").ForEach(e => e.Add(new FootShade()));
             resume = root.Q<Button>("resumeButton");
             start = root.Q<Button>("startButton");
-            resume.clicked += Continue;
+            resume.clicked += () => { if (session.Playing) Continue(); else NewMatch(); };
             start.clicked += () => Begin(choice, nextSlot);
-            root.Q<Button>("newButton").clicked += ShowSaves;
+            root.Q<Button>("newButton").clicked += NewMatch;
+            root.Q<Button>("savesButton").clicked += () => Show(saves.Page);
             root.Q<Button>("settingsButton").clicked += () => Show(2);
             root.Q<Button>("helpButton").clicked += () => Show(3);
             root.Q<Button>("helpBack").clicked += () => Show(0);
             root.Q<Button>("helpGuide").clicked += () =>
             {
                 FirstMatch.Wanted = true;
-                if (SaveFile.Free() >= 0) NewIn(SaveFile.Free()); else Show(saves.Page);
+                NewMatch();
             };
             FillHelp(root.Q("helpList"));
-            root.Q<Button>("countriesBack").clicked += () => { if (AnySave) Show(saves.Page); else Show(MainPage); };
+            root.Q<Button>("countriesBack").clicked += () => Show(before);
             root.Q<Button>("settingsBack").clicked += () => Show(0);
             var open = root.Q<Button>("menuButton");
             for (int i = 0; i < 3; i++) UiParts.Box(open, "menu-bar");
@@ -119,7 +127,7 @@ namespace Game
             FillLevels(root.Q("levels"));
             root.Q<Button>("resultMap").clicked += Continue;
             root.Q<Button>("resultFilm").clicked += PlayFilm;
-            root.Q<Button>("resultNew").clicked += () => { if (session.WithFriends) Show(Online.Match != null && Online.Match.open ? lobbies.List : friends.Matches); else if (SaveFile.Free() >= 0) NewIn(SaveFile.Free()); else Show(saves.Page); };
+            root.Q<Button>("resultNew").clicked += () => { if (session.WithFriends) Show(Online.Match != null && Online.Match.open ? lobbies.List : friends.Matches); else NewMatch(); };
             // Shown from Update: the event comes in the middle of a step, too early to save the match.
             session.World.MatchWon += _ => won = true;
             session.World.CountryFell += country =>
@@ -173,8 +181,8 @@ namespace Game
             badge.text = Online.Alerts.ToString();
             UiParts.Show(badge, Online.Alerts > 0);
             int people = Online.Now == Online.State.On ? Online.Lobbies?.players ?? 0 : 0;
-            root.Q<Label>("lobbyPeople").text = $"{people} oyuncu";
-            UiParts.Show(root.Q("lobbyCount"), people > 0);
+            root.Q<Label>("lobbyPeople").text = people > 0 ? $"{people} oyuncu" : "Herkese açık";
+            UiParts.Show(root.Q("lobbyDot"), people > 0);
         }
 
         /// <summary>Back to the title screen, and out of a match with friends.</summary>
@@ -198,16 +206,15 @@ namespace Game
 
         // ---- Saves ----
 
-        static bool AnySave => SaveFile.Exists(0) || SaveFile.Exists(1) || SaveFile.Exists(2);
-
-        void ShowSaves()
+        /// <summary>To the countries, or to the saves when one has to go first.</summary>
+        void NewMatch()
         {
-            if (AnySave) Show(saves.Page); else NewIn(0);
+            if (SaveFile.Free() >= 0) NewIn(SaveFile.Free()); else Show(saves.Page);
         }
 
         void NewIn(int slot)
         {
-            nextSlot = slot;
+            (nextSlot, before) = (slot, page);
             Show(1);
         }
 
@@ -427,7 +434,7 @@ namespace Game
                 if (!IsOpen) account.Sync();
             }
             if (film != null && film.Running) film.Tick(Mathf.Min(Time.unscaledDeltaTime, .1f));
-            else if (IsOpen) scene.Tick(Mathf.Min(Time.unscaledDeltaTime, .1f));
+            else if (IsOpen) photo.Tick(Mathf.Min(Time.unscaledDeltaTime, .1f));
             if (!IsOpen) return;
             friends.Tick();
             lobbies.Tick(page == MainPage);
@@ -439,7 +446,8 @@ namespace Game
             friends.Opened(pages[page]);
             lobbies.Opened(pages[page]);
             if (pages[page] == saves.Page) saves.Fill();
-            shade.Full = page != 0;
+            photo.Full = page != MainPage;
+            if (page == MainPage) FillHome();
             for (int i = 0; i < pages.Length; i++)
             {
                 UiParts.Show(pages[i], i == page);
@@ -457,22 +465,49 @@ namespace Game
             session.Save();
             UiParts.Show(menu, true);
             UiParts.Show(screen, false);
-            UiParts.Show(resume, session.Playing);
-            var list = root.Q("newButton");
-            list.EnableInClassList("line--first", !session.Playing);
-            int kept = 0;
-            for (int i = 0; i < SaveFile.Slots; i++) if (SaveFile.Exists(i)) kept++;
-            list.Q<Label>(className: "line-text").text = kept == 0 ? "YENİ OYUN" : "KAYITLARIM";
-            root.Q<Label>("newInfo").text = kept == 0 ? $"{System.Array.FindAll(map.Data.countries, c => c.playable).Length} ülke" : $"{kept}/{SaveFile.Slots}";
-            if (session.Playing)
-            {
-                root.Q<Label>("resumeInfo").text = $"{map.Data.countries[session.Player].name} · {session.DayText()}";
-            }
-            scene ??= new MenuMap(map.Data, session, art, sound, mapShader, mapCamera.GetComponent<Camera>());
-            scene.Show(true);
+            Cover(true);
             if (session.WithFriends) Show(Online.Match != null && Online.Match.open ? lobbies.List : friends.Matches);
             else Show(Account.Other != null ? AccountPageIndex : MainPage);
             account.Sync();
+        }
+
+        /// <summary>The map rests under the menu. Its camera stays on, or nothing would clear the screen.</summary>
+        void Cover(bool covered)
+        {
+            var camera = mapCamera.GetComponent<Camera>();
+            camera.enabled = true;
+            camera.cullingMask = covered ? 0 : mapLayers;
+        }
+
+        /// <summary>The match on the screen, and what is behind the doors.</summary>
+        void FillHome()
+        {
+            bool on = session.Playing;
+            int kept = 0, player = session.Player;
+            for (int i = 0; i < SaveFile.Slots; i++) if (SaveFile.Exists(i)) kept++;
+            root.Q("match").EnableInClassList("match--none", !on);
+            root.Q<Label>("resumeText").text = on ? "DEVAM ET" : "SAVAŞA BAŞLA";
+            root.Q<Label>("newInfo").text = SaveFile.Free() < 0 ? "Kayıt yeri dolu" : $"{System.Array.FindAll(map.Data.countries, c => c.playable).Length} ülke";
+            root.Q<Label>("savesInfo").text = kept == 0 ? "Boş" : $"{kept} / {SaveFile.Slots} dolu";
+            var world = session.World;
+            var generals = on ? world.GeneralsOf(player) : new List<General>();
+            me.Set(generals.Count > 0 ? generals[0].Kind : GeneralKind.Celik, new Look(Mood.Calm), 31 * FacePaint.K, -1);
+            if (!on)
+            {
+                root.Q<Label>("matchName").text = kept == 0 ? "İlk savaşın" : "Yeni savaş";
+                root.Q<Label>("matchDay").text = kept == 0 && FirstMatch.Wanted ? "Ülkeni ve generalini seç. Rehber ilk fethine kadar yanında." : "Ülkeni ve generalini seç.";
+                return;
+            }
+            var home = Vector2.zero;
+            foreach (var p in map.Data.provinces) if (p.capital && p.country == player) home = new Vector2(p.x, p.y);
+            matchMap.Look(home, 14).Own(world.OwnerOf);
+            UiParts.SetPicture(root.Q("matchFlag"), art.Flag(player));
+            root.Q<Label>("matchName").text = map.Data.countries[player].name;
+            root.Q<Label>("matchDay").text = session.ClockText();
+            int own = world.CountProvinces(player), goal = world.Endless ? world.ProvinceCount : Balance.VictoryProvinces, place = 1;
+            for (int c = 0; c < map.Data.countries.Length; c++) if (world.CountProvinces(c) > own) place++;
+            root.Q<Label>("matchCount").text = world.Winner >= 0 && !world.Endless ? world.Winner == player ? "Kazandın" : $"{map.Data.countries[world.Winner].name} kazandı" : $"{own} / {goal} eyalet, {place}. sıra";
+            root.Q("matchFill").style.width = Length.Percent(Mathf.Clamp01((float)own / goal) * 100);
         }
 
         void PlayFilm()
@@ -483,10 +518,9 @@ namespace Game
                 film.Closed += () =>
                 {
                     UiParts.Show(menu, true);
-                    scene.Show(true);
+                    Cover(true);
                 };
             }
-            scene.Show(false);
             UiParts.Show(menu, false);
             film.Play();
         }
@@ -498,7 +532,7 @@ namespace Game
             lobbies.Opened(null);
             root.RemoveFromClassList("in-menu");
             session.Paused = false;
-            scene?.Show(false);
+            Cover(false);
             UiParts.Show(menu, false);
             UiParts.Show(screen, true);
         }

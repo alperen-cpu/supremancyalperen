@@ -117,7 +117,6 @@ Label { padding: 0; margin: 0; }
 
 /* --- giriş ekranı --- */
 .menu { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; }
-.menu-shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .menu-safe { flex-grow: 1; justify-content: flex-end; padding: 44px 44px 60px 44px; }
 .wide .menu-safe { justify-content: center; padding: 30px 60px 30px 98px; }
 .menu-page { width: 100%; opacity: 0; translate: -60px 0; }
@@ -125,10 +124,6 @@ Label { padding: 0; margin: 0; }
 .wide .menu-page { width: 620px; }
 .wide .menu-page--wide { width: 1352px; }
 .wide .menu-page--help { width: 860px; }
-.logo { width: 100%; height: 150px; background-image: url("../Art/Giris/logo.png"); -unity-background-scale-mode: scale-to-fit; }
-.wide .logo { width: 622px; height: 98px; margin-left: -5px; }
-.game-subtitle { margin: 0 0 30px 0; padding: 0; font-size: 22px; letter-spacing: 8px; -unity-text-align: middle-center; color: rgb(227, 176, 74); }
-.wide .game-subtitle { margin: 9px 0 44px 4px; font-size: 19px; letter-spacing: 44px; word-spacing: 34px; height: 26px; -unity-text-align: middle-left; }
 .menu-item { height: 76px; margin: 0 0 10px 0; padding: 0 26px; font-size: 25px; letter-spacing: 1px; color: rgb(236, 234, 222); -unity-font-definition: url("Fonts/Lato-Black.ttf"); transition-property: background-color; transition-duration: 0.12s; background-image: none; background-color: rgba(16, 23, 29, 0.96); border-width: 0; border-radius: 0; }
 .menu-item:hover { background-color: rgba(44, 58, 68, 0.95); }
 .menu-item--main { color: rgb(21, 17, 10); background-color: rgb(227, 169, 47); }
@@ -136,13 +131,6 @@ Label { padding: 0; margin: 0; }
 .menu-item--half { flex-grow: 1; flex-basis: 0; margin: 0 10px 0 0; padding: 0; justify-content: center; -unity-text-align: middle-center; }
 .menu-item:disabled { opacity: 0.5; }
 .menu-item--back { width: 260px; }
-.wide #menuMain { width: 522px; margin-bottom: 60px; }
-.line { flex-direction: row; align-items: center; justify-content: space-between; height: 72px; margin: 0; padding: 0 29px; background-image: none; background-color: rgba(0, 0, 0, 0); border-width: 0 0 1px 0; border-color: rgba(255, 255, 255, 0.1); border-radius: 0; transition-property: background-color; transition-duration: 0.12s; }
-.line:hover { background-color: rgba(227, 169, 47, 0.14); }
-.line:active { background-color: rgba(227, 169, 47, 0.3); }
-.line-text { margin: 0; padding: 0; font-size: 28px; letter-spacing: 1px; -unity-text-align: middle-left; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(236, 234, 222); }
-.line-info { margin: 0; padding: 0; font-size: 18px; color: rgb(143, 152, 156); }
-.line--first { height: 100px; margin-bottom: 14px; background-color: rgba(16, 23, 29, 0.96); border-width: 0 0 0 5px; border-color: rgb(227, 169, 47); }
 .menu-row { flex-direction: row; margin-top: 12px; }
 .page-title { margin-bottom: 14px; font-size: 46px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); letter-spacing: 3px; text-shadow: 0 3px 8px rgba(0, 0, 0, 0.9); }
 .sheet { margin-bottom: 12px; padding: 22px 28px; background-image: none; background-color: rgba(16, 23, 29, 0.96); border-width: 0; border-radius: 0; }
@@ -365,3 +353,74 @@ Label { padding: 0; margin: 0; }
 .research-scene { position: absolute; overflow: hidden; border-width: 3px; border-radius: 8px; border-color: rgb(74, 84, 84); }
 .research-open { position: absolute; width: 124px; height: 124px; }
 .research-banner { position: absolute; top: 233px; left: 50%; width: 1067px; max-width: 100%; height: 167px; translate: -50% 0; }
+
+/* Ana menü: fotoğrafın önünde süren maç ve dört kapı */
+.menu { background-color: rgb(11, 16, 18); }
+.menu-photo { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+#menuMain { flex-grow: 1; justify-content: space-between; margin: -4px -4px -16px -4px; }
+.wide #menuMain { width: auto; margin: 8px -11px 14px -49px; }
+.wide.tablet #menuMain { margin: 8px 0 14px -16px; }
+.wide .home-top { flex-direction: row-reverse; justify-content: space-between; align-items: flex-start; }
+.logo { width: 100%; height: 118px; margin-top: 26px; background-image: url("../Art/Giris/logo.png"); -unity-background-scale-mode: scale-to-fit; }
+.wide .logo { width: 667px; height: 104px; margin-top: 2px; }
+.wide.tablet .logo { width: 560px; }
+.home-bar { flex-direction: row; }
+.metal { height: 93px; margin: 0; padding: 0; color: rgb(243, 239, 226); background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; transition-property: scale; transition-duration: 0.1s; }
+.metal:hover { -unity-background-image-tint-color: rgb(225, 225, 210); }
+.metal:active { background-image: url("Metal/dugme_basili.png"); }
+.home-me { flex-direction: row; align-items: center; padding: 0 26px 0 12px; margin-right: auto; }
+.wide .home-me { margin-right: 16px; }
+.home-face { width: 74px; height: 74px; margin-right: 14px; }
+.home-face > * { flex-grow: 1; }
+.home-name { margin: 0; padding: 0; font-size: 27px; -unity-text-align: middle-left; }
+.home-info { margin: 2px 0 0 0; padding: 0; font-size: 21px; -unity-text-align: middle-left; color: rgb(207, 201, 180); }
+.home-round { width: 93px; margin-left: 16px; align-items: center; justify-content: center; font-size: 54px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.wide .home-round { margin: 0 0 0 0; }
+.wide #helpButton { margin-right: 16px; }
+.home-round .glyph { width: 50px; height: 50px; }
+.wide .home-bottom { flex-direction: row; align-items: flex-end; justify-content: space-between; }
+.match { height: 396px; margin-bottom: 20px; padding: 28px; justify-content: space-between; background-image: url("Metal/panel.png"); -unity-slice-left: 28; -unity-slice-right: 28; -unity-slice-top: 28; -unity-slice-bottom: 28; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.wide .match { width: 689px; height: 400px; margin: 0 24px 0 0; }
+.wide.tablet .match { width: 580px; }
+.match-row { flex-direction: row; flex-grow: 1; margin-bottom: 18px; }
+.match-map { width: 367px; margin-right: 24px; padding: 11px; background-image: url("Metal/kuyu.png"); -unity-slice-left: 12; -unity-slice-right: 12; -unity-slice-top: 12; -unity-slice-bottom: 12; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.wide .match-map { width: 300px; }
+.wide.tablet .match-map { width: 232px; margin-right: 18px; }
+.match-map .owner-map { flex-grow: 1; }
+.match-texts { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+.match-head { flex-direction: row; align-items: center; margin-top: 2px; }
+.match-flag { width: 62px; height: 46px; margin-right: 14px; flex-shrink: 0; }
+.match-name { margin: 0; padding: 0; font-size: 42px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(243, 239, 226); }
+.wide.tablet .match-name { font-size: 34px; }
+.match-day { margin: 10px 0 0 0; padding: 0; font-size: 25px; white-space: normal; color: rgb(216, 210, 191); }
+.match-bar { height: 24px; margin-top: 16px; padding: 2px; border-radius: 6px; background-color: rgb(6, 9, 10); }
+.match-fill { height: 100%; border-radius: 4px; background-color: rgb(233, 178, 66); }
+.match-count { margin: 9px 0 0 0; padding: 0; font-size: 23px; color: rgb(243, 239, 226); }
+.match-go { height: 102px; margin: 0; padding: 0; align-items: center; justify-content: center; background-image: url("Metal/sari.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.match-go:hover { -unity-background-image-tint-color: rgb(255, 245, 215); }
+.match-go:active { background-image: url("Metal/sari_basili.png"); }
+.match-go-text { margin: 0; padding: 0; font-size: 40px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(42, 29, 5); }
+.match--none .match-map, .match--none .match-flag, .match--none .match-bar, .match--none .match-count { display: none; }
+.match--none, .wide .match--none { height: 330px; }
+.doors { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+.wide .doors { flex-wrap: nowrap; justify-content: flex-end; flex-shrink: 1; }
+.wide.tablet .doors { flex-wrap: wrap; justify-content: space-between; flex-grow: 1; flex-basis: 0; }
+.door { width: 49%; height: 250px; margin: 0 0 18px 0; padding: 0; overflow: hidden; border-width: 3px; border-color: rgb(13, 17, 18); border-radius: 9px; background-image: none; background-color: rgb(12, 18, 20); transition-property: translate, border-color; transition-duration: 0.12s; }
+.wide .door { width: 218px; height: 291px; margin: 0 0 0 18px; }
+.wide.tablet .door { width: 48%; height: 191px; margin: 18px 0 0 0; }
+.tablet .door { width: 24%; height: 230px; }
+.door:hover { border-color: rgb(227, 176, 74); background-color: rgb(12, 18, 20); }
+.door:active { translate: 0 4px; border-color: rgb(255, 224, 138); background-color: rgb(12, 18, 20); }
+.door-photo { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -unity-background-scale-mode: scale-and-crop; }
+.door-photo--new { background-image: url("../Art/Giris/kart-yeni.jpg"); }
+.door-photo--lobby { background-image: url("../Art/Giris/kart-lobi.jpg"); }
+.door-photo--friends { background-image: url("../Art/Giris/kart-arkadas.jpg"); }
+.door-photo--saves { background-image: url("../Art/Giris/kart-kayit.jpg"); }
+.foot-shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-width: 1px; border-color: rgba(255, 236, 190, 0.2); border-radius: 6px; }
+.door-title { position: absolute; left: 20px; bottom: 54px; margin: 0; padding: 0; font-size: 33px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(243, 239, 226); }
+.wide .door-title, .tablet .door-title { left: 14px; bottom: 50px; font-size: 26px; }
+.door-foot { position: absolute; left: 20px; bottom: 18px; flex-direction: row; align-items: center; }
+.wide .door-foot, .tablet .door-foot { left: 14px; }
+.door-info { margin: 0; padding: 0; font-size: 24px; color: rgb(220, 213, 192); }
+.wide .door-info, .tablet .door-info { font-size: 20px; }
+.door-badge { position: absolute; right: 12px; top: 12px; margin: 0; }

@@ -1,5 +1,5 @@
-"""Tank, asker, gemi ve topun hareketli karelerini icons.py'deki modellerden çeker; livepack.py bunları oyuna dizer.
-Kullanım: blender -b --factory-startup --python live.py -- <klasör> <tank|asker|gemi|top> [her n. yön]"""
+"""Birliklerin hareketli karelerini icons.py'deki modellerden çeker; livepack.py bunları oyuna dizer.
+Kullanım: blender -b --factory-startup --python live.py -- <klasör> <tank|asker|gemi|top|kamyon|fuze|cikarma> [her n. yön]"""
 import sys, os, math
 A = sys.argv[sys.argv.index("--")+1:]; DIR, KIND, STEP = A[0], A[1], int(A[2]) if len(A) > 2 else 1
 sys.argv = ["x", "--", "-", "-", "yok"]
@@ -94,6 +94,37 @@ elif KIND == "gemi":
     for a, t in enumerate((0, 1.35, -1.35)):
         guns[0].rotation_euler.z = t; guns[1].rotation_euler.z = -t
         for k in range(0, 32, STEP): face(r, k, 32); shot(f"gemi{a}_{k:02}", 6.2, 56, .5)
+elif KIND == "cikarma":
+    start("c"); ship(); r = root(list(col.objects), "Gemi"); pin(r)
+    for k in range(0, 32, STEP): face(r, k, 32); shot(f"cikarma_{k:02}", 6.4, 56, .5)
+elif KIND == "kamyon":   # asker kamyonu; obüs çeken kamyon
+    floor(); rs = []
+    for n, tow, mid, units in (("kamyon", False, 0, 4.2), ("ceken", True, 1.15, 6.6)):
+        start(n); truck(tow); os_ = list(col.objects)
+        for o in os_:
+            if o.parent is None: o.location.x += mid
+        rs.append((n, root(os_, n), list(col.objects), units))
+        for o in col.objects: o.hide_render = True
+    for n, r, os_, units in rs:
+        for o in os_: o.hide_render = False
+        pin(r)
+        for k in range(0, 32, STEP): face(r, k, 32); shot(f"{n}_{k:02}", units, 56, .4)
+        for o in os_: o.hide_render = True
+elif KIND == "fuze":   # hava savunması: araç ve ayrı dönen rampa; radar rampanın önünde
+    start("f"); floor(); airdefence(); L = [o for o in col.objects]
+    i = max(j for j, o in enumerate(L) if o.name.startswith("Silindir") and abs(o.location.x+.5) < .01 and abs(o.location.y) < .01 and .5 < o.location.z < .7)
+    low, top = L[:i]+L[-1:], L[i:-4]; m = len(L)
+    for o in L[-4:-1]: bpy.data.objects.remove(o)
+    box(TOLIVE, -.12, 0, .74, .1, .56, .4, .02, (0, -.12, 0)); box(DARK, -.06, 0, .78, .03, .48, .32, .005, (0, -.12, 0)); top += list(col.objects)[-2:]; print("rampa", len(top), "araç", len(low))
+    for o in top:
+        if o.parent is None: o.location.x += .5
+    spent = [o for o in top if o.type == "MESH" and o.data.materials and o.data.materials[0] in (WHITE, RED)]; print("füze", len(spent))
+    a, b = root(low, "Alt"), root(top, "Üst")
+    for k in range(0, 32, STEP):
+        face(a, k, 32); face(b, k, 32); pin(a); ground.hide_render = False; see(low, True); gone(top, True); shot(f"arac_{k:02}", 4.0, 60, .4)
+        gone(top, False); ground.hide_render = True; see(low, False); gone(low, True); pin(b)
+        for r in (0, 1): gone(spent[::2] if r else [], True); shot(f"rampa{r}_{k:02}", 3.6, 60, 1.0)
+        gone(low, False)
 else:
     floor(); rif = rifle
     def shell(): rod(GOLD, (-.28, 0, .05), (.12, 0, .05), .085); rod(TOLIVE, (.12, 0, .05), (.42, 0, .05), .085, .015)

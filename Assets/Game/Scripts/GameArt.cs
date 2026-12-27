@@ -42,6 +42,7 @@ namespace Game
         [SerializeField, Tooltip("Haritadaki yuvarlak general resmi")] Shader faceShader;
 
         [SerializeField, Tooltip("Filmdeki yakın savaşların zemini")] Texture2D ground;
+        [SerializeField, Tooltip("Ana menünün arkasındaki fotoğraf (Art/Giris/KAYNAK.md)")] Texture2D menuPhoto;
         [SerializeField, Tooltip("Tools/Art/livepack.py çıktısı: tank, asker, top, gemi")] Texture2D[] live;
         [SerializeField] TextAsset liveTable;
 
@@ -134,6 +135,7 @@ namespace Game
         public Material SceneMaterial(Texture2D texture = null) => new(sceneShader) { mainTexture = texture };
         public Material ArrowMaterial() => new(arrowShader);
         public Texture2D Generals => generals;
+        public Texture2D MenuPhoto => menuPhoto;
         public Texture2D Ground => ground;
         public Material FaceMaterial() => new(faceShader) { mainTexture = generals };
 

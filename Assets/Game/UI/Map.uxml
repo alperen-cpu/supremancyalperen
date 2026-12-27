@@ -102,43 +102,71 @@
     <ui:VisualElement name="menu" class="menu">
         <ui:VisualElement name="menuSafe" class="menu-safe">
             <ui:VisualElement name="menuMain" class="menu-page">
-                <ui:VisualElement class="logo" />
-                <ui:Label text="AVRUPA VE ORTA DOĞU CEPHESİ" class="game-subtitle" />
-                <ui:Button name="resumeButton" class="line line--big">
-                    <ui:Label text="DEVAM ET" class="line-text" picking-mode="Ignore" />
-                    <ui:Label name="resumeInfo" class="line-info" picking-mode="Ignore" />
-                </ui:Button>
-                <ui:Button name="lobbyButton" class="line line--big line--lobby">
-                    <ui:VisualElement class="line-row" picking-mode="Ignore">
-                        <ui:VisualElement name="lobbyIcon" class="line-icon" picking-mode="Ignore" />
-                        <ui:Label text="LOBİLER" class="line-text" picking-mode="Ignore" />
+                <ui:VisualElement class="home-top">
+                    <ui:VisualElement class="home-bar">
+                        <ui:Button name="accountButton" class="metal home-me">
+                            <ui:VisualElement name="meFace" class="home-face" picking-mode="Ignore" />
+                            <ui:VisualElement picking-mode="Ignore">
+                                <ui:Label text="Komutan" class="home-name" picking-mode="Ignore" />
+                                <ui:Label name="accountInfo" class="home-info" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:Button>
+                        <ui:Button name="helpButton" text="?" class="metal home-round" />
+                        <ui:Button name="settingsButton" class="metal home-round" />
                     </ui:VisualElement>
-                    <ui:VisualElement name="lobbyCount" class="line-row" picking-mode="Ignore">
-                        <ui:VisualElement class="people-dot" picking-mode="Ignore" />
-                        <ui:Label name="lobbyPeople" class="people-text" picking-mode="Ignore" />
+                    <ui:VisualElement class="logo" />
+                </ui:VisualElement>
+                <ui:VisualElement class="home-bottom">
+                    <ui:VisualElement name="match" class="match">
+                        <ui:VisualElement class="match-row">
+                            <ui:VisualElement name="matchMap" class="match-map" />
+                            <ui:VisualElement class="match-texts">
+                                <ui:VisualElement class="match-head">
+                                    <ui:VisualElement name="matchFlag" class="match-flag" />
+                                    <ui:Label name="matchName" class="match-name" />
+                                </ui:VisualElement>
+                                <ui:Label name="matchDay" class="match-day" />
+                                <ui:VisualElement class="match-bar"><ui:VisualElement name="matchFill" class="match-fill" /></ui:VisualElement>
+                                <ui:Label name="matchCount" class="match-count" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Button name="resumeButton" class="match-go">
+                            <ui:Label name="resumeText" class="match-go-text" picking-mode="Ignore" />
+                        </ui:Button>
                     </ui:VisualElement>
-                </ui:Button>
-                <ui:Button name="friendsButton" class="line line--big">
-                    <ui:VisualElement class="line-row" picking-mode="Ignore">
-                        <ui:VisualElement name="friendsIcon" class="line-icon" picking-mode="Ignore" />
-                        <ui:Label text="ARKADAŞLARLA OYNA" class="line-text" picking-mode="Ignore" />
+                    <ui:VisualElement class="doors">
+                        <ui:Button name="newButton" class="door">
+                            <ui:VisualElement class="door-photo door-photo--new" picking-mode="Ignore" />
+                            <ui:Label text="YENİ OYUN" class="door-title" picking-mode="Ignore" />
+                            <ui:VisualElement class="door-foot" picking-mode="Ignore">
+                                <ui:Label name="newInfo" class="door-info" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:Button>
+                        <ui:Button name="lobbyButton" class="door">
+                            <ui:VisualElement class="door-photo door-photo--lobby" picking-mode="Ignore" />
+                            <ui:Label text="LOBİLER" class="door-title" picking-mode="Ignore" />
+                            <ui:VisualElement class="door-foot" picking-mode="Ignore">
+                                <ui:VisualElement name="lobbyDot" class="people-dot" picking-mode="Ignore" />
+                                <ui:Label name="lobbyPeople" class="door-info" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:Button>
+                        <ui:Button name="friendsButton" class="door">
+                            <ui:VisualElement class="door-photo door-photo--friends" picking-mode="Ignore" />
+                            <ui:Label text="ARKADAŞLAR" class="door-title" picking-mode="Ignore" />
+                            <ui:VisualElement class="door-foot" picking-mode="Ignore">
+                                <ui:Label text="Oda kur, davet et" class="door-info" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:Label name="friendsBadge" class="badge door-badge" picking-mode="Ignore" />
+                        </ui:Button>
+                        <ui:Button name="savesButton" class="door">
+                            <ui:VisualElement class="door-photo door-photo--saves" picking-mode="Ignore" />
+                            <ui:Label text="KAYITLARIM" class="door-title" picking-mode="Ignore" />
+                            <ui:VisualElement class="door-foot" picking-mode="Ignore">
+                                <ui:Label name="savesInfo" class="door-info" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:Button>
                     </ui:VisualElement>
-                    <ui:Label name="friendsBadge" class="badge" picking-mode="Ignore" />
-                </ui:Button>
-                <ui:Button name="newButton" class="line">
-                    <ui:Label text="YENİ OYUN" class="line-text" picking-mode="Ignore" />
-                    <ui:Label name="newInfo" class="line-info" picking-mode="Ignore" />
-                </ui:Button>
-                <ui:Button name="helpButton" class="line">
-                    <ui:Label text="NASIL OYNANIR" class="line-text" picking-mode="Ignore" />
-                </ui:Button>
-                <ui:Button name="settingsButton" class="line">
-                    <ui:Label text="AYARLAR" class="line-text" picking-mode="Ignore" />
-                </ui:Button>
-                <ui:Button name="accountButton" class="line">
-                    <ui:Label text="HESAP" class="line-text" picking-mode="Ignore" />
-                    <ui:Label name="accountInfo" class="line-info" picking-mode="Ignore" />
-                </ui:Button>
+                </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="menuCountries" class="menu-page menu-page--wide">
                 <ui:VisualElement class="page-head">

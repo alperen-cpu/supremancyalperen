@@ -1,15 +1,8 @@
 /* Arkadaşlarla oynama ekranları. Ölçüler Map.uss ile aynı: ekranın kısa kenarı 1000 birim. */
 .badge { min-width: 36px; height: 36px; padding: 0 8px; font-size: 21px; -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(255, 255, 255); background-color: rgb(210, 65, 42); border-radius: 18px; }
 .glyph { width: 30px; height: 30px; flex-shrink: 0; }
-.line--big { height: 104px; margin-bottom: 12px; background-color: rgba(16, 23, 29, 0.96); border-width: 0 0 0 5px; border-color: rgb(227, 169, 47); }
-.line--lobby { background-color: rgba(43, 36, 19, 0.96); }
-.line-row { flex-direction: row; align-items: center; }
-#newButton, #helpButton, #settingsButton, #accountButton { background-color: rgba(16, 23, 29, 0.96); }
-#newButton:hover, #helpButton:hover, #settingsButton:hover, #accountButton:hover { background-color: rgb(44, 46, 40); }
 .people-dot { width: 16px; height: 16px; margin-right: 10px; border-radius: 8px; background-color: rgb(142, 209, 79); }
-.people-text { font-size: 21px; color: rgb(142, 209, 79); }
 .in-menu .general-veil, .in-menu .friend-layer { visibility: hidden; }
-.line-icon { width: 60px; height: 60px; margin-right: 12px; }
 
 .field { flex-grow: 1; flex-shrink: 1; height: 66px; margin: 0; }
 .field > .unity-text-field__input { padding: 0 16px; font-size: 24px; -unity-text-align: middle-left; color: rgb(236, 234, 222); background-color: rgb(10, 15, 19); background-image: none; border-width: 0; border-radius: 0; --unity-cursor-color: rgb(227, 169, 47); }

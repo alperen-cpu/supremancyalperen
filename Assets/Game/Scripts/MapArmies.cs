@@ -108,7 +108,7 @@ namespace Game
             smoke = new BattleSmoke(parent, art, Order);
             Stages = new BattleStages(parent, art, night, Order - 2, Center);
             Raids = new AirRaids(parent, art, Stages, night) { Land = land, Center = Center, Spot = Spot, Tint = c => Sides.Of(world, Viewer, c).Bright() };
-            Sea = new SeaStages(art, Stages, night) { Land = land, Point = Point, BombsOn = Raids.ImpactIn };
+            Sea = new SeaStages(art, Stages, night) { Land = land, Point = Point, Goal = a => Center(a.To), BombsOn = Raids.ImpactIn };
             Stages.BombsOn = Raids.ImpactIn;
             barBack = draw.Fill(new Color(.05f, .06f, .07f), 0, 0);
             barFill = draw.Fill(new Color(.45f, .78f, .33f), 0, 0);
@@ -513,12 +513,6 @@ namespace Game
             else p.face?.Hide();
             int size = a.Size;
             bool ship = world.AtSea(a) && world.BoardingLeft(a) <= 0;
-            bool back = a.OnRoad && Center(a.To).x < Center(a.From).x;
-            if (a.IsFleet)
-            {
-                var way = a.UnderWay ? world.CourseLeft(a) : null;
-                back = way == null || way.Count < 4 || way[2] == way[0] ? p.unit.Left : way[2] < way[0];
-            }
             var (first, behind) = Faces(a);
             // On the road infantry rides and trucks tow the guns, but not in a fight or on a ship.
             bool ride = a.OnRoad && a.Battle == null && !world.AtSea(a);
@@ -536,21 +530,18 @@ namespace Game
                 p.behind = behind;
                 p.size = size;
                 p.ship = ship;
-                Sprite Face(Unit u) => ride && u == Unit.Infantry ? art.Of(Icon.Truck) : ride && u == Unit.Artillery ? art.Of(Icon.Towed) : art.Of(u);
-                // Truck and gun share one picture, so it is drawn larger.
-                float Long(Unit u) => ride && !ship && u == Unit.Artillery ? 1.3f : 1;
-                LiveFigure.Look Look(Unit u) => ship || ride && u is Unit.Infantry or Unit.Artillery ? LiveFigure.Look.Icon : u switch
+                LiveFigure.Look Look(Unit u) => ship ? LiveFigure.Look.Landing : u switch
                 {
-                    Unit.Tank => LiveFigure.Look.Tank, Unit.Infantry => LiveFigure.Look.Squad, Unit.Artillery => LiveFigure.Look.Gun, Unit.Warship => LiveFigure.Look.Ship, _ => LiveFigure.Look.Icon
+                    Unit.Tank => LiveFigure.Look.Tank, Unit.Infantry => ride ? LiveFigure.Look.Truck : LiveFigure.Look.Squad,
+                    Unit.Artillery => ride ? LiveFigure.Look.Tow : LiveFigure.Look.Gun, Unit.Warship => LiveFigure.Look.Ship, _ => LiveFigure.Look.Flak
                 };
                 // A big army shows a second squad, tank or ship behind the first; guns and air defence always show.
                 bool many = size > (a.IsFleet ? 1 : ManyFrom) || !ship && behind != first;
                 float width = ship || a.IsFleet ? Size * 1.4f : first == Unit.Infantry && !ride ? Size * 1.02f : Size * 1.15f, y = first != Unit.Infantry || ship || ride ? UnitY - Size * .12f : UnitY;
-                p.second.Wear(Look(behind), ship ? art.Of(Icon.Ship) : Face(behind), new Vector2(Size * .24f, y + Size * .2f), width * .86f * Long(behind));
-                p.unit.Wear(Look(first), ship ? art.Of(Icon.Ship) : Face(first), new Vector2(many ? -Size * .12f : 0, y), width * Long(first));
+                p.second.Wear(Look(behind), new Vector2(Size * .24f, y + Size * .2f), width * .86f);
+                p.unit.Wear(Look(first), new Vector2(many ? -Size * .12f : 0, y), width);
                 p.many = many;
             }
-            p.unit.Left = p.second.Left = back;
             p.unit.Enabled = p.figure;
             p.second.Enabled = p.figure && p.many;
             if (p.figure) Steer(a, p);

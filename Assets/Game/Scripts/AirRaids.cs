@@ -310,6 +310,7 @@ namespace Game
             r.impact = Time.unscaledTime + r.length / (Speed * K) + .34f;
             int falls = Mathf.Min(r.losses - r.toPlanes, Alive(r.jets));
             if (r.flak == 0) return;
+            stages.Watch(r.target, Sky(r), false);
             // The missiles have to be there before the bombs are.
             float first = Mathf.Max(0, r.length / (Speed * K) - 1.55f);
             bool all = r.flight.Count == 0;
@@ -327,7 +328,9 @@ namespace Game
             Later(r, first + .45f, () => Flare(r, 5));
         }
 
-        Vector2 Battery(Raid r) => r.target.Alive ? Spot(r.target, Unit.AirDefence) + new Vector2(0, 50) * K : r.aim + new Vector2(0, 40) * K;
+        Vector2 Battery(Raid r) => stages.Watch(r.target, Sky(r), true) ?? (r.target.Alive ? Spot(r.target, Unit.AirDefence) + new Vector2(0, 50) * K : r.aim + new Vector2(0, 40) * K);
+        /// <summary>The way to the raid, along the ground.</summary>
+        static float Sky(Raid r) => LiveUnits.Heading(r.at - r.aim);
         static float Up(Raid r) => Mathf.Lerp(Angle(r.at - r.aim), Mathf.PI / 2, .5f);
 
         void Hunt(Vector2 from, float angle, Jet prey, float speed, float boost, float turn)

@@ -201,7 +201,7 @@ namespace Game
     /// <summary>Small drawn signs for buttons.</summary>
     public class Glyph : VisualElement
     {
-        public enum Kind { Send, Target, Chat, Tick, Plus, Back, Trash }
+        public enum Kind { Send, Target, Chat, Tick, Plus, Back, Trash, Gear }
         readonly Kind kind;
 
         public Glyph(Kind kind)
@@ -233,6 +233,22 @@ namespace Game
                     Line(.1f, .12f, .95f, .5f, .1f, .88f, .28f, .5f);
                     pen.ClosePath();
                     pen.Fill();
+                    break;
+                case Kind.Gear:
+                    pen.lineWidth = r.width * .2f;
+                    pen.BeginPath();
+                    pen.Arc(r.center, r.width * .27f, 0, 360);
+                    pen.ClosePath();
+                    pen.Stroke();
+                    pen.lineCap = LineCap.Butt;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var way = new Vector2(Mathf.Cos(i * Mathf.PI / 4), Mathf.Sin(i * Mathf.PI / 4)) * r.width;
+                        pen.BeginPath();
+                        pen.MoveTo(r.center + way * .34f);
+                        pen.LineTo(r.center + way * .5f);
+                        pen.Stroke();
+                    }
                     break;
                 case Kind.Target:
                     pen.BeginPath();

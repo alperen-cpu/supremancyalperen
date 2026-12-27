@@ -16,7 +16,15 @@ namespace Game
         /// <summary>A howitzer and its crew: the shell is brought (0 to 2), rammed in (3), fired (4), and the barrel comes back (5).</summary>
         Gun,
         /// <summary>A warship with its guns ahead and astern (0), to port (1) or to starboard (2).</summary>
-        Ship
+        Ship,
+        /// <summary>A truck full of soldiers, and one that tows a howitzer.</summary>
+        Truck, Tow,
+        /// <summary>Air defence without its launcher.</summary>
+        Flak,
+        /// <summary>1 with half of its missiles gone.</summary>
+        Launcher,
+        /// <summary>The ship that carries an army.</summary>
+        Landing
     }
 
     /// <summary>
@@ -30,12 +38,12 @@ namespace Game
         /// <summary>How far a man gets with two steps.</summary>
         public const float Stride = 2.3f;
         /// <summary>Points for one length of the models beside a tank of 150 points.</summary>
-        public const float TankScale = 52, ManScale = 34, GunScale = 35, ShipScale = 45;
+        public const float TankScale = 52, ManScale = 34, GunScale = 35, ShipScale = 45, TruckScale = 50, TowScale = 42, FlakScale = 50;
         /// <summary>How far the middle of a unit is below that of the picture it used to have, in points.</summary>
-        public const float TankLow = 18, ManLow = 22, GunLow = 21, ShipLow = 28;
+        public const float TankLow = 18, ManLow = 22, GunLow = 21, ShipLow = 28, FlakLow = 22;
         const float Tau = 2 * Mathf.PI, Broadside = 1.35f;
 
-        static readonly int[] Steps = { 1, 2, 8, 2, 2, 4, 6, 3 }, Turns = { 32, 32, 8, 8, 8, 8, 16, 32 };
+        static readonly int[] Steps = { 1, 2, 8, 2, 2, 4, 6, 3, 1, 1, 1, 2, 1 }, Turns = { 32, 32, 8, 8, 8, 8, 16, 32, 32, 32, 32, 32, 32 };
 
         public static int Cell(Pose pose, int step, float heading)
         {
@@ -59,6 +67,10 @@ namespace Game
         public static Vector2 ManMuzzle(float heading, bool kneels) => At(heading, 1.08f, kneels ? 1.06f : 1.48f);
         public static Vector2 GunMuzzle(float heading) => At(heading, 1.5f, 1.55f);
 
+        /// <summary>The ring its launcher turns on, seen from the middle of an air defence.</summary>
+        public static Vector2 FlakRing(float heading) => At(heading, -.5f);
+        public static Vector2 FlakMuzzle(float heading, float aim) => FlakRing(heading) + At(aim, .45f, 1.75f);
+
         /// <summary>What the crew of a gun does.</summary>
         /// <param name="since">Seconds since the last shot.</param>
         /// <param name="left">Seconds until the next one.</param>
@@ -81,10 +93,10 @@ namespace Game
         public static Vector2 ShipMuzzle(float heading, int side, bool bow) => At(heading, bow ? 1.3f : -1.62f, .93f) + At(Barrel(heading, side, bow), .72f);
     }
 
-    /// <summary>One unit on the map: a picture that never moves, or a tank, a squad, a gun or a ship that does.</summary>
+    /// <summary>One unit on the map as it moves and fights.</summary>
     public class LiveFigure
     {
-        public enum Look { Icon, Tank, Squad, Gun, Ship }
+        public enum Look { Tank, Squad, Gun, Ship, Truck, Tow, Flak, Landing }
 
         /// <summary>Where the men of a squad stand and who of them kneels.</summary>
         static readonly Vector2[] Men = { new(.42f, -.42f), new(-.12f, .34f), new(-.6f, -.24f) };
@@ -93,6 +105,8 @@ namespace Game
         readonly SpriteRenderer[] parts = new SpriteRenderer[3];
         readonly int[] cells = { -1, -1, -1 };
         Look look;
+        Vector2 place;
+        float width;
         bool shown = true;
 
         public LiveFigure(GameArt art, Transform root, int order)
@@ -118,31 +132,28 @@ namespace Game
             }
         }
 
-        public bool Left { get => parts[0].flipX; set => parts[0].flipX = value && look == Look.Icon; }
-
-        int Count => look == Look.Tank ? 2 : look == Look.Squad ? 3 : 1;
+        int Count => look is Look.Tank or Look.Flak ? 2 : look == Look.Squad ? 3 : 1;
 
         void Switch()
         {
             for (int i = 0; i < parts.Length; i++) parts[i].enabled = shown && i < Count;
         }
 
-        /// <param name="picture">For what does not move.</param>
-        /// <param name="width">Of that picture; the others are drawn to match it.</param>
-        public void Wear(Look what, Sprite picture, Vector2 at, float width)
+        /// <param name="width">How wide a tank would be there.</param>
+        public void Wear(Look what, Vector2 at, float width)
         {
-            look = what;
+            (look, this.width) = (what, width);
             System.Array.Fill(cells, -1);
             // A picture of a unit is 176 points wide where a tank has its usual size.
             var (scale, low) = what switch
             {
                 Look.Tank => (LiveUnits.TankScale / 176, .05f), Look.Squad => (.34f, .2f), Look.Gun => (LiveUnits.GunScale / 130, .1f),
-                Look.Ship => (LiveUnits.ShipScale / 230, .12f), _ => (1, 0f)
+                Look.Truck => (LiveUnits.TruckScale / 176, .08f), Look.Tow => (LiveUnits.TowScale / 176, .08f), Look.Flak => (LiveUnits.FlakScale / 176, .1f),
+                _ => (LiveUnits.ShipScale / 230, .12f)
             };
-            if (what == Look.Icon) parts[0].sprite = picture;
-            else parts[0].flipX = false;
             parts[0].transform.localScale = Vector3.one * (width * scale);
-            parts[0].transform.localPosition = at - new Vector2(0, width * low) + (what == Look.Squad ? Spot(0) * (width * scale) : Vector2.zero);
+            place = at - new Vector2(0, width * low) + (what == Look.Squad ? Spot(0) * (width * scale) : Vector2.zero);
+            parts[0].transform.localPosition = place;
             for (int i = 1; i < parts.Length; i++)
             {
                 var p = what == Look.Squad ? Spot(i) - Spot(0) : Vector2.zero;
@@ -157,7 +168,10 @@ namespace Game
         /// <param name="fight">Seconds it has been shooting, or below 0.</param>
         public void Show(float heading, float aim, float fight)
         {
-            if (!shown || look == Look.Icon) return;
+            if (!shown) return;
+            // What is long stands higher when it points up or down, clear of the plate below.
+            float rise = look switch { Look.Tow => .22f, Look.Ship or Look.Landing => .1f, Look.Truck or Look.Flak => .07f, _ => 0 };
+            if (rise > 0) parts[0].transform.localPosition = place + new Vector2(0, rise * width * Mathf.Abs(Mathf.Sin(heading)));
             switch (look)
             {
                 case Look.Tank:
@@ -173,6 +187,16 @@ namespace Game
                     break;
                 case Look.Gun:
                     Set(0, Pose.Gun, fight >= 0 ? LiveUnits.Crew(fight % 4.4f, 4.4f - fight % 4.4f) : 0, aim);
+                    break;
+                case Look.Truck: Set(0, Pose.Truck, 0, heading); break;
+                case Look.Tow: Set(0, Pose.Tow, 0, heading); break;
+                case Look.Landing: Set(0, Pose.Landing, 0, heading); break;
+                case Look.Flak:
+                    Set(0, Pose.Flak, 0, heading);
+                    // Its radar searches the sky all the time.
+                    Set(1, Pose.Launcher, 0, aim + Mathf.Sin(Time.unscaledTime * .4f + parts[0].transform.position.x) * .9f);
+                    var ring = LiveUnits.FlakRing(heading);
+                    parts[1].transform.localPosition = new Vector3(ring.x, ring.y, -.1f);
                     break;
                 default:
                     Set(0, Pose.Ship, fight >= 0 ? LiveUnits.Side(heading, aim) : 0, heading);

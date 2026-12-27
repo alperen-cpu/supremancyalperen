@@ -20,7 +20,7 @@ namespace Game
         {
             public int side, slot;
             public Unit kind;
-            public Vector2 at, goal, muzzle, way;
+            public Vector2 at, goal, way;
             public float size, recoil, next, alpha;
             public int burst;
             public bool leaving, falling;
@@ -29,12 +29,14 @@ namespace Game
             public Color tint = Color.white;
             public bool Fights => !leaving && !falling;
 
-            /// <summary>Drawn with the moving pictures; its place on the ground is <see cref="low"/> points below the middle.</summary>
-            public bool live, kneels, running;
+            public bool kneels, running;
+            /// <summary>Its place on the ground is <see cref="low"/> points below the middle.</summary>
             public float scale, low, heading, aim, walked, shot = -99, drift;
             public Vector2 home;
             /// <summary>Whom it aims at.</summary>
             public Figure foe;
+            /// <summary>Until when air defence looks for planes in this direction.</summary>
+            public float watch, planes;
         }
 
         class Wreck
@@ -205,6 +207,26 @@ namespace Game
                 foreach (var f in s.figures)
                     if (f.side == known.side && f.Fights && (best == null || f.kind == kind && best.kind != kind)) best = f;
                 if (best != null) return best.at;
+            }
+            return null;
+        }
+
+        /// <summary>Planes come from there: the air defence beside this army turns to them.</summary>
+        /// <param name="fires">Whether a missile leaves now.</param>
+        /// <returns>Where it leaves from, if there is one on stage.</returns>
+        public Vector2? Watch(Army a, float planes, bool fires)
+        {
+            foreach (var s in stages)
+            {
+                if (s.over || !s.armies.TryGetValue(a, out var known) || s.figures.Find(x => x.side == known.side && x.kind == Unit.AirDefence && x.Fights) is not { } f) continue;
+                (f.planes, f.watch) = (planes, Time.unscaledTime + 5);
+                if (!fires) return f.at;
+                f.aim = planes;
+                f.shot = Time.unscaledTime;
+                var muzzle = Muzzle(f);
+                effects.Flash(muzzle, 60, .12f);
+                effects.Smoke(muzzle, 5, false, 40, 20, 1.8f, .55f);
+                return muzzle;
             }
             return null;
         }
@@ -452,56 +474,40 @@ namespace Game
             }
             if (slot < 0) return false;
             bool behind = place == 1, stands = foot && slot % 2 == 1;
-            var icon = foot ? stands ? behind ? Icon.StandBack : Icon.Stand : behind ? Icon.KneelBack : Icon.Kneel
-                : kind == Unit.Tank ? behind ? Icon.TankBack : Icon.Tank
-                : kind == Unit.Artillery ? behind ? Icon.ArtilleryBack : Icon.Artillery : behind ? Icon.AirDefenceBack : Icon.AirDefence;
-            // Muzzles in the pictures, from the top left, as a share of their size.
-            Vector2 end = icon switch
-            {
-                Icon.Tank => new(.94f, .66f), Icon.TankBack => new(.06f, .23f), Icon.Artillery => new(.93f, .36f), Icon.ArtilleryBack => new(.11f, .11f),
-                Icon.Kneel => new(.91f, .38f), Icon.KneelBack => new(.1f, .13f), Icon.Stand => new(.82f, .31f), Icon.StandBack => new(.19f, .12f), _ => new(.5f, .3f)
-            };
-            float size = foot ? FootSize : kind == Unit.Tank ? HeavySize : GunSize;
             var way = Turn(s, new Vector2(.95f, -.3f)) * (behind ? -1 : 1);
             var at = s.centre + Turn(s, spots[slot]) * K;
-            var picture = art.Stand(art.Of(icon), root, at, size * 1.05f * K, 0);
-            picture.flipX = s.mirror;
             var made = new Figure
             {
-                side = side, slot = slot, kind = kind, size = size, goal = at, at = first ? at : at - way * (90 * K), alpha = first ? 1 : 0,
-                muzzle = Turn(s, new Vector2(end.x - .5f, .5f - end.y)) * (size * K), way = way, picture = picture, next = Random.Range(.3f, 1.8f)
+                side = side, slot = slot, kind = kind, size = foot ? FootSize : kind == Unit.Tank ? HeavySize : GunSize, goal = at, home = at, at = first ? at : at - way * (90 * K), alpha = first ? 1 : 0,
+                way = way, next = Random.Range(.3f, 1.8f), kneels = !stands, drift = Time.unscaledTime + Random.Range(2f, 6f)
             };
-            if (kind != Unit.AirDefence) Liven(made, stands);
+            (made.scale, made.low) = kind switch
+            {
+                Unit.Tank => (LiveUnits.TankScale, LiveUnits.TankLow), Unit.Infantry => (LiveUnits.ManScale, LiveUnits.ManLow),
+                Unit.Artillery => (LiveUnits.GunScale, LiveUnits.GunLow), _ => (LiveUnits.FlakScale, LiveUnits.FlakLow)
+            };
+            made.heading = made.aim = LiveUnits.Heading(way);
+            made.picture = art.Stand(null, root, made.at, made.scale * K, 0);
+            if (kind is Unit.Tank or Unit.AirDefence)
+            {
+                made.turret = art.Stand(null, made.picture.transform, Vector2.zero, 1, 0);
+                made.turret.transform.localPosition = new Vector3(0, 0, -.1f);
+            }
             s.figures.Add(made);
             return true;
         }
 
-        /// <summary>Tanks, soldiers and guns turn, run and load.</summary>
-        void Liven(Figure f, bool stands)
-        {
-            (f.live, f.home, f.kneels) = (true, f.goal, !stands);
-            (f.scale, f.low) = f.kind switch { Unit.Tank => (LiveUnits.TankScale, LiveUnits.TankLow), Unit.Infantry => (LiveUnits.ManScale, LiveUnits.ManLow), _ => (LiveUnits.GunScale, LiveUnits.GunLow) };
-            f.heading = f.aim = LiveUnits.Heading(f.way);
-            f.drift = Time.unscaledTime + Random.Range(2f, 6f);
-            f.picture.flipX = false;
-            f.picture.transform.localScale = Vector3.one * (f.scale * K);
-            if (f.kind != Unit.Tank) return;
-            f.turret = art.Stand(null, f.picture.transform, Vector2.zero, 1, 0);
-            f.turret.transform.localPosition = new Vector3(0, 0, -.1f);
-        }
-
         static Vector2 Muzzle(Figure f)
         {
-            if (!f.live) return f.at + f.muzzle;
-            var end = f.kind == Unit.Tank ? LiveUnits.TankMuzzle(f.aim) : f.kind == Unit.Infantry ? LiveUnits.ManMuzzle(f.heading, f.kneels) : LiveUnits.GunMuzzle(f.heading);
+            var end = f.kind == Unit.Tank ? LiveUnits.TankMuzzle(f.aim) : f.kind == Unit.Infantry ? LiveUnits.ManMuzzle(f.heading, f.kneels) : f.kind == Unit.Artillery ? LiveUnits.GunMuzzle(f.heading) : LiveUnits.FlakMuzzle(f.heading, f.aim);
             return f.at + (end * f.scale - new Vector2(0, f.low)) * K;
         }
 
         /// <summary>Drives and runs, turns to the enemy, and shows the right picture; true when it is ready to shoot.</summary>
         bool Live(Stage s, Figure f, float now, float dt, bool war)
         {
-            bool foot = f.kind == Unit.Infantry, tank = f.kind == Unit.Tank;
-            if (f.foe is not { Fights: true }) f.foe = war && !s.over && f.Fights ? Any(s, 1 - f.side) : null;
+            bool foot = f.kind == Unit.Infantry, tank = f.kind == Unit.Tank, flak = f.kind == Unit.AirDefence;
+            if (f.foe is not { Fights: true }) f.foe = war && !flak && !s.over && f.Fights ? Any(s, 1 - f.side) : null;
             float to = f.foe != null ? LiveUnits.Heading(f.foe.at - f.at) : f.heading;
             var way = f.goal - f.at;
             bool moves = way.sqrMagnitude > 1e-6f;
@@ -530,6 +536,8 @@ namespace Game
             f.running = foot && moves;
             if (tank) f.aim = LiveUnits.Turn(f.aim, f.foe != null ? to : f.heading, 1.7f * dt);
             else if (!moves && f.foe != null) f.heading = LiveUnits.Turn(f.heading, to, (foot ? 6 : .5f) * dt);
+            // The radar searches the sky until planes come.
+            if (flak) f.aim = LiveUnits.Turn(f.aim, now < f.watch ? f.planes : f.heading + Mathf.Sin(now * .4f + f.slot) * .9f, (now < f.watch ? 3 : .8f) * dt);
 
             float since = now - f.shot;
             if (tank)
@@ -538,6 +546,13 @@ namespace Game
                 f.turret.sprite = art.Live(Pose.Turret, since < .2f ? 1 : 0, f.aim);
             }
             else if (foot) f.picture.sprite = f.running ? art.Live(Pose.Run, (int)(f.walked / (LiveUnits.Stride * f.scale) * 8) % 8, f.heading) : art.Live(f.kneels ? Pose.Kneel : Pose.Stand, since < .05f ? 1 : 0, f.heading);
+            else if (flak)
+            {
+                f.picture.sprite = art.Live(Pose.Flak, 0, f.heading);
+                f.turret.sprite = art.Live(Pose.Launcher, since < 6 ? 1 : 0, f.aim);
+                var ring = LiveUnits.FlakRing(f.heading);
+                f.turret.transform.localPosition = new Vector3(ring.x, ring.y, -.1f);
+            }
             else f.picture.sprite = art.Live(Pose.Gun, LiveUnits.Crew(since, f.next), f.heading);
             // The whole tank gives way a little.
             var kick = tank ? LiveUnits.At(f.aim, f.recoil * 4) : Vector2.zero;
@@ -554,7 +569,7 @@ namespace Game
             if (by != null && !bombed && f.kind != Unit.Infantry) Later(s, wait, () =>
             {
                 if (!by.picture) return;
-                if (by.live) (by.foe, by.aim) = (f, LiveUnits.Heading(f.at - by.at));
+                (by.foe, by.aim) = (f, LiveUnits.Heading(f.at - by.at));
                 Shoot(by, f, false);
             });
             Later(s, wait + .1f, () =>
@@ -586,8 +601,8 @@ namespace Game
                 // The blast throws the turret off its ring.
                 else if (f.turret)
                 {
-                    f.turret.sprite = art.Live(Pose.Turret, 0, f.aim + Random.Range(.3f, .6f));
-                    f.turret.transform.localPosition = new Vector3(-.09f, .05f, -.1f);
+                    f.turret.sprite = art.Live(f.kind == Unit.Tank ? Pose.Turret : Pose.Launcher, f.kind == Unit.Tank ? 0 : 1, f.aim + Random.Range(.3f, .6f));
+                    f.turret.transform.localPosition += new Vector3(-.09f, .05f);
                 }
                 if (s.wrecks.Count >= MostWrecks) s.wrecks[0].until = Mathf.Min(s.wrecks[0].until, Time.unscaledTime);
                 s.wrecks.Add(new Wreck { at = f.at, since = Time.unscaledTime, until = Time.unscaledTime + WreckSeconds, picture = f.picture, turret = f.turret, tint = tint, low = f.low });
@@ -612,28 +627,14 @@ namespace Game
                     continue;
                 }
                 f.recoil *= Mathf.Exp(-dt * 9);
-                if (f.live)
-                {
-                    bool ready = Live(s, f, now, dt, war);
-                    if (!war || s.over || !f.Fights) continue;
-                    f.next -= dt;
-                    // A gun is loaded only while it can see somebody.
-                    if (f.next > 0 || !ready) continue;
-                    f.shot = now;
-                    var foe = f.foe;
-                    Act(s, f, foe);
-                    if (f.burst == 0 && Random.value < .5f) f.foe = null;
-                    continue;
-                }
-                bool drives = (f.goal - f.at).sqrMagnitude > 1e-6f;
-                f.at = Vector2.MoveTowards(f.at, f.goal, 45 * K * dt);
-                Draw(f.picture, f.at - f.way * (f.recoil * f.size * .055f * K), f.size, f.alpha, Color.white);
-                if (!war || drives || s.over || !f.Fights) continue;
+                bool ready = Live(s, f, now, dt, war);
+                if (!war || s.over || !f.Fights) continue;
                 f.next -= dt;
-                if (f.next > 0) continue;
-                var enemy = Any(s, 1 - f.side);
-                if (enemy == null) continue;
-                Act(s, f, enemy);
+                // A gun is loaded only while it can see somebody.
+                if (f.next > 0 || !ready) continue;
+                f.shot = now;
+                Act(s, f, f.foe);
+                if (f.burst == 0 && Random.value < .5f) f.foe = null;
             }
             for (int i = s.wrecks.Count - 1; i >= 0; i--)
             {
@@ -726,9 +727,6 @@ namespace Game
                     effects.Tracer(muzzle, hit, true);
                     if (f.burst == 0) effects.Dust(hit - new Vector2(0, 12) * K, 2, 20);
                     break;
-                default:
-                    f.next = 5;
-                    break;
             }
         }
 
@@ -736,7 +734,7 @@ namespace Game
         void Shoot(Figure f, Figure enemy, bool lands, Stage s = null)
         {
             var muzzle = Muzzle(f);
-            var ahead = f.live ? LiveUnits.At(f.aim, 1) : f.way;
+            var ahead = LiveUnits.At(f.aim, 1);
             f.recoil = 1;
             f.shot = Time.unscaledTime;
             night.Shine(f.at, 520, .22f, .9f);
