@@ -1,0 +1,10 @@
+# Arazi resimleri
+
+`Tools/MapBake/arazi.py` üretir. `arazi.png` ve `ortu.png`: Natural Earth, "Natural Earth II with Shaded Relief" 1:50m (NE2_50M_SR), kamu malı, https://www.naturalearthdata.com — 2026-12-27'de indirildi, haritanın izdüşümüne çevrildi ve yeniden boyandı.
+`doku.png`, `tarla.png`, `iz.png` hesapla çizildi, kaynakları yok.
+
+- `arazi.png`: renk; saydamlık kanalında yamaçların gölgesi. x -33..45, y -48..30
+- `ortu.png`: kırmızı orman, yeşil şehre yakınlık (tarla), mavi kum
+- `doku.png`: 4 birimde döşenir; kırmızı pütür, yeşil sırt, mavi ağaç, saydamlık iri leke
+- `tarla.png`: 4 birimde döşenir
+- `iz.png`: savaşın yaktığı toprak

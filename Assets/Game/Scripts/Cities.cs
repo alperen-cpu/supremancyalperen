@@ -44,6 +44,7 @@ namespace Game
             public bool flip;
             public readonly Dictionary<int, Part> parts = new();
             public readonly List<Car> cars = new();
+            public SpriteRenderer[] villages;
             public Transform root;
             public float alpha;
             public bool shown, own;
@@ -96,6 +97,7 @@ namespace Game
 
         // Places in points around the middle of the town, y up.
         static readonly Vector2[] Slots = { new(-168, 152), new(-196, -136), new(98, 166), new(204, -140), new(0, -150), new(260, 0) };
+        public static string NameOf(Building b, int level) => Names[(int)b] + level;
         static readonly string[] Names = { "sanayi", "kisla", "fabrika", "hava", "sur", "tersane" };
         const float NameBelow = 118, FortRoom = 78, BattleBelow = 235;
         static readonly Vector2 TownHalf = new(148, 81), BuildingHalf = new(94, 50);
@@ -232,7 +234,14 @@ namespace Game
         }
 
         /// <summary>How far from the middle of the province its battles are fought.</summary>
-        public Vector2 BattleAside(int province) => !near ? Vector2.zero : new Vector2(0, ArmyAside(province) ? -BattleBelow * K - Drop(province) : BattleBelow * K);
+        public Vector2 BattleAside(int province) => near ? FieldAside(province) : Vector2.zero;
+
+        /// <summary>The same as seen from close up, whatever the distance is now.</summary>
+        public Vector2 FieldAside(int province)
+        {
+            var t = Of(province);
+            return new Vector2(0, t.home.y > t.center.y ? -BattleBelow * K - Drop(province) : BattleBelow * K);
+        }
 
         /// <summary>Where the number of planes belongs.</summary>
         public Vector2? Hangar(int province)
@@ -669,6 +678,7 @@ namespace Game
                 t.root.SetParent(root, false);
             }
             t.root.gameObject.SetActive(true);
+            t.villages ??= Villages(t);
             Sync(t.province, false);
         }
 
@@ -727,6 +737,28 @@ namespace Game
                     foreach (var red in reds) Lamp(Spot(t, p.at, red), 22 * s * K, dark * (.5f + .5f * Mathf.Sin(now * 4 + p.id * 2)), true);
             }
             Drive(t, dt, dark, unit, tint);
+            var shade = new Color(tint, tint, tint, t.alpha);
+            foreach (var v in t.villages) if (v.color != shade) v.color = shade;
+        }
+
+        /// <summary>A few houses here and there around the town, where nothing else will stand.</summary>
+        SpriteRenderer[] Villages(Town t)
+        {
+            var made = new List<SpriteRenderer>();
+            float k = t.scale * K;
+            for (int i = 0; i < 10 && made.Count < 7; i++)
+            {
+                float a = i * .9f + Roads.Chance(t.province, i) * .7f, far = 1.5f + Roads.Chance(t.province, i + 9) * 1.1f;
+                var at = t.home + new Vector2(Mathf.Cos(a), Mathf.Sin(a) * .8f) * far;
+                if (Outside(t.province, at, new Vector2(.12f, .08f)) > 0 || Mathf.Abs(at.x - t.center.x) < 1 && Mathf.Abs(at.y - t.center.y) < .35f) continue;
+                bool free = true;
+                foreach (var slot in t.slots) free &= Mathf.Abs(at.x - slot.x) > BuildingHalf.x * k * 1.2f || Mathf.Abs(at.y - slot.y) > BuildingHalf.y * k * 1.5f;
+                if (!free) continue;
+                var house = art.Place(art.City(i % 2 > 0 ? "ev1" : "ev2"), t.root, at, ModelUnit * K * (.4f + .16f * Roads.Chance(t.province, i + 4)), Order(at.y));
+                house.sharedMaterial = material;
+                made.Add(house);
+            }
+            return made.ToArray();
         }
 
         void Draw(Town t, Part p, float now, float unit, float tint)

@@ -27,7 +27,7 @@ namespace Game
         readonly Camera cam;
         readonly GeneralDock dock;
         readonly GeneralChoice choice;
-        readonly EconomyPanel economy;
+        readonly CityPanel panel;
         readonly GameAudio sound;
         readonly GuideVeil veil;
         readonly GuideMarks marks;
@@ -55,10 +55,10 @@ namespace Game
             }
         }
 
-        public FirstMatch(GameHud hud, VisualElement root, GameSession session, MapView map, MapCamera mapCamera, GeneralDock dock, GeneralChoice choice, EconomyPanel economy, GameAudio sound)
+        public FirstMatch(GameHud hud, VisualElement root, GameSession session, MapView map, MapCamera mapCamera, GeneralDock dock, GeneralChoice choice, CityPanel panel, GameAudio sound)
         {
             (this.hud, this.root, this.session, this.map, this.mapCamera) = (hud, root, session, map, mapCamera);
-            (this.dock, this.choice, this.economy, this.sound) = (dock, choice, economy, sound);
+            (this.dock, this.choice, this.panel, this.sound) = (dock, choice, panel, sound);
             cam = mapCamera.GetComponent<Camera>();
             card = root.Q("card");
             bar = root.Q(className: "top");
@@ -203,7 +203,7 @@ namespace Game
                     if (hud.Selected == city) Go(Step.Build);
                     break;
                 case Step.Build:
-                    if (World.ConstructionOf(city).Active || !economy.TileOf(Building.Barracks).enabledSelf && t > 1) Go(Step.Built);
+                    if (World.ConstructionOf(city).Active || !panel.CanBuild(Building.Barracks) && t > 1) Go(Step.Built);
                     else if (hud.Selected != city) Go(Step.City);
                     break;
                 case Step.Built:
@@ -303,8 +303,8 @@ namespace Game
                         say = "Şehrine dokun";
                         break;
                     case Step.Build:
-                        Box(economy.TileOf(Building.Barracks).worldBound);
-                        (say, high) = ("Kışla kur", CardTop);
+                        Box(panel.Next(Building.Barracks));
+                        say = "Kışla kur";
                         break;
                     case Step.Neighbour:
                         Round(Place(map.PointOf(target)), 64);
@@ -339,8 +339,12 @@ namespace Game
             marks.Party = step == Step.Done ? Place(map.PointOf(target)) : null;
             // Below the bars with the clock and the stock.
             marks.Top = root.WorldToLocal(bar.worldBound.max).y;
-            skip.style.top = marks.Top + 14;
-            skip.style.right = root.Q("screen").resolvedStyle.paddingRight + 24;
+            float top = marks.Top + 14, right = root.Q("screen").resolvedStyle.paddingRight + 24;
+            // Beside the city's sheet and under the stars, where that sheet stands at the top right.
+            var sheet = panel.Box.worldBound;
+            if (panel.IsOpen && sheet.yMin < top + 62) (top, right) = (top + 90, root.worldBound.xMax - sheet.xMin + 16);
+            skip.style.top = top;
+            skip.style.right = right;
             marks.MarkDirtyRepaint();
             Say(say, drags, high);
             var done = marks.Party.HasValue ? Mathf.SmoothStep(0, 1, (t - .7f) / .4f) * (1 - Mathf.SmoothStep(0, 1, (t - CheerSeconds + .5f) / .4f)) : 0;

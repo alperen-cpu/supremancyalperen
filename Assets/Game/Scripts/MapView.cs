@@ -40,7 +40,10 @@ namespace Game
         Bounds[] bounds;
         MeshRenderer[] land;
         Color[] colors;
-        Material[] landMaterials;
+        Material[] landMaterials, tintMaterials;
+        MeshRenderer[] tint;
+        Roads roads;
+        Scars scars;
         MeshFilter selectFill, selectLine;
         Material selectMaterial;
         float lastZoom = -1;
@@ -57,8 +60,12 @@ namespace Game
         {
             draw = new MapDraw(fillShader, lineShader, routeShader, radarShader, transform);
             cam.backgroundColor = sea;
+            // The colour along the borders is gathered in the alpha of the picture, which an HDR one does not have.
+            cam.allowHDR = false;
+            art.Terrain.Load();
             BuildLand();
-            borders = new MapBorders(Data, draw, wireShader, colors, sea, shallow);
+            borders = new MapBorders(Data, draw, wireShader, art.Terrain, colors, sea, shallow);
+            roads = new Roads(Data, draw, landMask);
             selectMaterial = draw.Fill(new Color(1, 1, 1, .25f), 0, 0);
             selectFill = draw.Add("Seçim", null, selectMaterial, MapDraw.OrderSelect);
             selectLine = draw.Add("Seçim çizgisi", null, draw.Line(new Color(1f, .92f, .6f), .015f, 2.2f), MapDraw.OrderSelect + 1);
@@ -71,6 +78,7 @@ namespace Game
             flights.Raids = armies.Raids;
             shells = new MapShells(draw, art, transform, armies) { Staged = (guns, target) => armies.Sea.Shows(guns) && armies.Sea.Shows(target) };
             cities = new Cities(Data, draw, art, transform, night, landMask, cam) { Seen = b => armies.Seen(b), Sees = (guns, target) => shells.Sees(guns, target), SeesFlight = f => flights.Sees(f), ImpactIn = armies.Raids.ImpactIn, Attacker = (b, p) => armies.AttackerSpot(b) };
+            scars = new Scars(art, transform) { Field = Battlefield };
             armies.Aside = labels.Aside = cities.ArmyAside;
             armies.Drop = labels.Drop = cities.Drop;
             cities.Moved += () => lastZoom = -1;
@@ -97,6 +105,7 @@ namespace Game
             flights.Bind(match);
             shells.Bind(match);
             cities.Bind(match);
+            scars.Bind(match);
             world.AirStruck += OnStruck;
             world.RelationChanged += OnRelation;
             world.ProvinceCaptured += OnCaptured;
@@ -138,7 +147,9 @@ namespace Game
             for (int c = 0; c < colors.Length; c++)
             {
                 var side = Sides.Of(world, viewer, c);
-                landMaterials[c].color = shut != null && shut[c] ? (Color)ScenarioText.Shut : side.Land(colors[c]);
+                bool gone = shut != null && shut[c];
+                TerrainArt.Shade(landMaterials[c], gone ? (Color)ScenarioText.Shut : side.Land(colors[c]), side != Side.Unknown && !gone);
+                tintMaterials[c].color = landMaterials[c].color;
                 labels.SetSide(c, side);
             }
             for (int p = 0; p < land.Length; p++) labels.SetCityShade(p, !world.Knows(viewer, world.OwnerOf(p)));
@@ -151,7 +162,7 @@ namespace Game
         void ShadeOccupied(int province, Material material, float stripes = 1)
         {
             var side = Sides.Of(world, viewer, world.OwnerOf(province));
-            material.color = side.Land(colors[world.OwnerOf(province)]);
+            TerrainArt.Shade(material, side.Land(colors[world.OwnerOf(province)]), side != Side.Unknown);
             material.SetColor("_Stripe", Color.Lerp(material.color, side.Land(colors[world.CoreOf(province)]), stripes));
         }
 
@@ -162,24 +173,28 @@ namespace Game
             water.RecalculateBounds();
             draw.Add("Deniz", water, MapDraw.Ground(draw.Fill(sea, 0, 0)), MapDraw.OrderShore - 1);
             landMask = new LandMask(Data);
-            draw.Add("Harita dışı", MapMeshes.Fill("Harita dışı", Data.backVerts, Data.backTris), MapDraw.Ground(draw.Fill(Color.Lerp(Color.black, outside, .42f), .1f, 0)), MapDraw.OrderOutside);
+            draw.Add("Harita dışı", MapMeshes.Fill("Harita dışı", Data.backVerts, Data.backTris), art.Terrain.Land(Color.Lerp(Color.black, outside, .42f), 0, false), MapDraw.OrderOutside);
 
             colors = new Color[Data.countries.Length];
             landMaterials = new Material[colors.Length];
+            tintMaterials = new Material[colors.Length];
             for (int i = 0; i < colors.Length; i++)
             {
                 ColorUtility.TryParseHtmlString(Data.countries[i].color, out colors[i]);
-                landMaterials[i] = MapDraw.Ground(draw.Fill(colors[i], .12f, i + 1));
+                landMaterials[i] = art.Terrain.Land(colors[i], i + 1);
+                tintMaterials[i] = art.Terrain.Tint(i + 1);
             }
 
             bounds = new Bounds[Data.provinces.Length];
             land = new MeshRenderer[bounds.Length];
+            tint = new MeshRenderer[bounds.Length];
             var all = new Bounds();
             for (int i = 0; i < bounds.Length; i++)
             {
                 var p = Data.provinces[i];
                 var mesh = MapMeshes.Fill(p.name, p.verts, p.tris);
                 land[i] = draw.Add(p.name, mesh, landMaterials[p.country], MapDraw.OrderLand).GetComponent<MeshRenderer>();
+                tint[i] = draw.Add("Kenar rengi", mesh, tintMaterials[p.country], MapDraw.OrderTint).GetComponent<MeshRenderer>();
                 bounds[i] = mesh.bounds;
                 if (i == 0) all = mesh.bounds; else all.Encapsulate(mesh.bounds);
             }
@@ -192,7 +207,7 @@ namespace Game
         {
             var before = new Material(land[province].sharedMaterial);
             Paint(province);
-            conquests.Begin(province, from, to, land[province].GetComponent<MeshFilter>().sharedMesh, bounds[province], before, Sides.Of(world, viewer, to).Land(colors[to]));
+            conquests.Begin(province, from, to, land[province].GetComponent<MeshFilter>().sharedMesh, bounds[province], before, tintMaterials[from], Sides.Of(world, viewer, to).Land(colors[to]));
             Destroy(before);
             ShowIcons(province);
             labels.SetGone(from, world.CountProvinces(from) == 0);
@@ -227,13 +242,14 @@ namespace Game
             int owner = world.OwnerOf(province);
             labels.SetOwner(province, owner);
             labels.SetCityShade(province, !world.Knows(viewer, owner));
+            tint[province].sharedMaterial = tintMaterials[owner];
             if (occupied.Remove(province, out var old)) Destroy(old);
             if (!world.IsOccupied(province))
             {
                 land[province].sharedMaterial = landMaterials[owner];
                 return;
             }
-            var material = MapDraw.Ground(draw.Fill(colors[owner], .12f, owner + 1));
+            var material = art.Terrain.Land(colors[owner], owner + 1);
             ShadeOccupied(province, material);
             occupied[province] = material;
             land[province].sharedMaterial = material;
@@ -260,7 +276,12 @@ namespace Game
 
             float zoom = cam.orthographicSize;
             cities.Tick(zoom, cam.transform.position, clock?.speed ?? 0);
-            if (world != null) moods.Tick();
+            roads.Tick(zoom);
+            if (world != null)
+            {
+                scars.Tick(zoom);
+                moods.Tick();
+            }
             armies.Tick(zoom, cam.transform.position);
             flights.Tick(zoom, cam.transform.position, PointOf);
             shells.Tick(zoom, armies.Selected);
@@ -275,6 +296,15 @@ namespace Game
         }
 
         void OnDestroy() => night?.Dispose();
+
+        /// <summary>Where the ground of a province is burnt: where its battle stood, and on a shore as much nearer to the city as it takes to be on land.</summary>
+        Vector2 Battlefield(int province)
+        {
+            Vector2 city = PointOf(province), aside = cities.FieldAside(province);
+            for (float far = 1; far > .1f; far -= .25f)
+                if (ProvinceAt(city + aside * far) == province) return city + aside * far;
+            return city;
+        }
 
         public int ProvinceAt(Vector2 point)
         {

@@ -3,43 +3,37 @@ using UnityEngine;
 
 namespace Game
 {
-    /// <summary>Which little play shows what a step does.</summary>
-    public enum Showing { Health, Hits, Reach, Speed, Income, Upkeep }
-
     /// <summary>Names, colours, pictures and numbers of the research tree. The numbers come from the balance.</summary>
     public static class ResearchText
     {
         static readonly string[] Branches = { "Kara", "Hava", "Deniz", "Ekonomi" };
-        static readonly Icon[] BranchIcons = { Icon.Tank, Icon.Plane, Icon.Warship, Icon.Money };
         static readonly Color[] Colors = { GeneralText.Hex(0x9db44f), GeneralText.Hex(0x7fc4e8), GeneralText.Hex(0x5d8fe0), GeneralText.Hex(0xf0bd4a) };
 
-        static readonly (string name, string what, Icon unit, Showing show)[] Steps =
+        static readonly (string name, string what, Icon unit)[] Steps =
         {
-            ("Çelik yelek", "piyade canı", Icon.Infantry, Showing.Health),
-            ("Delici mermi", "tank vuruşu", Icon.Tank, Showing.Hits),
-            ("Uzun namlu", "topçu menzili", Icon.Artillery, Showing.Reach),
-            ("Elit ordu", "tüm kara vuruşu", Icon.Tank, Showing.Hits),
-            ("Radar", "uçak düşürme", Icon.AirDefence, Showing.Hits),
-            ("Ek yakıt", "uçuş menzili", Icon.Plane, Showing.Reach),
-            ("Ağır bomba", "bomba gücü", Icon.Raid, Showing.Hits),
-            ("Hızlı ikmal", "sorti sayısı", Icon.Airbase, Showing.Speed),
-            ("Hızlı çıkarma", "gemiye biniş", Icon.Ship, Showing.Speed),
-            ("Zırhlı gövde", "gemi canı", Icon.Warship, Showing.Health),
-            ("Uzun top", "gemi menzili", Icon.Warship, Showing.Reach),
-            ("Donanma", "gemi vuruşu", Icon.Warship, Showing.Hits),
-            ("Verimli sanayi", "gelir", Icon.Industry, Showing.Income),
-            ("Hızlı inşaat", "inşaat süresi", Icon.Hammer, Showing.Speed),
-            ("Ucuz bakım", "asker bakımı", Icon.Manpower, Showing.Upkeep),
-            ("Seri üretim", "yetişme süresi", Icon.Factory, Showing.Speed)
+            ("Çelik yelek", "piyade canı", Icon.Infantry),
+            ("Delici mermi", "tank vuruşu", Icon.Tank),
+            ("Uzun namlu", "topçu menzili", Icon.Artillery),
+            ("Elit ordu", "tüm kara vuruşu", Icon.Tank),
+            ("Radar", "uçak düşürme", Icon.AirDefence),
+            ("Ek yakıt", "uçuş menzili", Icon.Plane),
+            ("Ağır bomba", "bomba gücü", Icon.Raid),
+            ("Hızlı ikmal", "sorti sayısı", Icon.Airbase),
+            ("Hızlı çıkarma", "gemiye biniş", Icon.Ship),
+            ("Zırhlı gövde", "gemi canı", Icon.Warship),
+            ("Uzun top", "gemi menzili", Icon.Warship),
+            ("Donanma", "gemi vuruşu", Icon.Warship),
+            ("Verimli sanayi", "gelir", Icon.Industry),
+            ("Hızlı inşaat", "inşaat süresi", Icon.Hammer),
+            ("Ucuz bakım", "asker bakımı", Icon.Manpower),
+            ("Seri üretim", "yetişme süresi", Icon.Factory)
         };
 
         public static string Name(Branch b) => Branches[(int)b];
-        public static Icon Of(Branch b) => BranchIcons[(int)b];
         public static Color Color(Branch b) => Colors[(int)b];
 
         public static string Name(Tech t) => Steps[(int)t].name;
         public static string What(Tech t) => Steps[(int)t].what;
-        public static Showing Show(Tech t) => Steps[(int)t].show;
         /// <summary>The unit or building it makes better.</summary>
         public static Icon Unit(Tech t) => Steps[(int)t].unit;
         /// <summary>On its card.</summary>
@@ -49,7 +43,7 @@ namespace Game
         {
             if (t == Tech.Ground) return $"{Balance.RearmHours / Balance.QuickRearmHours:0} kat";
             if (t == Tech.Landing) return $"{Balance.QuickBoardingHours:0} saat";
-            if (Show(t) == Showing.Reach) return $"{Reach(t).now:0} km";
+            if (t is Tech.Barrels or Tech.Tanks or Tech.SeaGuns) return $"{Reach(t).now:0} km";
             bool less = t is Tech.Builders or Tech.Thrift or Tech.Series;
             return (less ? "−%" : "+%") + Mathf.RoundToInt((float)Balance.Gain(t) * 100);
         }
@@ -58,20 +52,34 @@ namespace Game
         public static (double old, double now) Reach(Tech t) =>
             t == Tech.Barrels ? (Balance.ShellRange, Balance.LongShellRange) : t == Tech.Tanks ? (Balance.AirRange, Balance.LongAirRange) : (Balance.FleetRange, Balance.LongFleetRange);
 
-        /// <summary>Hours before and after, and what they are spent on.</summary>
-        public static (double old, double now, Icon on) Hours(Tech t)
+        /// <summary>What it is now and what it will be, in this unit.</summary>
+        public static (double now, double then, string unit) Compare(Tech t)
         {
-            double Less(double hours) => hours * (1 - Balance.Gain(t));
-            double build = Balance.Of(Building.Industry, 1).hours, train = Balance.Of(Rules.Unit.Tank, 1).hours;
-            return t switch
+            double more = 1 + Balance.Gain(t), less = 1 - Balance.Gain(t);
+            (double, double, string) From(double value, double by, string unit) => (value, value * by, unit);
+            switch (t)
             {
-                Tech.Ground => (Balance.RearmHours, Balance.QuickRearmHours, Icon.Plane),
-                Tech.Landing => (Balance.BoardingHours, Balance.QuickBoardingHours, Icon.Infantry),
-                Tech.Builders => (build, Less(build), Icon.Industry),
-                _ => (train, Less(train), Icon.Tank)
-            };
+                case Tech.Barrels or Tech.Tanks or Tech.SeaGuns:
+                    var (old, now) = Reach(t);
+                    return (old, now, "km");
+                case Tech.Vests: return From(Balance.HitPoints(Rules.Unit.Infantry), more, "can");
+                case Tech.Hulls: return From(Balance.HitPoints(Rules.Unit.Warship), more, "can");
+                case Tech.Shells: return From(Balance.Fire(Rules.Unit.Tank, Rules.Unit.Infantry, true), more, "hasar");
+                case Tech.Radar: return From(Balance.FlakFire, more, "hasar");
+                case Tech.Bombs: return From(Balance.Fire(Rules.Unit.Plane, Rules.Unit.Tank, true), more, "hasar");
+                case Tech.Navy: return From(Balance.ShipToShip, more, "hasar");
+                case Tech.Ground: return (1, Balance.RearmHours / Balance.QuickRearmHours, "sorti");
+                case Tech.Landing: return (Balance.BoardingHours, Balance.QuickBoardingHours, "saat");
+                case Tech.Industry: return From(Balance.CountryIncome(Rules.Resource.Money), more, "para");
+                case Tech.Builders: return From(Balance.Of(Building.Industry, 1).hours, less, "saat");
+                case Tech.Thrift: return From(Balance.Upkeep, less, "para");
+                case Tech.Series: return From(Balance.Of(Rules.Unit.Tank, 1).hours, less, "saat");
+                default: return From(100, more, "güç");
+            }
         }
 
-        public static string Short(double hours) => hours < 1 ? $"{hours * 60:0} dk" : hours.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') + " sa";
+        public static string Number(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+
+        public static string Short(double hours) => hours < 1 ? $"{hours * 60:0} dk" : Number(hours) + " sa";
     }
 }

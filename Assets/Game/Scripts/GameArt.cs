@@ -43,6 +43,8 @@ namespace Game
 
         [SerializeField, Tooltip("Filmdeki yakın savaşların zemini")] Texture2D ground;
         [SerializeField, Tooltip("Ana menünün arkasındaki fotoğraf (Art/Giris/KAYNAK.md)")] Texture2D menuPhoto;
+        [SerializeField, Tooltip("Araştırma ağacının köşeleri, dal sırasıyla (Art/Giris/KAYNAK.md)")] Texture2D[] branches;
+        [SerializeField, Tooltip("Tools/MapBake/arazi.py çıktısı")] TerrainArt terrain;
         [SerializeField, Tooltip("Tools/Art/livepack.py çıktısı: tank, asker, top, gemi")] Texture2D[] live;
         [SerializeField] TextAsset liveTable;
 
@@ -136,6 +138,8 @@ namespace Game
         public Material ArrowMaterial() => new(arrowShader);
         public Texture2D Generals => generals;
         public Texture2D MenuPhoto => menuPhoto;
+        public Texture2D Of(Branch b) => branches[(int)b];
+        public TerrainArt Terrain => terrain;
         public Texture2D Ground => ground;
         public Material FaceMaterial() => new(faceShader) { mainTexture = generals };
 

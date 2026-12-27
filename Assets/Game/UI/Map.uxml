@@ -51,17 +51,7 @@
             <ui:VisualElement class="actions">
                 <ui:Button name="warButton" class="action action--war"><ui:Label text="Savaş ilan et" class="action-text" /></ui:Button>
                 <ui:Button name="allianceButton" class="action action--alliance"><ui:Label text="İttifak" class="action-text" /></ui:Button>
-                <ui:Button name="airButton" class="action"><ui:Label text="Uçaklar" class="action-text" /></ui:Button>
                 <ui:Button name="peaceButton" class="action"><ui:Label text="Barış" class="action-text" /></ui:Button>
-            </ui:VisualElement>
-            <ui:VisualElement name="economy">
-                <ui:VisualElement class="tabs">
-                    <ui:Button name="buildingTab" class="tab"><ui:Label text="Binalar" class="action-text" /></ui:Button>
-                    <ui:Button name="unitTab" class="tab"><ui:Label text="Birlikler" class="action-text" /></ui:Button>
-                </ui:VisualElement>
-                <ui:VisualElement name="orders" />
-                <ui:VisualElement name="buildingRow" class="tiles" />
-                <ui:VisualElement name="unitRow" class="tiles" />
             </ui:VisualElement>
             <ui:Button name="closeButton" text="✕" class="close" />
         </ui:VisualElement>

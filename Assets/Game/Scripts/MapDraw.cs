@@ -6,8 +6,8 @@ namespace Game
     /// <summary>Creates the materials and renderers all map layers share.</summary>
     public class MapDraw
     {
-        public const int OrderShore = 0, OrderOutside = 1, OrderLand = 2, OrderTint = 3, OrderProvince = 4, OrderGlow = 5,
-            OrderCountry = 6, OrderSelect = 7, OrderWire = 9, OrderCity = 11, OrderText = 12;
+        public const int OrderShore = 0, OrderOutside = 1, OrderLand = 2, OrderEdge = 3, OrderTint = 4, OrderScar = 5, OrderProvince = 6, OrderRoad = 7,
+            OrderGlow = 8, OrderCountry = 9, OrderSelect = 10, OrderWire = 12, OrderCity = 14, OrderText = 15;
 
         readonly Shader fillShader, lineShader, routeShader, radarShader;
         readonly Transform parent;

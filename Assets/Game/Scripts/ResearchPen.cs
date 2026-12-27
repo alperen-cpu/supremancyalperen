@@ -81,16 +81,35 @@ namespace Game
             label.style.unityTextAlign = align < 0 ? TextAnchor.MiddleLeft : align > 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleCenter;
         }
 
-        public void Picture(Icon icon, float x, float y, float size, bool turned = false)
+        public void Picture(Icon icon, float x, float y, float size, bool turned = false) => Picture(art.Of(icon), x, y, size, turned);
+
+        public void Picture(Sprite sprite, float x, float y, float size, bool turned = false) => Sprite(sprite, new Rect(x - size / 2, y - size / 2, size, size), Color.white, turned);
+
+        /// <summary>Something that stands on this place, at this many points per point of the picture.</summary>
+        public void Stand(Sprite sprite, float x, float y, float scale, Color tint)
+        {
+            Rect r = sprite.rect;
+            Sprite(sprite, new Rect(x - sprite.pivot.x * scale, y - (r.height - sprite.pivot.y) * scale, r.width * scale, r.height * scale), tint);
+        }
+
+        /// <summary>The same with the middle of the picture here.</summary>
+        public void Whole(Sprite sprite, float x, float y, float scale)
+        {
+            Vector2 size = sprite.rect.size * scale;
+            Sprite(sprite, new Rect(new Vector2(x, y) - size / 2, size), Color.white);
+        }
+
+        public void Flag(int country, float x, float y, float width) => Sprite(art.Flag(country), new Rect(x, y, width, width * .75f), Color.white);
+
+        void Sprite(Sprite sprite, Rect at, Color tint, bool turned = false)
         {
             if (!Painting) return;
-            var sprite = art.Of(icon);
             Rect r = sprite.rect;
             var t = sprite.texture;
             var uv = new Rect(r.x / t.width, r.y / t.height, r.width / t.width, r.height / t.height);
             if (turned) uv = new Rect(uv.xMax, uv.y, -uv.width, uv.height);
-            var c = new Color(1, 1, 1, Alpha);
-            FacePaint.Quad(context, new Rect(x - size / 2, y - size / 2, size, size), c, c, c, c, t, uv);
+            var c = Fade(tint);
+            FacePaint.Quad(context, at, c, c, c, c, t, uv);
         }
 
         public void Quad(Rect r, Color top, Color bottom, Texture texture = null)
@@ -98,6 +117,42 @@ namespace Game
             if (!Painting) return;
             (top, bottom) = (Fade(top), Fade(bottom));
             FacePaint.Quad(context, r, top, top, bottom, bottom, texture, new Rect(0, 0, 1, 1));
+        }
+
+        /// <summary>One colour running into the other from left to right.</summary>
+        public void Side(Rect r, Color left, Color right)
+        {
+            if (!Painting) return;
+            (left, right) = (Fade(left), Fade(right));
+            FacePaint.Quad(context, r, left, right, right, left);
+        }
+
+        /// <summary>A photo that fills the place, cut where it is too wide or too high.</summary>
+        public void Photo(Texture2D photo, Rect r, float light)
+        {
+            if (!Painting) return;
+            float wide = r.width / r.height * photo.height / photo.width;
+            var uv = wide < 1 ? new Rect((1 - wide) / 2, 0, wide, 1) : new Rect(0, (1 - 1 / wide) / 2, 1, 1 / wide);
+            var c = Fade(new Color(light, light, light));
+            FacePaint.Quad(context, r, c, c, c, c, photo, uv);
+        }
+
+        /// <summary>Full in the middle, half a way out and nothing at the edge.</summary>
+        public void Hollow(float x, float y, float radius, Color color) => Rings(x, y, radius * .46f, radius, color, color, 1, .6f);
+
+        /// <summary>A round body with light from the upper left.</summary>
+        public void Ball(float x, float y, float radius, Color light, Color dark)
+        {
+            if (!Painting) return;
+            const int n = 48;
+            var mesh = context.Allocate(n + 1, n * 3);
+            mesh.SetNextVertex(new Vertex { position = new Vector3(x - radius * .2f, y - radius * .4f, Vertex.nearZ), tint = Fade(light) });
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * 2 * Mathf.PI / n;
+                mesh.SetNextVertex(new Vertex { position = new Vector3(x + Mathf.Cos(a) * radius, y + Mathf.Sin(a) * radius, Vertex.nearZ), tint = Fade(dark) });
+            }
+            Fan(mesh, n);
         }
 
         /// <summary>A band that fades away to both sides.</summary>
@@ -111,27 +166,6 @@ namespace Game
             FacePaint.Quad(context, new Rect(r.xMin, r.yMin, side, r.height), none, full, full, none);
             FacePaint.Quad(context, new Rect(r.xMin + side, r.yMin, r.width - 2 * side, r.height), full, full, full, full);
             FacePaint.Quad(context, new Rect(r.xMax - side, r.yMin, side, r.height), full, none, none, full);
-        }
-
-        /// <summary>A rectangle with round corners, one colour running into the other from top to bottom.</summary>
-        public void Shade(Rect r, float round, Color top, Color bottom)
-        {
-            if (!Painting) return;
-            const int steps = 6;
-            int n = 4 * (steps + 1);
-            var mesh = context.Allocate(n + 1, n * 3);
-            void Corner(float x, float y) => mesh.SetNextVertex(new Vertex { position = new Vector3(x, y, Vertex.nearZ), tint = Fade(Color.Lerp(top, bottom, (y - r.yMin) / r.height)) });
-            Corner(r.center.x, r.center.y);
-            for (int q = 0; q < 4; q++)
-            {
-                float cx = q == 0 || q == 3 ? r.xMax - round : r.xMin + round, cy = q < 2 ? r.yMax - round : r.yMin + round;
-                for (int i = 0; i <= steps; i++)
-                {
-                    float a = (q + (float)i / steps) * Mathf.PI / 2;
-                    Corner(cx + Mathf.Cos(a) * round, cy + Mathf.Sin(a) * round);
-                }
-            }
-            Fan(mesh, n);
         }
 
         static void Fan(MeshWriteData mesh, int n)
@@ -150,21 +184,27 @@ namespace Game
         public void Glow(float x, float y, float radius, float strength, Color? color = null)
         {
             if (!Painting || strength <= 0 || radius <= 0) return;
-            const int n = 32;
-            var c = color ?? Ember;
             strength = Mathf.Min(1, strength);
+            Rings(x, y, radius * .35f, radius, new Color(1, .965f, .84f), color ?? Ember, strength, .5f * strength);
+        }
+
+        /// <summary>From the middle over a first ring to nothing at the second.</summary>
+        void Rings(float x, float y, float first, float second, Color middle, Color color, float full, float part)
+        {
+            if (!Painting) return;
+            const int n = 32;
             var mesh = context.Allocate(2 * n + 1, n * 9);
             void Put(float dx, float dy, Color tint, float a)
             {
-                tint.a = a * strength;
+                tint.a = a;
                 mesh.SetNextVertex(new Vertex { position = new Vector3(x + dx, y + dy, Vertex.nearZ), tint = Fade(tint) });
             }
-            Put(0, 0, new Color(1, .965f, .84f), 1);
+            Put(0, 0, middle, full);
             for (int ring = 0; ring < 2; ring++)
                 for (int i = 0; i < n; i++)
                 {
-                    float a = i * 2 * Mathf.PI / n, r = ring == 0 ? radius * .35f : radius;
-                    Put(Mathf.Cos(a) * r, Mathf.Sin(a) * r, c, ring == 0 ? .5f : 0);
+                    float a = i * 2 * Mathf.PI / n, r = ring == 0 ? first : second;
+                    Put(Mathf.Cos(a) * r, Mathf.Sin(a) * r, color, ring == 0 ? part : 0);
                 }
             Fan(mesh, n);
             for (int i = 0; i < n; i++)
@@ -222,6 +262,63 @@ namespace Game
             painter.Stroke();
         }
 
+        /// <summary>A line of dashes as long as the gaps between them.</summary>
+        public void Dashed(Color color, float width, float[] path, float dash)
+        {
+            if (!Painting) return;
+            Stroke(color, width);
+            painter.BeginPath();
+            float gone = 0;
+            for (int i = 0; i + 3 < path.Length; i += 2)
+            {
+                Vector2 a = new(path[i], path[i + 1]), b = new(path[i + 2], path[i + 3]);
+                float length = Vector2.Distance(a, b);
+                for (float at = 0; at < length;)
+                {
+                    float phase = Mathf.Repeat(gone + at, 2 * dash), step = Mathf.Min(length - at, Mathf.Max(.01f, (phase < dash ? dash : 2 * dash) - phase));
+                    if (phase < dash)
+                    {
+                        painter.MoveTo(Vector2.Lerp(a, b, at / length));
+                        painter.LineTo(Vector2.Lerp(a, b, (at + step) / length));
+                    }
+                    at += step;
+                }
+                gone += length;
+            }
+            painter.Stroke();
+        }
+
+        /// <summary>Everything between a path and a corner.</summary>
+        public void Shape(Color color, float[] path, Vector2 corner)
+        {
+            if (!Painting) return;
+            painter.fillColor = Fade(color);
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(path[0], path[1]));
+            for (int i = 2; i < path.Length; i += 2) painter.LineTo(new Vector2(path[i], path[i + 1]));
+            painter.LineTo(corner);
+            painter.ClosePath();
+            painter.Fill();
+        }
+
+        /// <summary>A circle lying on the ground; filled when it has no width.</summary>
+        public void Oval(float x, float y, float rx, float ry, float width, Color color, bool dashes = false)
+        {
+            if (!Painting) return;
+            const int n = 64;
+            var ring = new float[2 * n + 2];
+            for (int i = 0; i <= n; i++) (ring[2 * i], ring[2 * i + 1]) = (x + Mathf.Cos(i * 2 * Mathf.PI / n) * rx, y + Mathf.Sin(i * 2 * Mathf.PI / n) * ry);
+            if (width <= 0) Shape(color, ring, new Vector2(ring[0], ring[1]));
+            else if (dashes) Dashed(color, width, ring, 9);
+            else Line(color, width, false, ring);
+        }
+
+        public void Bar(Rect r, float share, Color color)
+        {
+            Fill(r, 4, GeneralText.Hex(0x080b0c));
+            Fill(new Rect(r.x + 2, r.y + 2, (r.width - 4) * Mathf.Clamp01(share), r.height - 4), 3, color);
+        }
+
         public void Disc(float x, float y, float radius, Color color)
         {
             if (!Painting || radius <= 0) return;
@@ -242,13 +339,6 @@ namespace Game
             painter.BeginPath();
             painter.Arc(new Vector2(x, y), radius, from, to);
             painter.Stroke();
-        }
-
-        /// <summary>Only the part in the upper right of the middle is dashed: no more can be seen.</summary>
-        public void Dashes(float x, float y, float radius, float width, Color color)
-        {
-            float step = 19 / radius * Mathf.Rad2Deg;
-            for (float a = -120; a < 40; a += step) Arc(x, y, radius, width, color, a, a + step * .53f);
         }
 
         public void Star(float x, float y, float size, Color color)
@@ -293,24 +383,11 @@ namespace Game
             Disc(x, y, s * .12f, c);
         }
 
-        public void Clock(float x, float y, Color c)
+        public void Clock(float x, float y, Color c, float radius)
         {
-            Ring(x, y, 20, 5, c);
-            Line(c, 5, false, x, y - 11, x, y, x + 9, y + 5);
-        }
-
-        /// <summary>What fills a card while its step is being researched.</summary>
-        public void Waves(Rect r, float share, float now, Color color)
-        {
-            if (!Painting || share <= 0) return;
-            painter.fillColor = Fade(color);
-            painter.BeginPath();
-            float top = r.yMax - (r.height - 8) * share - 4;
-            painter.MoveTo(new Vector2(r.xMin + 6, r.yMax - 2));
-            for (float x = 2; x <= r.width - 2; x += 10) painter.LineTo(new Vector2(r.xMin + x, Mathf.Clamp(top + Mathf.Sin(x * .06f + now * 5) * 4, r.yMin + 2, r.yMax - 2)));
-            painter.LineTo(new Vector2(r.xMax - 6, r.yMax - 2));
-            painter.ClosePath();
-            painter.Fill();
+            float width = radius / 4;
+            Ring(x, y, radius, width, c);
+            Line(c, width, false, x, y - radius * .55f, x, y, x + radius * .45f, y + radius * .25f);
         }
 
         public static float Smooth(float t) => Mathf.SmoothStep(0, 1, t);

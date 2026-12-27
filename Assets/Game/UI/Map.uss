@@ -78,28 +78,12 @@ Label { padding: 0; margin: 0; }
 .order-fill--low { background-color: rgb(196, 70, 44); }
 .order-time { min-width: 104px; margin-left: 8px; font-size: 19px; color: rgb(238, 196, 104); -unity-text-align: middle-right; }
 
-.tabs { flex-direction: row; margin-top: 10px; }
 .tab { flex-direction: row; align-items: center; height: 54px; margin: 0 4px 0 0; padding: 0 16px 0 8px; background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .tab--active { background-image: url("Metal/sari.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .tab--active .action-text { color: rgb(28, 22, 10); }
 .tab-icon { width: 38px; height: 38px; margin-right: 6px; }
 .tiles { flex-direction: row; margin-top: 8px; }
-.tile { flex-grow: 1; flex-basis: 0; margin: 0 4px 0 0; padding: 6px 2px 8px 2px; align-items: center; background-image: url("Metal/kuyu.png"); -unity-slice-left: 12; -unity-slice-right: 12; -unity-slice-top: 12; -unity-slice-bottom: 12; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
-.tile:active { background-image: url("Metal/kuyu.png"); -unity-slice-left: 12; -unity-slice-right: 12; -unity-slice-top: 12; -unity-slice-bottom: 12; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
-.tile:disabled { opacity: 0.55; }
-.tile-picture { width: 82px; height: 82px; }
-.tile-name { font-size: 16px; color: rgb(190, 192, 178); }
-.pips { flex-direction: row; margin: 3px 0; }
-.pip { width: 18px; height: 6px; margin: 0 2px; background-color: rgb(44, 48, 46); }
-.pip--on { background-color: rgb(238, 196, 104); }
-.price { align-items: center; }
 .cost { flex-direction: row; align-items: center; }
-.cost-icon { width: 25px; height: 25px; margin-right: 3px; }
-.cost-text { font-size: 18px; }
-.cost-text--missing { color: rgb(240, 104, 80); }
-.tile-time { font-size: 17px; color: rgb(238, 196, 104); }
-.tile-count { position: absolute; top: 6px; right: 8px; padding: 0 8px; font-size: 20px; color: rgb(28, 22, 10); background-color: rgb(238, 196, 104); }
-.tile-needs { width: 58px; height: 58px; }
 
 /* --- ordu kartı --- */
 #armyUnits { flex-wrap: wrap; }
@@ -346,11 +330,12 @@ Label { padding: 0; margin: 0; }
 
 /* --- geliştirme ağacı --- */
 .research { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
-.research-sheet, .research-head { position: absolute; transform-origin: left top; }
+.research-sheet { position: absolute; transform-origin: left top; }
 .research-fill { position: absolute; left: 0; top: 0; }
-.research-card, .research-show, .research-button, .research-close { position: absolute; }
+.research-card, .research-show { position: absolute; }
+.research-show { background-image: url("Metal/panel.png"); -unity-slice-left: 28; -unity-slice-right: 28; -unity-slice-top: 28; -unity-slice-bottom: 28; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.research-card .research-word, .research-fill .research-word { text-shadow: 0 1px 5px rgba(0, 0, 0, 1); }
 .research-word { position: absolute; white-space: nowrap; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
-.research-scene { position: absolute; overflow: hidden; border-width: 3px; border-radius: 8px; border-color: rgb(74, 84, 84); }
 .research-open { position: absolute; width: 124px; height: 124px; }
 .research-banner { position: absolute; top: 233px; left: 50%; width: 1067px; max-width: 100%; height: 167px; translate: -50% 0; }
 
@@ -424,3 +409,28 @@ Label { padding: 0; margin: 0; }
 .door-info { margin: 0; padding: 0; font-size: 24px; color: rgb(220, 213, 192); }
 .wide .door-info, .tablet .door-info { font-size: 20px; }
 .door-badge { position: absolute; right: 12px; top: 12px; margin: 0; }
+
+/* --- şehir ve ordu: ölçüler taslağın noktalarıyla, CityPanel büyütür --- */
+.city { position: absolute; translate: 0 115%; transition-property: translate; transition-duration: 0.16s; }
+.wide .city { translate: 115% 0; }
+.city.card--open { translate: 0 0; }
+.city-sheet { position: absolute; transform-origin: left top; }
+.city-back { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-image: url("Metal/panel.png"); -unity-slice-left: 28; -unity-slice-right: 28; -unity-slice-top: 28; -unity-slice-bottom: 28; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.city-face { position: absolute; left: 0; top: 0; right: 0; }
+.city-scene { position: absolute; overflow: hidden; border-radius: 8px; transform-origin: left top; }
+.city-scene .research-show { background-image: url("Metal/panel.png"); -unity-slice-left: 28; -unity-slice-right: 28; -unity-slice-top: 28; -unity-slice-bottom: 28; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.research-card .research-word, .research-fill .research-word { text-shadow: 0 1px 5px rgba(0, 0, 0, 1); }
+.research-word { text-shadow: 0 1px 4px rgba(0, 0, 0, 1); -unity-text-outline: 1.5px rgba(0, 0, 0, 0.75); }
+.city-plot { position: absolute; }
+.city-well { position: absolute; background-image: url("Metal/kuyu.png"); -unity-slice-left: 12; -unity-slice-right: 12; -unity-slice-top: 12; -unity-slice-bottom: 12; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.city-tab { position: absolute; flex-direction: row; align-items: center; justify-content: center; margin: 0; padding: 0; background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.city-tab--on { background-image: url("Metal/sari.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.city-tab-icon { width: 44px; height: 44px; margin-right: 10px; }
+.city-tab-text { font-size: 23px; color: rgb(243, 239, 226); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.city-tab--on .city-tab-text { color: rgb(42, 29, 5); }
+.city-action { position: absolute; margin: 0; padding: 0; font-size: 22px; color: rgb(150, 152, 146); -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.city-action--on { font-size: 27px; color: rgb(42, 29, 5); background-image: url("Metal/sari.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.city-button { position: absolute; align-items: center; justify-content: center; margin: 0; padding: 0; font-size: 26px; color: rgb(243, 239, 226); background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.city-button-icon { width: 46px; height: 46px; }
+.city-tab:active, .city-button:active, .city-action:active { background-image: url("Metal/dugme_basili.png"); }
+.city-tab--on:active, .city-action--on:active { background-image: url("Metal/sari_basili.png"); }

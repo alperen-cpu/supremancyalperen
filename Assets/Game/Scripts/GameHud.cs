@@ -37,7 +37,7 @@ namespace Game
         OfferPanel offers;
         ResourceBar resources;
         VisualElement budget;
-        EconomyPanel economy;
+        CityPanel city;
         ArmyPanel army;
         AirPanel air;
         OrderDrag drag;
@@ -51,7 +51,6 @@ namespace Game
         /// <summary>Only in a match with friends.</summary>
         FriendHud friends;
         VisualElement[] sheets;
-        Button airButton;
         Rect safeArea;
         float nextRefresh;
         int selected = -1;
@@ -101,10 +100,9 @@ namespace Game
             budget = root.Q("budget");
             Bind("budgetClose", ToggleBudget);
             UiParts.Show(budget, false);
-            economy = new EconomyPanel(root, session, art, sound);
+            city = new CityPanel(root, session, map.Data, art, sound, SelectAir, () => Select(-1));
             army = new ArmyPanel(root, session, map.Data, art, () => SelectArmy(null), Select);
             air = new AirPanel(root, session, map.Data, art, () => SelectAir(-1));
-            airButton = Bind("airButton", Icon.Plane, () => SelectAir(selected));
             for (int i = 0; i < Speeds.Length; i++)
             {
                 var (id, speed) = Speeds[i];
@@ -112,12 +110,12 @@ namespace Game
             }
             var aim = new OrderBox(root, art);
             researchButton = new ResearchButton(root, session, art, OpenResearch);
-            sheets = new[] { card, root.Q("armyCard"), root.Q("airCard") };
+            sheets = new[] { card, city.Box, root.Q("armyCard"), root.Q("airCard") };
             banner = new GeneralBanner(root, map, art);
             choice = new GeneralChoice(root, session, art, sound);
             dock = new GeneralDock(root, session, map, mapCamera, art, sound, aim) { Arriving = g => g == choice.Coming };
             choice.PlaceOf = dock.PlaceOf;
-            guide = new FirstMatch(this, root, session, map, mapCamera, dock, choice, economy, sound);
+            guide = new FirstMatch(this, root, session, map, mapCamera, dock, choice, city, sound);
             dock.May = guide.MayGive;
             research = new ResearchPanel(root, session, art, sound);
             researchBanner = new ResearchBanner(root, art);
@@ -300,11 +298,12 @@ namespace Game
         void Update()
         {
             clock.text = session.ClockText();
+            city.Tick();
             if (Time.unscaledTime >= nextRefresh)
             {
                 nextRefresh = Time.unscaledTime + RefreshSeconds;
                 resources.Refresh();
-                economy.Refresh();
+                city.Refresh();
                 army.Refresh();
                 if (air.Base >= 0 && session.World.OwnerOf(air.Base) != session.Player) SelectAir(-1);
                 air.Refresh();
@@ -817,23 +816,19 @@ namespace Game
         {
             playerName.text = Name(session.Player);
             UiParts.SetPicture(playerFlag, art.Flag(session.Player));
-            card.EnableInClassList("card--open", selected >= 0);
+            bool mine = selected >= 0 && Owner == session.Player;
+            card.EnableInClassList("card--open", selected >= 0 && !mine);
+            city.Select(mine ? selected : -1);
             nextRefresh = 0;
-            if (selected < 0)
-            {
-                economy.Select(-1);
-                return;
-            }
+            if (selected < 0 || mine) return;
 
             var p = map.Data.provinces[selected];
-            bool mine = Owner == session.Player;
             var relation = session.World.RelationOf(session.Player, Owner);
-            economy.Select(mine ? selected : -1);
             title.text = p.name;
             UiParts.SetPicture(flag, art.Flag(Owner));
             country.text = Name(Owner) + SideText(Owner);
             country.style.color = Color.Lerp(map.SideOf(Owner).Bright(), Color.white, .25f);
-            bool canDeal = !mine && !session.World.Fixed(session.Player, Owner) && !session.World.IsClosed(selected) && session.World.Winner < 0 && !session.World.HasFallen(session.Player);
+            bool canDeal = !session.World.Fixed(session.Player, Owner) && !session.World.IsClosed(selected) && session.World.Winner < 0 && !session.World.HasFallen(session.Player);
             bool asked = session.World.HasOffer(session.Player, Owner);
             UiParts.Show(war, canDeal && relation == Relation.Peace && session.World.Try(Command.War(session.Player, Owner)) != CommandResult.Invalid);
             UiParts.Show(alliance, canDeal && relation == Relation.Peace && Playable(Owner));
@@ -849,7 +844,6 @@ namespace Game
         {
             if (selected < 0) return;
             var w = session.World;
-            UiParts.Show(airButton, Owner == session.Player && w.UnitsOf(selected, Unit.Plane) > 0);
             for (int i = 0; i < yields.Length; i++)
             {
                 double amount = w.YieldOf(selected, (Rules.Resource)i);

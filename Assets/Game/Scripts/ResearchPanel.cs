@@ -6,27 +6,32 @@ using UnityEngine.UIElements;
 namespace Game
 {
     /// <summary>
-    /// The research tree over the whole screen: four branches of four cards and a place that shows what the chosen one does.
-    /// Laid out in the points of the drawing it was made from: 1600 by 900 lying, 900 by 1600 standing.
+    /// The research tree over the whole screen: the flag in the middle, a branch of four steps to every corner before its own picture,
+    /// and beside it what the chosen step changes. Laid out in the points of the drawing it was made from: 1600 by 900 lying, 900 by 1600 or more standing.
     /// </summary>
     public class ResearchPanel
     {
-        class Card
+        class Node
         {
             public Tech tech;
             public VisualElement root;
             public Label name, value, hours;
-            public Rect place;
+            public Vector2 at;
             /// <summary>When it was finished, for the flash.</summary>
             public float flash = -9;
         }
 
-        const float SlideSeconds = .28f, NextAfter = 1.5f, HeadHigh = 92;
+        const float SlideSeconds = .28f, NextAfter = 1.5f, HeadHigh = 84, ShowWide = 480, Small = 112, Large = 132;
+        /// <summary>Of the four steps from the middle, for the lower right corner.</summary>
+        static readonly Vector2[] Lying = { new(172, 92), new(262, 262), new(372, 100), new(470, 270) }, Standing = { new(122, 118), new(322, 150), new(150, 330), new(322, 420) };
+        /// <summary>The corner of each branch.</summary>
+        static readonly Vector2[] Corners = { new(-1, -1), new(1, -1), new(1, 1), new(-1, 1) };
+        static readonly Color Dark = GeneralText.Hex(0x0a0f11), Lit = GeneralText.Hex(0xffcb52);
 
-        readonly VisualElement root, box, sheet, wires, show, head, button, closeSign;
-        readonly ResearchScene scene;
-        readonly ResearchPen headPen, showPen;
-        readonly Card[] cards = new Card[Balance.Techs.Length];
+        readonly VisualElement root, box, sheet, ground, wires, show, words, head;
+        readonly Button button, close;
+        readonly ResearchPen headPen, showPen, wirePen;
+        readonly Node[] nodes = new Node[Balance.Techs.Length];
         readonly GameSession session;
         readonly GameAudio sound;
         readonly GameArt art;
@@ -48,57 +53,51 @@ namespace Game
             box = UiParts.Box(null, "research");
             box.name = "research";
             box.pickingMode = PickingMode.Position;
-            box.generateVisualContent += DrawBack;
             root.Insert(root.IndexOf(root.Q("menu")), box);
             sheet = UiParts.Box(box, "research-sheet");
+            ground = UiParts.Box(sheet, "research-fill");
+            Pen(ground, DrawGround);
             wires = UiParts.Box(sheet, "research-fill");
-            var wirePen = new ResearchPen(art, wires);
-            wires.generateVisualContent += c =>
-            {
-                wirePen.Paint(c);
-                DrawWires(wirePen);
-            };
-            foreach (Branch b in Enum.GetValues(typeof(Branch))) ResearchPen.Word(wires, ResearchText.Name(b), 0, 0, 25, ResearchText.Color(b)).name = "branch" + (int)b;
+            wirePen = Pen(wires, DrawWires);
             foreach (var t in Balance.Techs)
             {
-                var card = cards[(int)t] = new Card { tech = t, root = UiParts.Box(sheet, "research-card") };
-                card.root.name = "tech" + (int)t;
-                card.root.pickingMode = PickingMode.Position;
-                card.name = ResearchPen.Word(card.root, ResearchText.Name(t), 0, 0, 22, ResearchPen.Plain);
-                card.value = ResearchPen.Word(card.root, ResearchText.Value(t), 0, 0, 25, ResearchPen.Gold);
-                card.hours = ResearchPen.Word(card.root, "", 44, 23, 19, ResearchPen.Warm);
-                var pen = new ResearchPen(art, card.root);
-                card.root.generateVisualContent += c =>
-                {
-                    pen.Paint(c);
-                    DrawCard(pen, card);
-                };
-                card.root.RegisterCallback<ClickEvent>(_ => Choose(card.tech, true));
+                var node = nodes[(int)t] = new Node { tech = t, root = UiParts.Box(sheet, "research-card") };
+                node.root.name = "tech" + (int)t;
+                node.root.pickingMode = PickingMode.Position;
+                node.name = ResearchPen.Word(node.root, ResearchText.Name(t), 0, 0, 19, ResearchPen.Plain);
+                node.value = ResearchPen.Word(node.root, ResearchText.Value(t), 0, 0, 19, ResearchPen.Gold);
+                node.hours = ResearchPen.Word(node.root, "", 0, 0, 17, GeneralText.Hex(0x2a1d05));
+                Pen(node.root, pen => DrawNode(pen, node));
+                node.root.RegisterCallback<ClickEvent>(_ => Choose(node.tech, true));
             }
             show = UiParts.Box(sheet, "research-show");
-            showPen = new ResearchPen(art, show);
-            show.generateVisualContent += c =>
-            {
-                showPen.Paint(c);
-                DrawShow(showPen);
-            };
-            show.Add(scene = new ResearchScene(art));
-            button = UiParts.Box(show, "research-button");
-            button.name = "researchStart";
-            button.pickingMode = PickingMode.Position;
-            button.RegisterCallback<ClickEvent>(_ => Begin());
-            head = UiParts.Box(box, "research-head");
-            headPen = new ResearchPen(art, head);
-            head.generateVisualContent += c =>
-            {
-                headPen.Paint(c);
-                DrawHead(headPen);
-            };
-            closeSign = UiParts.Box(head, "research-close");
-            closeSign.name = "researchClose";
-            closeSign.pickingMode = PickingMode.Position;
-            closeSign.RegisterCallback<ClickEvent>(_ => Close());
+            words = UiParts.Box(show, "research-fill");
+            showPen = Pen(words, DrawShow);
+            button = Push(show, "researchStart", "city-action", Begin);
+            head = UiParts.Box(sheet, "research-fill");
+            headPen = Pen(head, DrawHead);
+            close = Push(sheet, "researchClose", "city-button", Close);
+            close.text = "✕";
             UiParts.Show(box, false);
+        }
+
+        ResearchPen Pen(VisualElement e, Action<ResearchPen> draw)
+        {
+            var pen = new ResearchPen(art, e);
+            e.generateVisualContent += c =>
+            {
+                pen.Paint(c);
+                draw(pen);
+            };
+            return pen;
+        }
+
+        static Button Push(VisualElement parent, string name, string style, Action act)
+        {
+            var b = new Button(act) { name = name };
+            b.AddToClassList(style);
+            parent.Add(b);
+            return b;
         }
 
         // ---- Open and shut ----
@@ -147,7 +146,6 @@ namespace Game
         {
             chosen = t;
             nextAt = float.MaxValue;
-            scene.Set(t);
             if (loud) sound.PlayPanel();
         }
 
@@ -165,7 +163,7 @@ namespace Game
 
         public void Finished(Tech t)
         {
-            cards[(int)t].flash = Time.unscaledTime;
+            nodes[(int)t].flash = Time.unscaledTime;
             if (IsOpen && chosen == t && Balance.StepOf(t) < Balance.StepCount - 1) nextAt = Time.unscaledTime + NextAfter;
         }
 
@@ -181,26 +179,39 @@ namespace Game
             if (country != Me)
             {
                 country = Me;
-                foreach (var c in cards) c.flash = -9;
+                foreach (var c in nodes) c.flash = -9;
             }
             box.style.translate = new Translate(0, Length.Percent(100 * (IsOpen ? 1 - k : k)));
             if (now >= nextAt) Choose(chosen + 1, false);
             Fit();
             if (!(size.x > 0)) return;
-            foreach (var c in cards) Refresh(c);
-            showPen.Words();
-            DrawShow(showPen);
-            showPen.WordsDone();
-            headPen.Words();
-            DrawHead(headPen);
-            headPen.WordsDone();
-            scene.Tick();
-            wires.MarkDirtyRepaint();
-            show.MarkDirtyRepaint();
-            head.MarkDirtyRepaint();
+            foreach (var c in nodes) Refresh(c);
+            Redraw(wires, wirePen, DrawWires);
+            Redraw(words, showPen, DrawShow);
+            Redraw(head, headPen, DrawHead);
+            bool on = Label(out string text);
+            if (button.text != text) button.text = text;
+            button.EnableInClassList("city-action--on", on);
+            float since = now - wrongAt;
+            button.style.translate = new Translate(since < .35f ? Mathf.Sin(now * 70) * 7 : 0, 0);
         }
 
+        static void Redraw(VisualElement e, ResearchPen pen, Action<ResearchPen> draw)
+        {
+            pen.Words();
+            draw(pen);
+            pen.WordsDone();
+            e.MarkDirtyRepaint();
+        }
+
+
         // ---- Places ----
+
+        /// <summary>How high the sheet with the chosen step is on an upright screen.</summary>
+        float ShowHigh => Mathf.Clamp(size.y * .315f, 480, 566);
+        Vector2 Tree => tall ? new Vector2(size.x, size.y - HeadHigh - ShowHigh - 20) : new Vector2(size.x - ShowWide - 24, size.y - HeadHigh);
+        Vector2 Middle => new(Tree.x / 2, HeadHigh + Tree.y / 2);
+        static float Wide(Tech t) => Balance.StepOf(t) == Balance.StepCount - 1 ? Large : Small;
 
         void Fit()
         {
@@ -215,65 +226,38 @@ namespace Game
             float freeW = w - edge.x - edge.z, freeH = h - edge.y - edge.w;
             float scale = tall ? Mathf.Min(freeW / 900, freeH / 1600) : Mathf.Min(freeW / 1600, freeH / 900);
             size = new Vector2(freeW, freeH) / scale;
-            void Put(VisualElement e, float x, float y, float width, float height)
+            static void Put(VisualElement e, float x, float y, float width, float height) => (e.style.left, e.style.top, e.style.width, e.style.height) = (x, y, width, height);
+            sheet.style.scale = new Scale(new Vector3(scale, scale, 1));
+            Put(sheet, edge.x, edge.y, size.x, size.y);
+            foreach (var e in new[] { ground, wires, head }) Put(e, 0, 0, size.x, size.y);
+            Put(close, size.x - 78, 13, 60, 58);
+            var tree = Tree;
+            var steps = tall ? Standing : Lying;
+            var stretch = new Vector2(Mathf.Clamp(tree.x / (tall ? 900 : 1096), .8f, 1.3f), Mathf.Clamp(tree.y / (tall ? 1130 : 816), .8f, 1.3f));
+            foreach (var c in nodes)
             {
-                e.style.left = x;
-                e.style.top = y;
-                e.style.width = width;
-                e.style.height = height;
+                float r = Wide(c.tech);
+                c.at = Middle + Vector2.Scale(Vector2.Scale(steps[Balance.StepOf(c.tech)], Corners[(int)Balance.BranchOf(c.tech)]), stretch);
+                Put(c.root, c.at.x - r / 2, c.at.y - r / 2, r, r);
+                ResearchPen.Put(c.name, r / 2, r + 17, 19);
+                ResearchPen.Put(c.value, r / 2, r + 39, 19);
+                ResearchPen.Put(c.hours, r / 2, 7, 17);
             }
-            // The bar on top reaches from edge to edge, the tree stands in the middle of what is left.
-            foreach (var e in new[] { sheet, head }) e.style.scale = new Scale(new Vector3(scale, scale, 1));
-            Put(head, edge.x, edge.y, size.x, HeadHigh);
-            float width = tall ? 900 : 1600, height = tall ? 1600 : 900;
-            Put(sheet, edge.x + (size.x - width) / 2 * scale, edge.y + (size.y - height) / 2 * scale, width, height);
-            Put(closeSign, size.x - 92, 8, 80, 76);
-            foreach (var c in cards)
-            {
-                int b = (int)Balance.BranchOf(c.tech), k = Balance.StepOf(c.tech);
-                var r = c.place = tall ? new Rect(22 + b * 215, 232 + k * 192, 200, 166) : new Rect(196 + k * 218, 106 + b * 196, 194, 174);
-                Put(c.root, r.x, r.y, r.width, r.height);
-                ResearchPen.Put(c.name, r.width / 2, r.height * .7f, 22);
-                ResearchPen.Put(c.value, r.width / 2, r.height * .875f, 25);
-            }
-            for (int b = 0; b < Balance.BranchCount; b++)
-            {
-                var m = Emblem(b);
-                ResearchPen.Put(wires.Q<Label>("branch" + b), m.x, m.y + (tall ? 42 : 64), tall ? 22 : 25);
-            }
-            Rect v = tall ? new Rect(22, 1022, 856, 556) : new Rect(1096, 106, 482, 762);
+            Rect v = tall ? new Rect(12, size.y - ShowHigh - 12, size.x - 24, ShowHigh) : new Rect(size.x - ShowWide - 12, HeadHigh + 10, ShowWide, size.y - HeadHigh - 22);
             Put(show, v.x, v.y, v.width, v.height);
-            if (tall) Put(scene, 22, 22, 434, 512); else Put(scene, 22, 22, v.width - 44, 330);
-            Put(button, ButtonPlace.x, ButtonPlace.y, ButtonPlace.width, ButtonPlace.height);
-            wires.style.width = width;
-            wires.style.height = height;
-            box.MarkDirtyRepaint();
+            Put(words, 0, 0, v.width, v.height);
+            var text = Words;
+            Put(button, text.x, text.yMax - 74, text.width, 74);
+            ground.MarkDirtyRepaint();
         }
 
-        Vector2 Emblem(int branch) => tall ? new Vector2(122 + branch * 215, 166) : new Vector2(92, 193 + branch * 196);
-        Rect ButtonPlace => tall ? new Rect(478, 452, 356, 82) : new Rect(22, 658, 438, 82);
+        /// <summary>The picture in the sheet beside the tree, and the words with the button.</summary>
+        Rect Photo => tall ? new Rect(24, 24, 400, ShowHigh - 48) : new Rect(24, 24, ShowWide - 48, 296 + Mathf.Max(0, size.y - 900) * .6f);
+        Rect Words => tall ? new Rect(452, 28, size.x - 24 - 484, ShowHigh - 52) : new Rect(32, Photo.yMax + 16, ShowWide - 64, size.y - HeadHigh - 22 - Photo.yMax - 40);
 
         // ---- Drawing ----
 
-        static float Pulse => .5f + .5f * Mathf.Sin(Time.unscaledTime * 4);
-
-        void DrawBack(MeshGenerationContext context)
-        {
-            Rect r = box.contentRect;
-            if (!(r.width > 0)) return;
-            var pen = new ResearchPen(art, box);
-            pen.Paint(context);
-            pen.Fill(r, 0, GeneralText.Hex(0x0f1315));
-            // A soft light behind the tree.
-            var middle = new Color(.26f, .31f, .29f, .4f);
-            var none = new Color(.06f, .075f, .08f, 0);
-            pen.Quad(new Rect(r.x, r.y, r.width, r.height * .45f), none, middle);
-            pen.Quad(new Rect(r.x, r.y + r.height * .45f, r.width, r.height * .55f), middle, none);
-            var line = new Color(.51f, .59f, .55f, .07f);
-            const float cell = 44;
-            for (float x = r.xMin + cell; x < r.xMax; x += cell) pen.Quad(new Rect(x, r.yMin, 1.2f, r.height), line, line);
-            for (float y = r.yMin + cell; y < r.yMax; y += cell) pen.Quad(new Rect(r.xMin, y, r.width, 1.2f), line, line);
-        }
+        static float Pulse => .5f + .5f * Mathf.Sin(Time.unscaledTime * 3.5f);
 
         float ShareOf(Tech t)
         {
@@ -284,43 +268,59 @@ namespace Game
         bool Busy(Tech t) => World.ResearchOf(Me).Active && World.ResearchOf(Me).what == (int)t;
         int HoursLeft => Mathf.CeilToInt((float)((World.ResearchOf(Me).end - World.Time) / World.Hour));
 
+        /// <summary>A picture over the four corners, dark in the middle, where the lines meet.</summary>
+        void DrawGround(ResearchPen pen)
+        {
+            if (!(size.x > 0)) return;
+            pen.Fill(new Rect(-size.x, -size.y, size.x * 3, size.y * 3), 0, Dark);
+            var half = Tree / 2;
+            var m = Middle;
+            for (int b = 0; b < Balance.BranchCount; b++)
+            {
+                var c = Corners[b];
+                pen.Photo(art.Of((Branch)b), new Rect(c.x < 0 ? 0 : half.x, c.y < 0 ? HeadHigh : m.y, half.x, half.y), .42f);
+            }
+            var none = Dark;
+            none.a = 0;
+            pen.Hollow(m.x, m.y, half.magnitude * .48f, Dark);
+            float high = half.y * .13f, wide = half.x * .07f;
+            pen.Quad(new Rect(0, m.y - high, Tree.x, high), none, Dark);
+            pen.Quad(new Rect(0, m.y, Tree.x, high), Dark, none);
+            pen.Side(new Rect(m.x - wide, HeadHigh, wide, Tree.y), none, Dark);
+            pen.Side(new Rect(m.x, HeadHigh, wide, Tree.y), Dark, none);
+        }
+
         void DrawWires(ResearchPen pen)
         {
-            foreach (var c in cards)
+            var m = Middle;
+            foreach (var c in nodes)
             {
-                int b = (int)Balance.BranchOf(c.tech), k = Balance.StepOf(c.tech);
-                var m = Emblem(b);
-                Rect r = c.place;
-                float x1, y1, x2, y2;
-                if (tall) (x1, y1, x2, y2) = (r.center.x, k > 0 ? cards[(int)c.tech - 1].place.yMax : m.y + 48, r.center.x, r.yMin);
-                else (x1, y1, x2, y2) = (k > 0 ? cards[(int)c.tech - 1].place.xMax : m.x + 58, r.center.y, r.xMin, r.center.y);
-                bool lit = World.Has(Me, c.tech) || Busy(c.tech);
-                pen.Line(GeneralText.Hex(0x12171a), 12, false, x1, y1, x2, y2);
-                pen.Line(GeneralText.Hex(0x3b4444), 6, false, x1, y1, x2, y2);
-                if (!lit && !World.IsOpen(Me, c.tech)) continue;
-                pen.Alpha = lit ? 1 : .35f;
-                pen.Line(ResearchText.Color((Branch)b), 6, false, x1, y1, x2, y2);
-                pen.Alpha = 1;
-                if (!lit) continue;
-                float u = (Time.unscaledTime * 1.1f + k * .3f) % 1;
-                pen.Glow(Mathf.Lerp(x1, x2, u), Mathf.Lerp(y1, y2, u), 20, .9f);
+                var from = Balance.StepOf(c.tech) > 0 ? nodes[(int)c.tech - 1].at : m;
+                bool done = World.Has(Me, c.tech), lit = done || Busy(c.tech) || World.IsOpen(Me, c.tech);
+                pen.Line(new Color(.02f, .03f, .04f, .8f), 15, true, from.x, from.y, c.at.x, c.at.y);
+                if (done) pen.Line(new Color(1, .73f, .23f, .28f), 21, true, from.x, from.y, c.at.x, c.at.y);
+                if (lit) pen.Line(done ? Lit : ResearchText.Color(Balance.BranchOf(c.tech)), done ? 7 : 5, true, from.x, from.y, c.at.x, c.at.y);
+                else pen.Dashed(GeneralText.Hex(0x5a6365), 5, new[] { from.x, from.y, c.at.x, c.at.y }, 8);
             }
             for (int b = 0; b < Balance.BranchCount; b++)
             {
-                var m = Emblem(b);
-                float y = m.y - (tall ? 0 : 14), radius = tall ? 48 : 56;
-                pen.Disc(m.x, y, radius, GeneralText.Hex(0x1c2326));
-                pen.Ring(m.x, y, radius, 5, ResearchText.Color((Branch)b));
-                pen.Picture(ResearchText.Of((Branch)b), m.x, m.y - (tall ? 6 : 18), tall ? 80 : 92);
-                if (tall) pen.Fill(new Rect(m.x - 52, m.y + 26, 104, 30), 5, GeneralText.Hex(0x12171a));
+                int known = 0;
+                for (int k = 0; k < Balance.StepCount; k++) if (World.Has(Me, Balance.TechOf((Branch)b, k))) known++;
+                var c = Corners[b];
+                pen.Text($"{GameText.Upper(ResearchText.Name((Branch)b))} <size=70%><color=#e9e2c7>{known}/{Balance.StepCount}</color></size>", m.x + c.x * 24, c.y < 0 ? HeadHigh + 34 : HeadHigh + Tree.y - 32, 32, ResearchText.Color((Branch)b), c.x < 0 ? 1 : -1);
             }
+            pen.Glow(m.x, m.y, 105, .3f, Lit);
+            pen.Ball(m.x, m.y, 61, GeneralText.Hex(0x3c4748), GeneralText.Hex(0x12191b));
+            pen.Ring(m.x, m.y, 59, 5, Lit);
+            pen.Flag(Me, m.x - 29, m.y - 36, 58);
+            pen.Text($"{World.ResearchCount(Me)}/{Balance.Techs.Length}", m.x, m.y + 27, 22, ResearchPen.Plain);
         }
 
-        void Refresh(Card c)
+        void Refresh(Node c)
         {
-            bool busy = Busy(c.tech), shut = !busy && !World.Has(Me, c.tech) && !World.IsOpen(Me, c.tech);
-            c.name.style.color = shut ? GeneralText.Hex(0x7b8380) : ResearchPen.Plain;
-            c.value.style.color = shut ? GeneralText.Hex(0x6a716e) : ResearchPen.Gold;
+            bool busy = Busy(c.tech), shut = Shut(c.tech);
+            c.name.style.color = shut ? GeneralText.Hex(0xd2d3c8) : ResearchPen.Plain;
+            c.value.style.color = shut ? GeneralText.Hex(0xc3c2ae) : ResearchPen.Gold;
             UiParts.Show(c.hours, busy);
             if (busy) c.hours.text = HoursLeft + " sa";
             float f = Time.unscaledTime - c.flash, pop = f is >= 0 and < .5f ? 1 + .1f * Mathf.Sin(f / .5f * Mathf.PI) : 1;
@@ -328,116 +328,122 @@ namespace Game
             c.root.MarkDirtyRepaint();
         }
 
-        void DrawCard(ResearchPen pen, Card c)
+        bool Shut(Tech t) => !World.Has(Me, t) && !World.IsOpen(Me, t);
+
+        void DrawNode(ResearchPen pen, Node c)
         {
             var t = c.tech;
-            float w = c.place.width, h = c.place.height, f = Time.unscaledTime - c.flash;
-            bool done = World.Has(Me, t), busy = Busy(t), open = World.IsOpen(Me, t) && !busy, shut = !done && !busy && !open;
-            var r = new Rect(0, 0, w, h);
-            if (done || busy) pen.Glow(w / 2, h / 2, w * .85f, done ? .1f : .07f + .06f * Pulse);
-            if (done) pen.Shade(r, 10, GeneralText.Hex(0x4b4424), GeneralText.Hex(0x26261c));
-            else if (shut) pen.Shade(r, 10, GeneralText.Hex(0x1a1f21), GeneralText.Hex(0x14181a));
-            else pen.Shade(r, 10, GeneralText.Hex(0x323b3d), GeneralText.Hex(0x20272a));
-            if (busy) pen.Waves(r, ShareOf(t), Time.unscaledTime, new Color(.89f, .66f, .18f, .34f));
-            pen.Alpha = shut ? .3f : 1;
-            pen.Picture(ResearchText.Picture(t), w / 2, h * .33f, h * .62f);
-            pen.Alpha = 1;
+            float r = Wide(t) / 2, f = Time.unscaledTime - c.flash;
+            bool done = World.Has(Me, t), busy = Busy(t), shut = Shut(t);
             var branch = ResearchText.Color(Balance.BranchOf(t));
-            bool picked = t == chosen;
-            pen.Frame(r, 10, picked ? GeneralText.Hex(0xfff1c4) : done ? ResearchPen.Gold : busy ? GeneralText.Own : open ? branch : GeneralText.Hex(0x353d3e), picked ? 5 : 3);
-            if (open && !World.ResearchOf(Me).Active)
+            pen.Disc(r, r + 5, r + 4, new Color(0, 0, 0, .45f));
+            if (done) pen.Glow(r, r, r * 1.5f, .3f, Lit);
+            else if (!shut && !World.ResearchOf(Me).Active) pen.Glow(r, r, r * (1.35f + .2f * Pulse), .25f + .3f * Pulse, branch);
+            pen.Ball(r, r, r, GeneralText.Hex(done ? 0x6b5526 : shut ? 0x1d2426 : 0x3a4a4e), GeneralText.Hex(done ? 0x241c0b : 0x0e1416));
+            pen.Alpha = shut ? .35f : 1;
+            pen.Picture(ResearchText.Picture(t), r, r, r * 1.48f);
+            pen.Alpha = 1;
+            if (busy)
             {
-                float grow = 6 * Pulse + 2;
-                pen.Alpha = .7f * (1 - Pulse);
-                pen.Frame(new Rect(-grow, -grow, w + 2 * grow, h + 2 * grow), 14, branch, 3);
-                pen.Alpha = 1;
+                pen.Ring(r, r, r - 1, 9, GeneralText.Hex(0x3b3420));
+                pen.Arc(r, r, r - 1, 9, Lit, -90, -90 + 360 * ShareOf(t));
+                pen.Fill(new Rect(r - 32, -6, 64, 26), 9, Lit);
             }
-            if (shut) pen.Lock(w - 24, 18, 28, GeneralText.Hex(0x7b8380));
+            else pen.Ring(r, r, r - 2, 4, done ? Lit : shut ? GeneralText.Hex(0x5a6264) : branch);
+            if (t == chosen) pen.Ring(r, r, r + 2.5f, 5, Color.white);
             if (done)
             {
-                pen.Disc(w - 20, 20, 15, ResearchPen.Gold);
-                pen.Tick(w - 20, 20, 17, GeneralText.Hex(0x2b230c));
+                pen.Disc(2 * r - 14, 14, 16, Lit);
+                pen.Tick(2 * r - 14, 14, 18, GeneralText.Hex(0x2a1d05));
             }
-            if (busy) pen.Fill(new Rect(8, 8, 72, 28), 5, ResearchPen.Night);
             if (f is < 0 or >= 1) return;
             float s = ResearchPen.Smooth(f);
-            pen.Ring(w / 2, h / 2, 40 + 150 * s, 8 * (1 - f), new Color(1, .89f, .59f, 1 - f));
+            pen.Ring(r, r, 40 + 150 * s, 8 * (1 - f), new Color(1, .89f, .59f, 1 - f));
             for (int i = 0; i < 14; i++)
             {
                 float a = i * 2 * Mathf.PI / 14;
-                pen.Star(w / 2 + Mathf.Cos(a) * 170 * s, h / 2 + Mathf.Sin(a) * 120 * s, 9 * (1 - f), ResearchPen.Gold);
+                pen.Star(r + Mathf.Cos(a) * 170 * s, r + Mathf.Sin(a) * 120 * s, 9 * (1 - f), ResearchPen.Gold);
             }
+        }
+
+        /// <summary>Whether the button begins something, and what it says.</summary>
+        bool Label(out string text)
+        {
+            var can = World.CanResearch(Me, chosen);
+            text = World.Has(Me, chosen) ? "TAMAMLANDI" : Busy(chosen) ? HoursLeft + " SAAT KALDI" : World.Winner >= 0 ? "MAÇ BİTTİ"
+                : can == CommandResult.NeedsResearch ? "ÖNCE " + GameText.Upper(ResearchText.Name(chosen - 1)) : can == CommandResult.Busy ? "BAŞKA ARAŞTIRMA SÜRÜYOR"
+                : can == CommandResult.Ok ? "ARAŞTIR" : "KAYNAK YETMİYOR";
+            return can == CommandResult.Ok;
         }
 
         void DrawShow(ResearchPen pen)
         {
             var t = chosen;
-            float w = tall ? 856 : 482, h = tall ? 556 : 762, x = tall ? 656 : w / 2, y = tall ? 58 : 396;
-            pen.Fill(new Rect(0, 0, w, h), 12, new Color(.106f, .13f, .137f, .97f));
-            pen.Frame(new Rect(0, 0, w, h), 12, GeneralText.Hex(0x4d5856), 3);
-            pen.Text(ResearchText.Name(t), x, y, 40, ResearchPen.Plain);
-            pen.Text(ResearchText.Value(t), x, y + 66, 62, ResearchPen.Gold);
-            pen.Text(ResearchText.What(t), x, y + 116, 27, ResearchPen.Soft);
-            bool done = World.Has(Me, t), busy = Busy(t);
+            var b = Balance.BranchOf(t);
+            bool done = World.Has(Me, t);
+            var photo = Photo;
+            pen.Photo(art.Of(b), photo, .8f);
+            var night = Dark;
+            night.a = .93f;
+            pen.Quad(new Rect(photo.x, photo.y + photo.height * .25f, photo.width, photo.height * .55f), new Color(night.r, night.g, night.b, 0), night);
+            pen.Quad(new Rect(photo.x, photo.y + photo.height * .8f, photo.width, photo.height * .2f), night, night);
+            pen.Frame(photo, 3, GeneralText.Hex(0x06090a), 3);
+            var (now, then, unit) = ResearchText.Compare(t);
+            float most = (float)Math.Max(now, then);
+            void Row(float y, string name, double value, Color color)
+            {
+                pen.Text(name, photo.x + 22, y, 19, color, -1);
+                pen.Text($"{ResearchText.Number(value)} {unit}", photo.xMax - 22, y, 19, color, 1);
+                pen.Bar(new Rect(photo.x + 22, y + 14, photo.width - 44, 18), (float)value / most, color);
+            }
+            Row(photo.yMax - 109, done ? "ÖNCE" : "ŞİMDİ", now, GeneralText.Hex(0x9aa19d));
+            Row(photo.yMax - 54, done ? "ŞİMDİ" : "SONRA", then, Lit);
+
+            var r = Words;
+            float x = r.center.x, gap = Mathf.Max(0, r.height - 292) / 3, y0 = r.y + 50;
+            string title = ResearchText.Name(t);
+            float left = x - (116 + title.Length * 16) / 2f;
+            pen.Picture(ResearchText.Picture(t), left + 50, y0, 100);
+            pen.Text(title, left + 116, y0 - 14, 31, ResearchPen.Plain, -1);
+            pen.Text($"{ResearchText.Name(b)}, {Balance.StepOf(t) + 1}. adım", left + 116, y0 + 18, 19, ResearchText.Color(b), -1);
+            float y1 = y0 + 50 + gap;
+            pen.Text(ResearchText.Value(t), x, y1 + 27, 52, ResearchPen.Gold);
+            pen.Text(ResearchText.What(t), x, y1 + 68, 23, GeneralText.Hex(0xd8d2bf));
+            if (done) return;
             var cost = Balance.Of(t);
-            float row = y + (tall ? 200 : 182), gap = tall ? 118 : 138;
-            if (done)
+            float y2 = y1 + 84 + gap + 17;
+            string money = GameText.Number(cost.money), steel = GameText.Number(cost.steel), hours = $"{cost.hours:0} sa";
+            float at = x - (38 * 3 + 12.5f * (money.Length + steel.Length + hours.Length) + 36) / 2;
+            void Price(Icon icon, string number, bool missing)
             {
-                int step = Balance.StepOf(t);
-                for (int i = 0; i <= step; i++) pen.Star(x + (i - step / 2f) * 58, row + 16, 25, ResearchPen.Gold);
+                pen.Picture(icon, at + 17, y2, 34);
+                pen.Text(number, at + 38, y2, 21, missing ? GeneralText.Hex(0xff7a5c) : ResearchPen.Plain, -1);
+                at += 38 + 12.5f * number.Length + 18;
             }
-            else
-            {
-                void Price(int place, Rules.Resource r, Icon icon, double amount)
-                {
-                    pen.Picture(icon, x + place * gap, row, 62);
-                    bool missing = !busy && World.StockOf(Me, r) + 1e-6 < amount;
-                    pen.Text(GameText.Number(amount), x + place * gap, row + 48, 24, missing ? GeneralText.Hex(0xff7a5c) : ResearchPen.Plain);
-                }
-                Price(-1, Rules.Resource.Money, Icon.Money, cost.money);
-                Price(0, Rules.Resource.Steel, Icon.Steel, cost.steel);
-                pen.Clock(x + gap, row, ResearchPen.Warm);
-                pen.Text($"{cost.hours:0} sa", x + gap, row + 48, 24, ResearchPen.Plain);
-            }
-            var can = World.CanResearch(Me, t);
-            bool ok = can == CommandResult.Ok;
-            var b = ButtonPlace;
-            float since = Time.unscaledTime - wrongAt;
-            if (since < .35f) b.x += Mathf.Sin(Time.unscaledTime * 70) * 7;
-            if (ok) pen.Glow(b.center.x, b.center.y, b.width * .56f, .07f + .06f * Pulse);
-            pen.Fill(b, 9, done ? GeneralText.Hex(0x3c4a2a) : ok ? GeneralText.Own : GeneralText.Hex(0x262d2f));
-            if (busy) pen.Fill(new Rect(b.x, b.y, b.width * ShareOf(t), b.height), 9, new Color(.89f, .66f, .18f, .55f));
-            pen.Frame(b, 9, ok ? GeneralText.Hex(0xffe29a) : GeneralText.Hex(0x48524f), 3);
-            string text = done ? "HAZIR" : busy ? HoursLeft + " SAAT KALDI" : World.Winner >= 0 ? "MAÇ BİTTİ" : can == CommandResult.NeedsResearch ? "KİLİTLİ"
-                : can == CommandResult.Busy ? "ARAŞTIRMA SÜRÜYOR" : ok ? "ARAŞTIR" : "KAYNAK YETMİYOR";
-            pen.Text(text, b.center.x, b.center.y + 2, ok ? 36 : 27, ok ? GeneralText.Hex(0x17130a) : done ? GeneralText.Hex(0xd6eaa8) : ResearchPen.Soft);
+            bool busy = Busy(t);
+            Price(Icon.Money, money, !busy && World.StockOf(Me, Rules.Resource.Money) + 1e-6 < cost.money);
+            Price(Icon.Steel, steel, !busy && World.StockOf(Me, Rules.Resource.Steel) + 1e-6 < cost.steel);
+            pen.Clock(at + 17, y2, ResearchPen.Gold, 13);
+            pen.Text(hours, at + 38, y2, 21, ResearchPen.Gold, -1);
         }
 
         void DrawHead(ResearchPen pen)
         {
-            float w = size.x;
-            pen.Quad(new Rect(0, 0, w, HeadHigh), new Color(.08f, .1f, .106f, .98f), new Color(.08f, .1f, .106f, .98f));
-            pen.Quad(new Rect(0, HeadHigh - 2, w, 3), GeneralText.Hex(0x3b4444), GeneralText.Hex(0x3b4444));
-            if (!tall)
+            pen.Quad(new Rect(-inset.x * 2, 0, size.x + (inset.x + inset.z) * 2, HeadHigh), GeneralText.Hex(0x1d2527), GeneralText.Hex(0x12181a));
+            pen.Quad(new Rect(-inset.x * 2, HeadHigh - 2, size.x + (inset.x + inset.z) * 2, 2), Color.black, Color.black);
+            pen.Atom(46, 42, 44, Lit);
+            pen.Text("Geliştirme", 82, 42, 32, ResearchPen.Plain, -1);
+            float x = size.x - (tall ? 100 : ShowWide + 22);
+            void Stock(Icon icon, Rules.Resource r)
             {
-                pen.Atom(58, 46, 50, ResearchPen.Gold);
-                pen.Text("Geliştirme", 104, 48, 40, ResearchPen.Plain, -1);
+                string text = GameText.Short(World.StockOf(Me, r));
+                pen.Text(text, x, 42, 23, ResearchPen.Plain, 1);
+                x -= 13.5f * text.Length + 22;
+                pen.Picture(icon, x, 42, 38);
+                x -= 34;
             }
-            float x = tall ? 30 : 470;
-            pen.Picture(Icon.Money, x + 26, 46, 54);
-            pen.Text(GameText.Short(World.StockOf(Me, Rules.Resource.Money)), x + 62, 48, 28, ResearchPen.Plain, -1);
-            pen.Picture(Icon.Steel, x + 212, 46, 54);
-            pen.Text(GameText.Short(World.StockOf(Me, Rules.Resource.Steel)), x + 248, 48, 28, ResearchPen.Plain, -1);
-            float bx = tall ? 400 : 880, bw = w - (tall ? 510 : 1040), share = World.Endless ? 1 : Mathf.Clamp01((float)(World.Time / Balance.MatchLength));
-            pen.Fill(new Rect(bx, 56, bw, 12), 6, GeneralText.Hex(0x0e1213));
-            pen.Fill(new Rect(bx, 56, Mathf.Max(12, bw * share), 12), 6, GeneralText.Own);
-            pen.Text(session.DayText(World.Time), bx, 34, 25, GeneralText.Hex(0xffe9b0), -1);
-            int known = World.ResearchCount(Me);
-            for (int i = 0; i < cards.Length; i++) pen.Star(bx + bw - 10 - (cards.Length - 1 - i) * (tall ? 15 : 22), 34, tall ? 7 : 9, i < known ? ResearchPen.Gold : GeneralText.Hex(0x454e4e));
-            pen.Fill(new Rect(w - 86, 18, 64, 58), 8, GeneralText.Hex(0x2b3336));
-            var sign = GeneralText.Hex(0xd9d3c0);
-            pen.Line(sign, 5, true, w - 64, 37, w - 44, 57);
-            pen.Line(sign, 5, true, w - 44, 37, w - 64, 57);
+            Stock(Icon.Steel, Rules.Resource.Steel);
+            Stock(Icon.Money, Rules.Resource.Money);
         }
     }
 

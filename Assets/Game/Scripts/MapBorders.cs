@@ -34,7 +34,7 @@ namespace Game
         readonly Layers all;
         readonly Dictionary<Conquest, (Layers old, Layers next)> spreading = new();
 
-        public MapBorders(MapData data, MapDraw draw, Shader wireShader, Color[] colors, Color sea, Color shallow)
+        public MapBorders(MapData data, MapDraw draw, Shader wireShader, TerrainArt terrain, Color[] colors, Color sea, Color shallow)
         {
             this.data = data;
             this.draw = draw;
@@ -53,24 +53,25 @@ namespace Game
             draw.Add("Kıyılar", coast.Build("Kıyı"), MapDraw.Ground(draw.Line(new Color(.05f, .08f, .1f, .9f), .008f, .9f)), MapDraw.OrderCountry);
 
             tintMaterials = new Material[colors.Length];
-            for (int i = 0; i < colors.Length; i++) tintMaterials[i] = MapDraw.Ground(draw.Line(Color.black, Color.black, .2f, 0, 1, i + 1, BlendOp.Min));
+            for (int i = 0; i < colors.Length; i++) tintMaterials[i] = terrain.Edge(i + 1);
             provinceMaterial = MapDraw.Ground(draw.Line(new Color(.04f, .05f, .06f, .7f), .004f, .8f));
             countryMaterial = MapDraw.Ground(draw.Line(new Color(.05f, .05f, .06f, .95f), .006f, 1.4f));
             for (int i = 0; i < sideMaterials.Length; i++) sideMaterials[i] = MapDraw.Ground(draw.Line(((Side)i).Bright(), .035f, 3.2f));
             glowMaterial = MapDraw.Ground(draw.Line(new Color(.95f, .16f, .06f, .6f), new Color(.8f, .1f, .03f, 0), .26f, 7, 1, 0, BlendOp.Add));
             wireMaterial = new Material(wireShader);
             all = new Layers { tint = new MeshFilter[colors.Length], sides = new MeshFilter[3] };
-            Warm();
+            Warm(terrain);
         }
 
         /// <summary>Shows every kind of spreading line once, too small to be seen, so that the first conquest does not have to wait for its shaders.</summary>
-        void Warm()
+        void Warm(TerrainArt terrain)
         {
             var strip = new StripBuilder();
             strip.Add(new[] { 0, 0, .001f, 0 }, -1, 1, false);
-            var fill = draw.Fill(Color.clear, .1f, 0);
+            var fill = draw.Fill(Color.clear, 0, 0);
             fill.SetFloat("_Mask", 0);
-            foreach (var m in new[] { tintMaterials[0], provinceMaterial, glowMaterial, wireMaterial, fill })
+            var ground = terrain.Land(Color.black, 0);
+            foreach (var m in new[] { tintMaterials[0], provinceMaterial, glowMaterial, wireMaterial, fill, ground })
             {
                 var material = new Material(m);
                 material.EnableKeyword("_WAVE");
@@ -84,6 +85,7 @@ namespace Game
                 Object.Destroy(piece.gameObject, 3);
             }
             Object.Destroy(fill);
+            Object.Destroy(ground);
         }
 
         public void Animate(float time)
@@ -120,13 +122,7 @@ namespace Game
         {
             for (int i = 0; i < colors.Length; i++)
             {
-                // Known countries get a rim in the colour of their side; the dark ones keep a dull one.
-                var side = Sides.Of(world, viewer, i);
-                Color rim = side == Side.Unknown ? side.Land(colors[i]) * .6f : side.Bright() * (side == Side.Own ? .75f : .7f), land = side.Land(colors[i]) * 1.15f;
-                rim.a = land.a = 1;
-                tintMaterials[i].color = rim;
-                tintMaterials[i].SetColor("_FadeColor", land);
-                tintMaterials[i].SetFloat("_World", side == Side.Unknown ? .1f : .3f);
+                TerrainArt.ShadeEdge(tintMaterials[i], Sides.Of(world, viewer, i) != Side.Unknown);
             }
             foreach (var pair in spreading)
             {
@@ -197,7 +193,7 @@ namespace Game
 
         void Set(Layers layers, Strips strips)
         {
-            for (int i = 0; i < colors.Length; i++) Set(layers, ref layers.tint[i], strips.tint[i], "Kenar", tintMaterials[i], MapDraw.OrderTint);
+            for (int i = 0; i < colors.Length; i++) Set(layers, ref layers.tint[i], strips.tint[i], "Kenar", tintMaterials[i], MapDraw.OrderEdge);
             Set(layers, ref layers.province, strips.province, "Eyalet sınırları", provinceMaterial, MapDraw.OrderProvince);
             Set(layers, ref layers.country, strips.country, "Ülke sınırları", countryMaterial, MapDraw.OrderCountry);
             for (int i = 0; i < strips.sides.Length; i++) Set(layers, ref layers.sides[i], strips.sides[i], "Taraf sınırı", sideMaterials[i], MapDraw.OrderCountry);

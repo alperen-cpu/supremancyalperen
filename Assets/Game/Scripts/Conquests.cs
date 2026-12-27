@@ -18,7 +18,7 @@ namespace Game
         public bool Flag;
         public Vector2 City;
         public float Far, Started;
-        internal MeshRenderer old, rim, line, shine;
+        internal MeshRenderer old, oldTint, rim, line, shine;
         internal Material oldMaterial, rimMaterial, lineMaterial, shineMaterial;
         internal FlagPole pole;
         internal bool raised, top;
@@ -98,7 +98,8 @@ namespace Game
         }
 
         /// <param name="before">How the land looked until now.</param>
-        public void Begin(int province, int from, int to, Mesh mesh, Bounds bounds, Material before, Color color)
+        /// <param name="tint">The colour along the border of the country that held it.</param>
+        public void Begin(int province, int from, int to, Mesh mesh, Bounds bounds, Material before, Material tint, Color color)
         {
             if (Of(province) is { } running) End(running);
             bool mine = from == Viewer || to == Viewer;
@@ -125,6 +126,7 @@ namespace Game
             c.oldMaterial.EnableKeyword("_WAVE");
             c.oldMaterial.renderQueue = before.renderQueue + 1;
             c.old = Layer("Eski renk", mesh, c.oldMaterial, MapDraw.OrderLand);
+            c.oldTint = Layer("Eski kenar rengi", mesh, tint, MapDraw.OrderTint);
             c.rimMaterial = draw.Fill(rim, 0, 0);
             c.rimMaterial.EnableKeyword("_WAVE");
             c.rimMaterial.SetColor("_Stripe", core);
@@ -242,10 +244,11 @@ namespace Game
         static void DropWave(Conquest c)
         {
             Object.Destroy(c.old.gameObject);
+            Object.Destroy(c.oldTint.gameObject);
             Object.Destroy(c.rim.gameObject);
             Object.Destroy(c.oldMaterial);
             Object.Destroy(c.rimMaterial);
-            c.old = c.rim = null;
+            c.old = c.oldTint = c.rim = null;
         }
     }
 
