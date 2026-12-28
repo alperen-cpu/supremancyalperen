@@ -90,6 +90,8 @@ namespace Game
         public int Viewer { get; set; }
         /// <summary>Whether armies stand below the name of this province because its town is above it.</summary>
         public Func<int, bool> Aside = _ => false;
+        /// <summary>The signs of the player's cities, which lie in front: no number may hide behind them.</summary>
+        public IReadOnlyList<Rect> Signs = Array.Empty<Rect>();
         /// <summary>How much lower the name stands, in map units.</summary>
         public Func<int, float> Drop = _ => 0;
         /// <summary>That far below, in label units.</summary>
@@ -263,7 +265,7 @@ namespace Game
             }
             lost.Clear();
 
-            float scale = Mathf.Min(zoom * MapLabels.MarkerScale, MaxScale);
+            float scale = Mathf.Min(zoom * MapLabels.MarkerScale, MaxScale) * MapLabels.Grow;
             lastScale = scale;
             foreach (var a in world.Forces)
             {
@@ -334,6 +336,7 @@ namespace Game
             int Weight(Army a) => (pieces[a].staged ? 2000000 : 0) + (a == Selected ? 1000000 : 0) + (a.Battle != null ? 100000 : 0) + (a.Owner == Viewer ? 10000 : 0) + (a.General != null ? 3000 : 0) + a.Size;
             crowd.Sort((x, y) => Weight(x.army) != Weight(y.army) ? Weight(y.army).CompareTo(Weight(x.army)) : x.army.Id.CompareTo(y.army.Id));
             taken.Clear();
+            foreach (var sign in Signs) taken.Add((sign, null, -1));
             var plate = new Vector2(PlateWidth + .7f, PlateHeight + .7f);
             var full = new Vector2(Size * .98f, Height);
             foreach (var (_, p) in crowd) p.extra = 0;
@@ -383,7 +386,7 @@ namespace Game
                 taken.Add((box, p, a.Owner));
             }
             Covered.Clear();
-            foreach (var t in taken) Covered.Add(t.box);
+            foreach (var t in taken) if (t.piece != null) Covered.Add(t.box);
             Tidied?.Invoke();
         }
 
@@ -619,7 +622,7 @@ namespace Game
         }
 
         /// <summary>A slab with its corners cut off.</summary>
-        static Mesh Plate(float width, float height, float cut)
+        internal static Mesh Plate(float width, float height, float cut)
         {
             float x = width / 2, y = height / 2;
             return new Mesh

@@ -142,6 +142,13 @@ namespace Game
             Refresh();
         }
 
+        /// <summary>Shows this building of the open city.</summary>
+        public void Choose(Building b)
+        {
+            (building, showTroops) = (b, false);
+            Refresh();
+        }
+
         public bool CanBuild(Building b) => province >= 0 && World.Try(Command.Build(Me, province, b)) == CommandResult.Ok;
 
         /// <summary>What to touch next to have this built: its plot first, then the button.</summary>

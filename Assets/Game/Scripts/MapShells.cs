@@ -109,7 +109,7 @@ namespace Game
                 if (ring.activeSelf != on) ring.SetActive(on);
                 if (on) ring.transform.localPosition = armies.Point(chosen);
             }
-            float scale = Mathf.Min(zoom * MapLabels.MarkerScale, .2f);
+            float scale = Mathf.Min(zoom * MapLabels.MarkerScale, .2f) * MapLabels.Grow;
             for (int i = shells.Count - 1; i >= 0; i--)
             {
                 var s = shells[i];

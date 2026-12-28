@@ -13,12 +13,17 @@ namespace Game
         readonly Label title, units, left, foes, note, clock, aid;
         readonly GameArt art;
 
-        public OrderBox(VisualElement root, GameArt art)
+        readonly bool docked;
+
+        /// <param name="host">Where it lies fast, or null to stay beside the finger.</param>
+        public OrderBox(VisualElement root, GameArt art, VisualElement host = null)
         {
             this.root = root;
             this.art = art;
             box = UiParts.Box(null, "aim");
-            root.Insert(root.IndexOf(root.Q("menu")), box);
+            docked = host != null;
+            box.EnableInClassList("aim--docked", docked);
+            if (docked) host.Add(box); else root.Insert(root.IndexOf(root.Q("menu")), box);
             title = UiParts.Text(box, "", "aim-title");
             row = UiParts.Box(box, "aim-row");
             peace = UiParts.Picture(row, art.Of(Icon.Peace), "aim-icon");
@@ -93,7 +98,7 @@ namespace Game
         /// <summary>Above the finger where it covers nothing, else beside or below it.</summary>
         public void Place(Vector2 finger)
         {
-            if (root.panel == null || box.style.display == DisplayStyle.None) return;
+            if (docked || root.panel == null || box.style.display == DisplayStyle.None) return;
             var at = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(finger.x, Screen.height - finger.y));
             float w = box.layout.width, h = box.layout.height, width = root.layout.width, height = root.layout.height;
             if (float.IsNaN(w) || w <= 0) { w = 280; h = 120; }

@@ -21,6 +21,16 @@ namespace Game
         /// <summary>Millions are cut short so that they fit the top bar.</summary>
         public static string Short(double value) => value < 1e6 ? Number(value) : (System.Math.Floor(value / 1e4) / 100).ToString("0.##", Numbers) + " mn";
 
+        /// <summary>"Ankara'yı", "İzmir'i": a name as the thing something is done to.</summary>
+        public static string Object(string name)
+        {
+            const string vowels = "aıoueiöüAIOUEİÖÜ";
+            int last = name.Length - 1;
+            while (last > 0 && vowels.IndexOf(name[last]) < 0) last--;
+            char end = "aıAI".IndexOf(name[last]) >= 0 ? 'ı' : "ouOU".IndexOf(name[last]) >= 0 ? 'u' : "öüÖÜ".IndexOf(name[last]) >= 0 ? 'ü' : 'i';
+            return name + (last == name.Length - 1 ? "'y" : "'") + end;
+        }
+
         public static string Duration(double seconds)
         {
             int minutes = (int)System.Math.Ceiling(seconds / 60);

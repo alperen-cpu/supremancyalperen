@@ -960,7 +960,7 @@ namespace Game
                     tags.RemoveAt(i);
                     continue;
                 }
-                float alpha = Mathf.Min(1, k * 5) * (1 - Mathf.InverseLerp(2, TagSeconds, k)), scale = zoom * MapLabels.MarkerScale;
+                float alpha = Mathf.Min(1, k * 5) * (1 - Mathf.InverseLerp(2, TagSeconds, k)), scale = zoom * MapLabels.MarkerScale * MapLabels.Grow;
                 t.root.localScale = Vector3.one * scale;
                 t.root.localPosition = t.at + new Vector2(0, Mathf.InverseLerp(0, .3f, k) * .7f * scale);
                 t.text.alpha = alpha;

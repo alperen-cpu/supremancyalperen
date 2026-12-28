@@ -21,6 +21,8 @@ namespace Game
         /// <summary>Planes in the air whose card is open, or null.</summary>
         public Flight Flying { get; private set; }
         public bool Open => Base >= 0 || Flying != null;
+        /// <summary>Another card lies in its place for a while.</summary>
+        public bool Covered { set => card.EnableInClassList("card--open", Open && !value); }
         /// <summary>The base at which the planes on the card have just landed, or -1.</summary>
         public int Landed => Flying is { Alive: true, Phase: FlightPhase.Rearming } f && session.World.OwnerOf(f.Base) == session.Player ? f.Base : -1;
 

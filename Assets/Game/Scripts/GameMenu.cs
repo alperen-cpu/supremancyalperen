@@ -430,7 +430,7 @@ namespace Game
                 (Icon.Money, "Eyaletlerin para, çelik, petrol ve asker üretir. Sanayi kurdukça gelir artar."),
                 (Icon.Barracks, "Eyaletine dokun, kışla ya da tank fabrikası kur, sonra birlik yetiştir."),
                 (Icon.War, "Karanlık ülkenin ordusunu göremezsin. Savaş ilan edince ortaya çıkar."),
-                (Icon.Tank, "Orduna dokun, sonra hedefe dokun. Düşmanla karşılaşınca her saat bir tur savaşılır."),
+                (Icon.Tank, "Orduna dokun, hedefe dokun, sonra Gönder'e bas. Parmağınla sürüklersen hemen yola çıkar. Düşmanla karşılaşınca her saat bir tur savaşılır."),
                 (Icon.Manpower, $"Her birlik saatte {Balance.Upkeep:0} para bakım ister. Bir savaşta tarafın {Balance.CrowdFrom} birlikten sonrası çeyrek güçle vurur."),
                 (Icon.Ship, "Kıyıdan kıyıya ordu kendiliğinden gemiye biner: 2 saat biniş, denizde iki kat hasar."),
                 (Icon.Plane, $"Hava üssündeki uçaklar {Balance.AirRange:0} km içindeki orduyu bir kez vurup döner. Başka üssüne dokunursan oraya taşınır."),

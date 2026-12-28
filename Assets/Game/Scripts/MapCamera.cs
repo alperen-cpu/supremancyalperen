@@ -149,6 +149,7 @@ namespace Game
             transform.position = new Vector3(point.x, point.y, transform.position.z);
             cam.orthographicSize = targetZoom = ClampZoom(zoom);
             velocity = Vector2.zero;
+            ClampPosition();
         }
 
         bool OverUI(Vector2 screen) => IsOverUI != null && IsOverUI(screen);

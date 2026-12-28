@@ -104,6 +104,35 @@ namespace Game
         }
     }
 
+    /// <summary>An arrow to the right.</summary>
+    public class GoIcon : VisualElement
+    {
+        public GoIcon()
+        {
+            pickingMode = PickingMode.Ignore;
+            AddToClassList("go-icon");
+            generateVisualContent += context =>
+            {
+                var p = context.painter2D;
+                var r = contentRect;
+                float y = r.center.y, h = r.height;
+                p.strokeColor = p.fillColor = resolvedStyle.color;
+                p.lineWidth = h * .2f;
+                p.lineCap = LineCap.Round;
+                p.BeginPath();
+                p.MoveTo(new Vector2(r.x + h * .12f, y));
+                p.LineTo(new Vector2(r.xMax - h * .5f, y));
+                p.Stroke();
+                p.BeginPath();
+                p.MoveTo(new Vector2(r.xMax, y));
+                p.LineTo(new Vector2(r.xMax - h * .58f, r.y));
+                p.LineTo(new Vector2(r.xMax - h * .58f, r.yMax));
+                p.ClosePath();
+                p.Fill();
+            };
+        }
+    }
+
     /// <summary>Pause bars, or one to three play arrows.</summary>
     public class SpeedIcon : VisualElement
     {

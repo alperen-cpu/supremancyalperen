@@ -41,6 +41,10 @@ namespace Game
         ArmyPanel army;
         AirPanel air;
         OrderDrag drag;
+        /// <summary>A tapped order that waits for the player's word, and the card that asks.</summary>
+        OrderDrag plan;
+        OrderCard orderCard;
+        CitiesPage cities;
         GeneralDock dock;
         GeneralChoice choice;
         GeneralBanner banner;
@@ -111,7 +115,9 @@ namespace Game
             }
             var aim = new OrderBox(root, art);
             researchButton = new ResearchButton(root, session, art, OpenResearch);
-            sheets = new[] { card, city.Box, root.Q("armyCard"), root.Q("airCard") };
+            orderCard = new OrderCard(root, art, GivePlan, OpenPlanned, DropPlan);
+            sheets = new[] { card, city.Box, root.Q("armyCard"), root.Q("airCard"), orderCard.Box };
+            cities = new CitiesPage(root, session, map.Data, art, sound, GoTo);
             banner = new GeneralBanner(root, map, art);
             choice = new GeneralChoice(root, session, art, sound);
             dock = new GeneralDock(root, session, map, mapCamera, art, sound, aim) { Arriving = g => g == choice.Coming };
@@ -122,12 +128,19 @@ namespace Game
             researchBanner = new ResearchBanner(root, art);
             drag = new OrderDrag(session, map, aim)
             {
-                Taken = () => Select(-1),
+                Taken = () => { cities.Close(); Select(-1); },
                 March = (a, target, units) => { if (guide.MayMarch(a, target)) Send(a, target, units, false); },
                 Sail = (fleet, point, ships) => Steer(fleet, point, ships, false),
                 Strike = Strike,
                 Transfer = Transfer,
                 Refused = OnRefused
+            };
+            plan = new OrderDrag(session, map, orderCard.Verdict)
+            {
+                March = (a, target, units) => Send(a, target, units, true),
+                Sail = (fleet, point, ships) => Steer(fleet, point, ships, true),
+                Strike = Strike,
+                Transfer = Transfer
             };
             mapCamera.Grab = at => guide.MayGrab && drag.Take(at, mapCamera.Zoom, a => a == army.Army ? (int[])army.Send.Clone() : null, p => p == air.Base ? air.Count : session.World.PlanesReady(p));
             mapCamera.Dropped += OnDropped;
@@ -242,6 +255,7 @@ namespace Game
             SelectArmy(null);
             Select(-1);
             research.Hide();
+            cities.Close();
         }
 
         void OnDisable()
@@ -335,6 +349,7 @@ namespace Game
         {
             TickGenerals();
             friends?.Tick();
+            if (plan.Active && (!session.Playing || !plan.TickPlan(mapCamera.Zoom))) ClosePlan();
             if (!drag.Active) return;
             if (!mapCamera.Holding) drag.Cancel();
             else drag.Tick(mapCamera.Finger, mapCamera.PointAt(mapCamera.Finger), mapCamera.Zoom);
@@ -348,6 +363,7 @@ namespace Game
             {
                 dock.Cancel();
                 researchButton.Tick(false, sheets);
+                cities.Tick(false, sheets);
                 if (!session.Playing || session.World.Winner >= 0) research.Hide();
                 // Puts the cards away when the end came while they lay open.
                 choice.Tick(false);
@@ -356,6 +372,7 @@ namespace Game
             if (session.World.HasFallen(session.Player)) research.Hide();
             research.Tick();
             researchButton.Tick(!guide.On && !choice.IsOpen, sheets);
+            cities.Tick(!guide.On && !choice.IsOpen, sheets);
             researchBanner.Tick(!banner.Shown);
             choice.Tick(!research.IsOpen && !drag.Active && !dock.Dragging && !mapCamera.Busy);
             dock.Crowded = logBox.layout.height > 64;
@@ -374,7 +391,9 @@ namespace Game
         void OpenResearch()
         {
             drag.Cancel();
+            ClosePlan();
             dock.Cancel();
+            cities.Close();
             research.Open();
         }
 
@@ -408,10 +427,18 @@ namespace Game
             safeArea = Screen.safeArea;
             var from = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(safeArea.xMin, Screen.height - safeArea.yMax));
             var to = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(Screen.width - safeArea.xMax, safeArea.yMin));
+            Arrange(Screen.width > Screen.height, from, to);
             screen.style.paddingLeft = from.x;
-            screen.style.paddingTop = from.y;
             screen.style.paddingRight = to.x;
             screen.style.paddingBottom = to.y;
+            // Cards keep clear of the line at the lower edge and of the camera at the side.
+            root.Query(className: "card").ForEach(c =>
+            {
+                bool wide = Screen.width > Screen.height;
+                c.style.left = wide ? StyleKeyword.Null : from.x + 14;
+                c.style.right = to.x + 14;
+                c.style.bottom = to.y * .75f + 14;
+            });
             menuSafe.style.marginLeft = from.x;
             menuSafe.style.marginTop = from.y;
             menuSafe.style.marginRight = to.x;
@@ -427,6 +454,43 @@ namespace Game
             root.EnableInClassList("wide", Screen.width > Screen.height);
             // iPads are nearly square: less room beside things in landscape and below them in portrait.
             root.EnableInClassList("tablet", Mathf.Max(Screen.width, Screen.height) < Mathf.Min(Screen.width, Screen.height) * 1.6f);
+        }
+
+        /// <summary>
+        /// The bar reaches the edges of the screen. Upright, the country and the clock stand beside the camera and everything else in one row below;
+        /// on a wide screen all of it is one row.
+        /// </summary>
+        void Arrange(bool wide, Vector2 from, Vector2 to)
+        {
+            VisualElement top = root.Q(className: "top"), ears = root.Q("ears"), bar = root.Q("bar"), stocks = root.Q("resources"), side = root.Q("earSide");
+            top.style.marginLeft = -from.x;
+            top.style.marginRight = -to.x;
+            top.style.paddingLeft = from.x;
+            top.style.paddingRight = to.x;
+            var score = root.Q("scoreButton");
+            if (wide)
+            {
+                bar.Insert(1, playerFlag);
+                bar.Insert(2, playerName);
+                bar.Insert(3, score);
+                bar.Insert(4, clock);
+                top.Add(stocks);
+                top.style.paddingTop = from.y;
+                UiParts.Show(ears, false);
+                return;
+            }
+            ears.Insert(0, playerFlag);
+            ears.Insert(1, playerName);
+            side.Add(clock);
+            side.Add(score);
+            bar.Insert(1, stocks);
+            UiParts.Show(ears, true);
+            // Only where the camera sits in the middle is there room beside it.
+            bool room = from.y > 80;
+            foreach (var hole in Screen.cutouts) room &= hole.xMin > Screen.width * .2f && hole.xMax < Screen.width * .8f;
+            top.style.paddingTop = room ? 0 : from.y;
+            ears.style.height = room ? from.y : 62;
+            ears.EnableInClassList("ears--beside", room);
         }
 
         public void SetSpeed(float speed)
@@ -662,7 +726,76 @@ namespace Game
             return root.panel.Pick(RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(point.x, Screen.height - point.y))) != null;
         }
 
-        /// <summary>With one of the player's armies in hand a tap is an order; otherwise it opens what was tapped.</summary>
+        // ---- Tapped orders ----
+
+        /// <summary>Shows the way to a tapped target and asks. False when nothing can be sent there.</summary>
+        bool Ask(Army a, Vector2 point, Army hit)
+        {
+            int hangar = a == null ? air.Base : -1, planes = air.Count;
+            var units = a != null ? (int[])army.Send.Clone() : null;
+            if (!plan.Plan(a, hangar, units, planes, point, hit, mapCamera.Zoom))
+            {
+                ClosePlan();
+                return false;
+            }
+            int place = plan.Province;
+            string start = a != null ? Place(a.From) : Place(hangar), goal = place >= 0 ? Place(place) : hit != null ? hit.IsFleet ? "Düşman donanma" : "Yoldaki ordu" : "Açık deniz";
+            bool sum = true;
+            if (units != null) foreach (int n in units) sum &= n == 0;
+            orderCard.Show(start, goal, u => a == null ? u == Unit.Plane ? planes : 0 : sum ? a.CountOf(u) : units[(int)u], place >= 0 ? goal : null);
+            army.Covered = air.Covered = true;
+            sound.PlayPanel();
+            return true;
+        }
+
+        string Place(int province) => map.Data.provinces[province].name;
+
+        void GivePlan()
+        {
+            if (!plan.Active) return;
+            orderCard.Hide();
+            army.Covered = air.Covered = false;
+            plan.Confirm(mapCamera.Zoom);
+            if (air.Base >= 0) map.ShowRange(air.Base);
+        }
+
+        void OpenPlanned()
+        {
+            int place = plan.Province;
+            ClosePlan();
+            if (air.Open) SelectAir(-1);
+            Select(place);
+        }
+
+        /// <summary>The tap was a mistake: nothing stays in hand, so the next one cannot be another.</summary>
+        void DropPlan()
+        {
+            ClosePlan();
+            if (air.Open) SelectAir(-1);
+            SelectArmy(null);
+        }
+
+        void ClosePlan()
+        {
+            plan.Cancel();
+            orderCard.Hide();
+            army.Covered = air.Covered = false;
+            if (air.Base >= 0) map.ShowRange(air.Base);
+        }
+
+        /// <summary>From the list of cities to the city itself.</summary>
+        void GoTo(int province, int building)
+        {
+            // Above the middle on an upright screen, left of it on a wide one: the card of the city takes the rest.
+            bool tall = Screen.height > Screen.width;
+            float zoom = Mathf.Min(mapCamera.Zoom, tall ? 7 : 5);
+            var at = map.PointOf(province) + (tall ? new Vector2(0, -zoom * .45f) : new Vector2(zoom * .6f, 0));
+            mapCamera.LookAt(at, zoom);
+            Select(province);
+            if (building >= 0) city.Choose((Building)building);
+        }
+
+        /// <summary>With one of the player's armies in hand a tap aims it, and the player is asked; otherwise it opens what was tapped.</summary>
         void OnTapped(Vector2 point)
         {
             dock.CloseCard();
@@ -672,10 +805,14 @@ namespace Game
                 guide.Tapped();
                 return;
             }
-            var hit = map.ArmyAt(point);
-            if (air.Base < 0 && TapPlanes(point, hit)) return;
+            // The sign of a city always means the city, even where an army stands on it.
+            int sign = map.CityAt(point);
+            var hit = sign >= 0 ? null : map.ArmyAt(point);
+            if (sign < 0 && air.Base < 0 && TapPlanes(point, hit)) return;
+            if (sign >= 0) point = map.PointOf(sign);
             if (air.Base >= 0)
             {
+                if (Ask(null, point, hit)) return;
                 int place = hit == null ? map.ProvinceAt(point) : hit.Owner == session.Player && !hit.OnRoad ? hit.From : -1;
                 if (place >= 0 && place != air.Base && session.World.OwnerOf(place) == session.Player) Transfer(air.Base, place, air.Count);
                 else if (hit != null && place < 0) Strike(air.Base, hit, air.Count);
@@ -685,7 +822,7 @@ namespace Game
             var hand = army.Army;
             if (hand == null || hand.Owner != session.Player)
             {
-                if (hit != null) SelectArmy(hit); else Select(map.ProvinceAt(point));
+                if (hit != null) SelectArmy(hit); else Select(sign >= 0 ? sign : map.ProvinceAt(point));
                 return;
             }
             if (hit != null && hit.Owner == session.Player)
@@ -693,6 +830,8 @@ namespace Game
                 SelectArmy(hit == hand ? null : hit);
                 return;
             }
+            if (Ask(hand, point, hit)) return;
+            // What follows is refused, and says why.
             if (hand.IsFleet)
             {
                 Steer(hand, hit != null ? map.PointOf(hit) : point, army.Send[(int)Unit.Warship], true);
@@ -779,6 +918,7 @@ namespace Game
 
         void SelectAir(int province)
         {
+            if (plan.Active) ClosePlan();
             if (province >= 0)
             {
                 Select(-1);
@@ -841,6 +981,8 @@ namespace Game
 
         public void SelectArmy(Army next)
         {
+            if (plan.Active) ClosePlan();
+            if (next != null) cities.Close();
             if (next != null && (selected >= 0 || air.Open)) Select(-1);
             if (next != null && army.Army == null) sound.PlayPanel();
             army.Select(next);
@@ -849,6 +991,8 @@ namespace Game
 
         public void Select(int province)
         {
+            if (plan.Active) ClosePlan();
+            if (province >= 0) cities.Close();
             if (army.Army != null) SelectArmy(null);
             if (air.Open) SelectAir(-1);
             if (province >= 0 && selected < 0) sound.PlayPanel();

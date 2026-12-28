@@ -246,7 +246,7 @@ namespace Game
                 pieces.Remove(f);
             }
             gone.Clear();
-            float scale = Mathf.Min(zoom * MapLabels.MarkerScale, MaxScale);
+            float scale = Mathf.Min(zoom * MapLabels.MarkerScale, MaxScale) * MapLabels.Grow;
             foreach (var f in world.Flights)
             {
                 if (f.Phase == FlightPhase.Rearming || !Sees(f)) continue;

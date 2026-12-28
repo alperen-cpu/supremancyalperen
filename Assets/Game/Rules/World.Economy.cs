@@ -104,6 +104,14 @@ namespace Game.Rules
             return true;
         }
 
+        /// <summary>Whether something can be built here right now.</summary>
+        public bool MayImprove(int country, int province)
+        {
+            for (int b = 0; b < Balance.BuildingCount; b++)
+                if (Try(Command.Build(country, province, (Building)b)) == CommandResult.Ok) return true;
+            return false;
+        }
+
         public CommandResult Build(int country, int province, Building b)
         {
             if (!Valid(country, province)) return CommandResult.Invalid;

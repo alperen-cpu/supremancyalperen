@@ -3,7 +3,10 @@
     <ui:Style src="Friends.uss" />
     <ui:VisualElement name="screen" class="screen" picking-mode="Ignore">
         <ui:VisualElement class="top">
-            <ui:VisualElement class="bar">
+            <ui:VisualElement name="ears" class="ears">
+                <ui:VisualElement name="earSide" class="ear-side" />
+            </ui:VisualElement>
+            <ui:VisualElement name="bar" class="bar">
                 <ui:Button name="menuButton" class="menu-button" />
                 <ui:VisualElement name="playerFlag" class="player-flag" />
                 <ui:Label name="playerName" class="player-name" />
@@ -63,7 +66,7 @@
                     <ui:Label name="armySide" class="side" />
                 </ui:VisualElement>
                 <ui:Button name="armyRecall" class="tab army-province"><ui:Label name="armyRecallText" text="Geri çağır" class="action-text" /></ui:Button>
-                <ui:Button name="armyProvince" class="tab army-province"><ui:Label text="Eyalet" class="action-text" /></ui:Button>
+                <ui:Button name="armyProvince" class="tab army-province"><ui:Label text="Şehri aç" class="action-text" /></ui:Button>
             </ui:VisualElement>
             <ui:VisualElement class="order">
                 <ui:VisualElement class="order-bar">

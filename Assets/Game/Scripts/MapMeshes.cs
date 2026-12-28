@@ -122,6 +122,21 @@ namespace Game
             return mesh;
         }
 
+        /// <summary>A house made of upright boxes, each given as left, bottom, width and height.</summary>
+        public static Mesh Boxes(string name, params float[] b)
+        {
+            var flat = new List<float>();
+            var tris = new List<int>();
+            for (int i = 0; i < b.Length; i += 4)
+            {
+                int n = flat.Count / 2;
+                float x = b[i], y = b[i + 1], u = x + b[i + 2], v = y + b[i + 3];
+                flat.AddRange(new[] { x, y, x, v, u, v, u, y });
+                tris.AddRange(new[] { n, n + 1, n + 2, n, n + 2, n + 3 });
+            }
+            return Fill(name, flat.ToArray(), tris.ToArray());
+        }
+
         /// <summary>Disc, or a star when inner is below 1.</summary>
         public static Mesh Marker(string name, int points, float radius, float inner)
         {

@@ -5,7 +5,10 @@ using UnityEngine;
 
 namespace Game
 {
-    /// <summary>Orders by dragging: pull an army, a fleet or the planes of a base onto a target and let go. Back on the start nothing happens.</summary>
+    /// <summary>
+    /// Orders by dragging: pull an army, a fleet or the planes of a base onto a target and let go. Back on the start nothing happens.
+    /// A tapped target is aimed at in the same way, but stays until the player confirms it.
+    /// </summary>
     public class OrderDrag
     {
         /// <summary>Points around the start in which letting go means nothing.</summary>
@@ -33,6 +36,10 @@ namespace Game
         (int province, Army foe, bool home) thought;
         Vector2 thoughtAt;
         float nextThought;
+        // A tapped target does not follow the finger.
+        bool planned;
+        Army goalArmy;
+        int goalProvince;
 
         /// <summary>The army or base in the player's hand is about to be ordered around; panels make room.</summary>
         public Action Taken;
@@ -44,6 +51,8 @@ namespace Game
         public Action<int> Refused;
 
         public bool Active => army != null || from >= 0;
+        /// <summary>The province the order goes to, or -1 at sea.</summary>
+        public int Province => foe != null ? foe.OnRoad ? -1 : foe.From : province;
 
         public OrderDrag(GameSession session, MapView map, OrderBox box)
         {
@@ -61,6 +70,8 @@ namespace Game
         public bool Take(Vector2 at, float zoom, Func<Army, int[]> chosen, Func<int, int> planes)
         {
             if (!session.Playing || World.Winner >= 0) return false;
+            // The sign of a city is for opening it.
+            if (map.CityAt(at) >= 0) return false;
             var hit = map.ArmyAt(at);
             if (hit != null && hit.Owner != session.Player) return false;
             int hangar = hit == null ? map.PlanesAt(at, zoom * .07f) : map.PlanesAt(at);
@@ -79,6 +90,47 @@ namespace Game
             return true;
         }
 
+        /// <summary>Aims at a tapped target. False when no order can be given there.</summary>
+        /// <param name="a">The army that goes, or null for planes of the base.</param>
+        /// <param name="hit">The army that was tapped, or null for the place itself.</param>
+        public bool Plan(Army a, int hangar, int[] units, int planes, Vector2 at, Army hit, float zoom)
+        {
+            Cancel();
+            if (!session.Playing || World.Winner >= 0) return false;
+            (army, from, send, count, moved, planned) = (a, hangar, units, a != null ? units[(int)Unit.Warship] : planes, true, true);
+            (goalArmy, goalProvince, thoughtAt) = (hit, map.ProvinceAt(at), at);
+            // The arrow of planes ends where they go, not where the finger was.
+            if (a == null) thoughtAt = hit != null ? map.HandleOf(hit) : goalProvince >= 0 ? map.PointOf(goalProvince) : at;
+            nextThought = 0;
+            Look(thoughtAt, zoom);
+            if (valid) return true;
+            Cancel();
+            return false;
+        }
+
+        /// <summary>Keeps the plan up to date; false when it can no longer be carried out.</summary>
+        public bool TickPlan(float zoom)
+        {
+            if (army != null && !army.Alive || goalArmy is { Alive: false } || from >= 0 && (World.OwnerOf(from) != session.Player || World.PlanesReady(from) == 0)) return false;
+            if (from >= 0) count = Mathf.Min(count, World.PlanesReady(from));
+            Look(thoughtAt, zoom);
+            if (!valid) return false;
+            if (way.Count > 0) way[0] = Start;
+            if (from >= 0 && foe != null) way[^1] = map.HandleOf(foe);
+            map.Arrow.Point(way, look);
+            map.Arrow.Aim(province, from >= 0 && foe != null ? map.HandleOf(foe) : null, look);
+            return true;
+        }
+
+        /// <summary>The player agrees to the plan.</summary>
+        public void Confirm(float zoom)
+        {
+            if (!Active) return;
+            nextThought = 0;
+            Look(thoughtAt, zoom);
+            Finish(valid, true);
+        }
+
         public void Cancel()
         {
             if (!Active) return;
@@ -93,6 +145,8 @@ namespace Game
             if (from >= 0) map.ShowRange(-1);
             army = null;
             from = -1;
+            planned = false;
+            goalArmy = null;
             box.Hide();
         }
 
@@ -122,8 +176,12 @@ namespace Game
             if (!Active) return;
             nextThought = 0;
             Look(at, zoom);
+            Finish(valid && !home && !overUI, home || overUI || quiet);
+        }
+
+        void Finish(bool give, bool stay)
+        {
             var (a, b, units, planes, target, enemy, goal) = (army, from, send, count, province, foe, point);
-            bool give = valid && !home && !overUI, stay = home || overUI || quiet;
             if (give && enemy != null && b >= 0) way[^1] = map.HandleOf(enemy);
             else if (give && target >= 0 && way.Count > 1) way[^1] = map.PointOf(target);
             if (give) map.Arrow.Point(way, look);
@@ -142,11 +200,11 @@ namespace Game
 
         void Look(Vector2 at, float zoom)
         {
-            home = Vector2.Distance(at, Start) < Home * zoom / 450;
+            home = !planned && Vector2.Distance(at, Start) < Home * zoom / 450;
             moved |= !home;
-            var hit = map.ArmyAt(at);
+            var hit = planned ? goalArmy : map.ArmyAt(at);
             if (hit == army) hit = null;
-            int under = map.ProvinceAt(at);
+            int under = planned ? goalProvince : map.ProvinceAt(at);
             bool sea = army != null && army.IsFleet;
             var aim = (under, hit, home);
             if (aim == thought && Time.unscaledTime < nextThought && !(sea && Vector2.Distance(at, thoughtAt) > zoom * .01f)) return;

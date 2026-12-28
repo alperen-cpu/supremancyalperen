@@ -17,8 +17,8 @@ namespace Game
         [SerializeField] GameArt art;
         [SerializeField] Color sea = new(.10f, .19f, .27f);
         [SerializeField] Color outside = new(.24f, .26f, .27f);
-        [SerializeField, Tooltip("Şehir adları bu yakınlıkta görünür")] float cityLabelZoom = 6f;
-        [SerializeField, Tooltip("Başkent adları bu yakınlıkta görünür")] float capitalLabelZoom = 11f;
+        /// <summary>Foreign towns and capitals show from this near on.</summary>
+        const float CityLabelZoom = 8.5f, CapitalLabelZoom = 13;
 
         readonly Dictionary<int, Material> occupied = new();
         MapData data;
@@ -45,7 +45,8 @@ namespace Game
         Scars scars;
         MeshFilter selectFill, selectLine;
         Material selectMaterial;
-        float lastZoom = -1;
+        const float SignSeconds = .7f;
+        float lastZoom = -1, nextSigns;
         int viewer;
         bool bordersDirty;
         bool[] shut;
@@ -68,9 +69,10 @@ namespace Game
             selectMaterial = draw.Fill(new Color(1, 1, 1, .25f), 0, 0);
             selectFill = draw.Add("Seçim", null, selectMaterial, MapDraw.OrderSelect);
             selectLine = draw.Add("Seçim çizgisi", null, draw.Line(new Color(1f, .92f, .6f), .015f, 2.2f), MapDraw.OrderSelect + 1);
-            labels = new MapLabels(Data, transform, draw, art, cityLabelZoom, capitalLabelZoom);
+            labels = new MapLabels(Data, transform, draw, art, CityLabelZoom, CapitalLabelZoom);
             night = new Night(cam, art, Data, draw, transform);
             armies = new MapArmies(Data, draw, art, transform, night, landMask.IsLand, moods);
+            armies.Signs = labels.OwnSigns;
             armies.Tidied += () => labels.Cover(armies.Covered);
             armies.StandingChanged += ShowIcons;
             flights = new MapFlights(draw, art, transform);
@@ -215,7 +217,7 @@ namespace Game
             lastZoom = -1;
         }
 
-        /// <summary>Only the player's own buildings and planes are drawn; enemy ones stay secret.</summary>
+        /// <summary>Only the player's own planes are drawn; enemy ones stay secret.</summary>
         public void ShowIconsOf(int country)
         {
             viewer = cities.Viewer = armies.Viewer = conquests.Viewer = flights.Viewer = shells.Viewer = country;
@@ -226,14 +228,16 @@ namespace Game
 
         void ShowIcons(int province)
         {
-            var levels = new int[Balance.BuildingCount];
             var units = new int[Balance.UnitCount];
-            if (world.OwnerOf(province) == viewer)
-            {
-                for (int b = 0; b < levels.Length; b++) levels[b] = world.LevelOf(province, (Building)b);
-                units[(int)Unit.Plane] = world.UnitsOf(province, Unit.Plane);
-            }
-            if (labels.SetIcons(province, levels, units, armies.StandsAt(province))) lastZoom = -1;
+            if (world.OwnerOf(province) == viewer) units[(int)Unit.Plane] = world.UnitsOf(province, Unit.Plane);
+            Sign(province);
+            if (labels.SetIcons(province, units, armies.StandsAt(province))) lastZoom = -1;
+        }
+
+        void Sign(int province)
+        {
+            bool own = world.OwnerOf(province) == viewer;
+            labels.SetOwn(province, own, own && world.MayImprove(viewer, province));
         }
 
         void Paint(int province)
@@ -274,6 +278,18 @@ namespace Game
             }
 
             float zoom = cam.orthographicSize;
+            // Phones on their side; nearly square tablets need nothing.
+            float grow = Mathf.Clamp(cam.aspect / 1.45f, 1, 1.5f);
+            if (MapLabels.Grow != grow)
+            {
+                MapLabels.Grow = grow;
+                lastZoom = -1;
+            }
+            if (world != null && Time.unscaledTime >= nextSigns)
+            {
+                nextSigns = Time.unscaledTime + SignSeconds;
+                for (int i = 0; i < land.Length; i++) Sign(i);
+            }
             cities.Tick(zoom, cam.transform.position, clock?.speed ?? 0);
             roads.Tick(zoom);
             if (world != null)
@@ -372,6 +388,8 @@ namespace Game
         public AirRaids Raids => armies.Raids;
         public Cities Cities => cities;
         public Army ArmyAt(Vector2 point) => armies.At(point);
+        /// <summary>The city whose sign is here, or -1.</summary>
+        public int CityAt(Vector2 point) => labels.CityAt(point);
         /// <summary>The province whose planes are drawn here, or -1.</summary>
         /// <param name="reach">Map units a finger may be off its picture.</param>
         public int PlanesAt(Vector2 point, float reach = 0) => labels.PlanesAt(point, reach);

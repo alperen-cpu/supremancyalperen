@@ -50,6 +50,21 @@ namespace Game.Tests
         }
 
         [Test]
+        public void MayImproveTellsWhereSomethingCanBeBuiltNow()
+        {
+            var w = New();
+            Assert.IsTrue(w.MayImprove(0, 0));
+            Assert.IsFalse(w.MayImprove(0, 3), "a city of someone else");
+            double before = w.StockOf(0, Resource.Money);
+            w.MayImprove(0, 1);
+            Assert.AreEqual(before, w.StockOf(0, Resource.Money), "asking costs nothing");
+            for (int b = 0; b < Balance.BuildingCount; b++)
+                if (w.Build(0, 0, (Building)b) == CommandResult.Ok) break;
+            Assert.IsTrue(w.ConstructionOf(0).Active);
+            Assert.IsFalse(w.MayImprove(0, 0), "one site at a time");
+        }
+
+        [Test]
         public void IncomeArrivesWithTime()
         {
             var w = New();
