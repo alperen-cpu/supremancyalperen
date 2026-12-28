@@ -59,6 +59,8 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PW" "$KC" > /dev/null
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           ID=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution/ {print $2; exit}'); [ -n "$ID" ] || { echo "::error::Sertifika kullanılamıyor"; exit 1; }
+          # Kayıtlar herkese açık: sertifikadaki ad görünmesin.
+          AD=$(security find-identity -v -p codesigning "$KC" | sed -n 's/.*"Apple Distribution: \(.*\) (.*/\1/p' | head -1); [ -z "$AD" ] || echo "::add-mask::$AD"
           security cms -D -i "$D/p.mobileprovision" > "$D/p.plist"
           /usr/libexec/PlistBuddy -x -c "Print :Entitlements" "$D/p.plist" > "$D/izin.plist"
           /usr/libexec/PlistBuddy -c "Delete :keychain-access-groups" "$D/izin.plist" || true
@@ -77,7 +79,7 @@ jobs:
           # Apple'ın reddedeceği imza yüklenmeden burada yakalanır.
           mkdir ac && ditto -x -k cikti/*.ipa ac; app=$(echo ac/Payload/*.app); sonuc=0
           for f in "$app"/Frameworks/*.framework "$app"; do
-            echo "== $(basename "$f")"; codesign -d -vv -r- "$f" 2>&1 | grep -E "Authority|TeamIdentifier|Signature|designated|flags" || true
+            echo "== $(basename "$f")"; codesign -d -vv -r- "$f" 2>&1 | grep -E "Authority|Signature|flags" | grep -v "Apple Distribution" || true
             codesign --verify --strict --verbose=2 "$f" || sonuc=1
           done
           codesign -d --entitlements - "$app" 2>/dev/null
