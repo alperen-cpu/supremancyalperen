@@ -17,6 +17,8 @@ namespace Game
             /// <summary>The whole sign with the name, the small one without, and a dot for foreign towns.</summary>
             public GameObject sign, badge, dot;
             public MeshRenderer signRim, badgeRim;
+            /// <summary>Where it lies on the map; its place here turns with that.</summary>
+            public Vector2 map;
             public Renderer signHouse, badgeHouse;
             public SortingGroup group;
             public TextMeshPro label;
@@ -34,6 +36,8 @@ namespace Game
             public bool bare;
             /// <summary>The sign found room, and an army stands on it.</summary>
             public bool fits, under;
+            /// <summary>An army needs the room of even the small sign: one of a city, or one that passes by.</summary>
+            public bool hidden, passed;
         }
 
         class CountryLabel
@@ -42,7 +46,7 @@ namespace Game
             public TextMeshPro text;
             public SpriteRenderer flag, mark;
             public Side side = Side.Unknown;
-            public Vector2 at, size;
+            public Vector2 map, at, size;
             public float flagHeight;
 
             /// <summary>Room for the name alone, or for the name with the flag above it.</summary>
@@ -70,7 +74,7 @@ namespace Game
         readonly Material dark, gold, grey, dim, white, pale, green;
         readonly Mesh disc, star, house, badge, badgeRim, plus;
         readonly List<CountryLabel> countryLabels = new();
-        readonly List<Rect> placed = new(), signs = new(), ownSigns = new();
+        readonly List<Rect> placed = new(), signs = new(), ownSigns = new(), posts = new();
         readonly HashSet<int> gone = new();
         readonly float cityLabelZoom, capitalLabelZoom;
 
@@ -86,6 +90,9 @@ namespace Game
         /// <summary>Where the number of planes belongs while the town is shown.</summary>
         public System.Func<int, Vector2?> Hangar = _ => null;
         bool close;
+
+        /// <summary>Every sign that is to be seen, of any country, and the planes of the player.</summary>
+        public readonly List<Rect> Names = new();
 
         /// <summary>Where the signs of the player's own cities are.</summary>
         public IReadOnlyList<Rect> OwnSigns => ownSigns;
@@ -157,7 +164,7 @@ namespace Game
 
         City Raise(ProvinceData p, int index, Transform parent)
         {
-            var c = new City { province = index, at = new Vector2(p.x, p.y), capital = p.capital };
+            var c = new City { province = index, map = new Vector2(p.x, p.y), at = new Vector2(p.x, p.y), capital = p.capital };
             c.root = new GameObject("Şehir " + p.name).transform;
             c.root.SetParent(parent, false);
             c.root.localPosition = c.at;
@@ -214,11 +221,11 @@ namespace Game
         /// <summary>Which of its signs a city shows.</summary>
         void Show(City c)
         {
-            bool sign = c.fits && !c.under, badge = !sign && c.own, dot = !sign && !badge && !c.under;
+            bool sign = c.fits && !c.under, badge = !sign && c.own && !c.hidden && !c.passed, dot = !sign && !c.own && !c.under;
             if (c.sign.activeSelf != sign) c.sign.SetActive(sign);
             if (c.badge.activeSelf != badge) c.badge.SetActive(badge);
             if (c.dot.activeSelf != dot) c.dot.SetActive(dot);
-            bool add = c.own && c.can;
+            bool add = c.own && c.can && (sign || badge);
             if (c.plus.activeSelf != add) c.plus.SetActive(add);
             if (add) c.plus.transform.localPosition = new Vector3((sign ? c.width : SignHigh) / 2 + .55f, c.plus.transform.localPosition.y);
         }
@@ -393,6 +400,7 @@ namespace Game
         public void Layout(float zoom)
         {
             placed.Clear();
+            posts.Clear();
             float scale = zoom * MarkerScale * Grow;
             if (close != zoom < CloseFrom)
             {
@@ -405,6 +413,7 @@ namespace Game
                 if (c.root.gameObject.activeSelf != show) c.root.gameObject.SetActive(show);
                 c.root.localPosition = c.at - new Vector2(0, close ? Drop(c.province) : 0);
                 if (c.army) placed.Add(Above(c, Aside(c.province) ? -MapArmies.AsideBy : 0, new Vector2(IconSize, MapArmies.Height), scale));
+                if (c.army) posts.Add(MapArmies.Post((Vector2)c.root.localPosition - new Vector2(0, Aside(c.province) ? MapArmies.AsideBy * scale : 0), zoom));
                 c.root.localScale = Vector3.one * scale;
             }
             // Own signs lie in front of the armies: they only make way for each other.
@@ -463,20 +472,30 @@ namespace Game
             if (c.icons.activeSelf != show) c.icons.SetActive(show);
         }
 
-        /// <summary>A foreign name half under an army is worse than none.</summary>
+        /// <summary>A foreign name half under an army is worse than none. Armies avoid the player's own signs; where one could not, the sign makes way.</summary>
         public void Cover(IReadOnlyList<Rect> armies)
         {
+            Names.Clear();
             foreach (var c in cities)
             {
                 if (!c.root.gameObject.activeSelf) continue;
-                bool under = false;
-                if (!c.own && c.fits)
+                float scale = c.root.localScale.x;
+                bool Under(Rect box)
                 {
-                    var box = SignBox(c, c.root.localScale.x);
-                    for (int i = 0; i < armies.Count && !under; i++) under = armies[i].Overlaps(box);
+                    // As in Layout: an army may stand right on top of a sign of the player.
+                    if (c.own) box.height -= .12f * scale;
+                    for (int i = 0; i < armies.Count; i++) if (armies[i].Overlaps(box)) return true;
+                    return false;
                 }
-                c.under = under;
+                bool open = !c.own || c.province != Selected;
+                c.under = open && c.fits && Under(SignBox(c, scale));
+                var small = new Rect((Vector2)c.root.localPosition + new Vector2(-SignHigh / 2, SignY - SignHigh / 2 - .2f) * scale, new Vector2(SignHigh, SignHigh + .4f) * scale);
+                c.passed = c.own && open && !c.hidden && (c.under || !c.fits) && Under(small);
                 Show(c);
+                if (c.sign.activeSelf) Names.Add(SignBox(c, scale));
+                else if (c.badge.activeSelf) Names.Add(small);
+                float over = c.army ? MapArmies.Height : 0;
+                if (!close && c.icons && c.icons.activeSelf) Names.Add(Above(c, over, c.iconArea - new Vector2(0, over), scale));
             }
         }
 
@@ -487,18 +506,34 @@ namespace Game
             return new Rect((Vector2)c.root.localPosition + new Vector2(0, SignY * scale) - size / 2, size);
         }
 
+        /// <summary>Armies stand where they are; the signs of cities make way.</summary>
+        bool OnPost(Rect box)
+        {
+            foreach (var post in posts) if (post.Overlaps(box)) return true;
+            return false;
+        }
+
         /// <summary>The whole sign where it covers no other; the player's own cities keep at least the small one.</summary>
         void PlaceSign(City c, float scale)
         {
             if (!c.root.gameObject.activeSelf) return;
             var box = SignBox(c, scale, c.own ? 0 : .3f);
             c.fits = true;
+            c.hidden = false;
             foreach (var other in c.own ? signs : placed) c.fits &= !other.Overlaps(box);
+            bool picked = c.province == Selected;
+            if (c.own && !picked) c.fits &= !OnPost(box);
             if (!c.fits)
             {
                 // Smaller, and still in the way of others.
                 box.xMin = c.root.localPosition.x - SignHigh / 2 * scale;
                 box.width = SignHigh * scale;
+                c.hidden = c.own && !picked && OnPost(box);
+            }
+            if (c.hidden)
+            {
+                Show(c);
+                return;
             }
             (c.own ? signs : placed).Add(box);
             Show(c);
@@ -537,9 +572,23 @@ namespace Game
                         c.at = at;
                     }
                 taken.Add((Box(c.at, c.size), from, to));
-                c.text.rectTransform.localPosition = c.at + Vector2.down * (c.flag.transform.localScale.x * .375f);
+                c.map = c.at;
+                Hang(c);
             }
         }
+
+        /// <summary>The map has been turned; the next <see cref="Layout"/> finds room again.</summary>
+        public void Turn()
+        {
+            foreach (var c in cities) c.at = MapTurn.In(c.map);
+            foreach (var c in countryLabels)
+            {
+                c.at = MapTurn.In(c.map);
+                Hang(c);
+            }
+        }
+
+        static void Hang(CountryLabel c) => c.text.rectTransform.localPosition = c.at + Vector2.down * (c.flag.transform.localScale.x * .375f);
 
         bool Reserve(Rect box)
         {

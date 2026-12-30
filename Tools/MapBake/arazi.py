@@ -69,6 +69,9 @@ def boya(tmp, out):
     z = mix(mix(V(.425, .425, .255), V(.72, .60, .41), e(sand)), V(.20, .31, .15), e(green))
     wood = green*ss(.38, .62, f4(x*1.1, y*1.1)+green*.18)
     z = mix(z, V(.13, .215, .11), e(wood*.75)); z = mix(z, V(.86, .88, .9), e(snow*.8)); z = z*e(.93+.22*f4(x*2.6, y*2.6))
+    # Fas'ın ucu resmin batısından taşar ve orada son sütun uzar: kenara doğru pütür erir, leke olmaz.
+    W = 24; k = ss(W, 0, np.arange(W, dtype=np.float32)); col = z[:, :W].mean(1); col = np.stack([np.convolve(np.pad(col[:, i], 40, 'edge'), np.ones(81)/81, 'valid') for i in range(3)], 1)
+    z[:, :W] = mix(z[:, :W], col[:, None], k[None, :, None]); kab[:, :W] *= 1-k
     png('arazi.png', np.concatenate([z, e(.5+kab*2)], 2))
     # 2) Neresi orman, neresi tarla, neresi kum
     half = lambda a: (a[::2, ::2]+a[1::2, ::2]+a[::2, 1::2]+a[1::2, 1::2])/4

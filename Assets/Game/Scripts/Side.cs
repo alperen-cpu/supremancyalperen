@@ -22,11 +22,12 @@ namespace Game
         public static Color Plate(this Side side) => Plates[(int)side];
 
         /// <summary>How the land of a country looks: countries the player knows nothing about lie in the dark.</summary>
-        public static Color Land(this Side side, Color color)
+        /// <param name="seen">A satellite shows it: half way out of the dark.</param>
+        public static Color Land(this Side side, Color color, bool seen = false)
         {
             if (side != Side.Unknown) return color;
             float grey = color.grayscale;
-            var dim = Color.Lerp(new Color(grey, grey, grey), color, .5f) * .36f;
+            var dim = Color.Lerp(new Color(grey, grey, grey), color, .5f) * (seen ? .74f : .36f);
             dim.a = 1;
             return dim;
         }

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Game.Rules;
 using NUnit.Framework;
 
@@ -52,6 +54,20 @@ namespace Game.Tests
         static Bots All(World w, Difficulty d, int seed) => new Bots(w, Playable, _ => false, d, seed);
 
         [Test]
+        public void NobodyStormsWithACrowd([Range(1, 4)] int seed)
+        {
+            // 0. ülkenin her eyaletinde 40 fazladan tank var: hepsini bir şehre yığabilirdi.
+            var w = New(seed, 40);
+            int most = 0;
+            w.BattleStarted += b =>
+            {
+                if (b.Province >= 0) most = Math.Max(most, b.Armies.Where(a => a.Owner == 0 && w.IsAttacking(a)).Sum(a => a.Size));
+            };
+            All(w, Difficulty.Normal, seed).Advance(5 * World.Day);
+            Assert.That(most, Is.InRange(8, 40));
+        }
+
+        [Test]
         public void SameSeedSameMatchWhateverTheStep([Range(1, 6)] int seed)
         {
             World a = New(seed), b = New(seed);
@@ -72,7 +88,8 @@ namespace Game.Tests
             int wars = 0;
             w.RelationChanged += (by, on, next) =>
             {
-                if (next != Relation.War) return;
+                // Dirilen ülke savaş ilan etmez, onu ezenle zaten savaştadır.
+                if (next != Relation.War || w.WasReborn(by)) return;
                 wars++;
                 Assert.GreaterOrEqual(w.Time, Balance.QuietStart);
                 Assert.IsTrue(Playable[by], "tarafsız ülke savaş ilan etti");

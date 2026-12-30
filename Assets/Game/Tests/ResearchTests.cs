@@ -44,7 +44,7 @@ namespace Game.Tests
         {
             var w = New(money: 0);
             Assert.AreEqual(CommandResult.Ok, w.Build(0, 0, Building.Factory));
-            Assert.AreEqual(CommandResult.Ok, w.Build(0, 2, Building.Airbase));
+            Assert.AreEqual(CommandResult.Ok, w.Build(0, 2, Building.Fort));
             w.Learn(0, Tech.Vests);
             w.Learn(0, Tech.Shells);
             Assert.AreEqual(CommandResult.TooExpensive, w.Research(0, Tech.Barrels));
@@ -127,7 +127,7 @@ namespace Game.Tests
         {
             (int planes, double health) Raid(params Tech[] known)
             {
-                var w = New(8);
+                var w = New(8).Endowed();
                 Assert.AreEqual(CommandResult.Ok, w.Build(0, 0, Building.Airbase));
                 Assert.AreEqual(CommandResult.Ok, w.Build(1, 1, Building.Barracks));
                 w.Advance(World.Hour * 12);

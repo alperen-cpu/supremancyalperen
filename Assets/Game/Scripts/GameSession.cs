@@ -39,7 +39,7 @@ namespace Game
         /// <summary>Game seconds the clock still has to catch up.</summary>
         double owed;
 
-        MatchMap matchMap;
+        MatchMaps maps;
         OnlineMatch online;
 
         /// <summary>Which of the saves this match is.</summary>
@@ -50,23 +50,21 @@ namespace Game
 
         void Awake()
         {
-            var data = map.Data;
-            T[] Of<T>(System.Converter<ProvinceData, T> what) => System.Array.ConvertAll(data.provinces, what);
-            matchMap = new MatchMap(
-                System.Array.ConvertAll(data.countries, c => c.playable),
-                System.Array.ConvertAll(data.countries, c => c.Share),
-                Of(p => p.country), Of(p => p.resource), Of(p => p.capital), Of(p => p.x), Of(p => p.y), Of(p => p.neighbors),
-                System.Array.ConvertAll(map.Lanes, l => MatchMap.Lane(l.a, l.b, l.p)),
-                System.Array.ConvertAll(data.countries, c => c.code), Of(p => p.name));
+            maps = new MatchMaps(LoadMap);
+            player = Mathf.Max(0, System.Array.FindIndex(map.Newest.countries, c => c.code == playerCode));
+            if (LoadOnline()) return;
             World = NewWorld();
-            player = Mathf.Max(0, System.Array.FindIndex(data.countries, c => c.code == playerCode));
-            if (LoadOnline() || GameMenu.Starting) return;
+            if (GameMenu.Starting) return;
             Slot = SaveFile.Slot;
             var save = SaveFile.Read(Slot);
-            if (!Snapshot.Check(save, out int country, out var difficulty) || !Snapshot.Fits(save, World)) return;
+            if (!Snapshot.Check(save, out int country, out var difficulty)) return;
+            int number = maps.Of(save);
+            if (number == 0) return;
             try
             {
-                var brains = MakeBots(World, country, difficulty);
+                map.Number = number;
+                World = NewWorld();
+                var brains = MakeBots(World, number, country, difficulty);
                 Snapshot.Load(save, World, brains);
                 bots = brains;
                 player = country;
@@ -76,8 +74,21 @@ namespace Game
             catch (System.Exception e)
             {
                 Debug.LogWarning("Kayıt yüklenemedi: " + e.Message);
+                map.Number = MatchMaps.Newest;
                 World = NewWorld();
             }
+        }
+
+        MatchMap LoadMap(int number)
+        {
+            var data = map.DataOf(number);
+            T[] Of<T>(System.Converter<ProvinceData, T> what) => System.Array.ConvertAll(data.provinces, what);
+            return new MatchMap(
+                System.Array.ConvertAll(data.countries, c => c.playable),
+                System.Array.ConvertAll(data.countries, c => c.Share),
+                Of(p => p.country), Of(p => p.resource), Of(p => p.capital), Of(p => p.x), Of(p => p.y), Of(p => p.neighbors),
+                System.Array.ConvertAll(map.LanesOf(number), l => MatchMap.Lane(l.a, l.b, l.p)),
+                System.Array.ConvertAll(data.countries, c => c.code), Of(p => p.name));
         }
 
         /// <summary>The match the server has just sent, if there is one.</summary>
@@ -87,7 +98,8 @@ namespace Game
             if (view == null) return false;
             try
             {
-                World = matchMap.Mirror(view, (Scenario)Online.Match.scenario);
+                World = maps[Online.Match.map].Mirror(view, (Scenario)Online.Match.scenario);
+                map.Number = Online.Match.map;
             }
             catch (System.Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException)
             {
@@ -128,10 +140,18 @@ namespace Game
         public CommandResult Order(Command command, out Army moved)
         {
             moved = null;
-            if (online == null) return World.Do(command, out moved);
+            if (online == null)
+            {
+                var done = World.Do(command, out moved);
+                if (done == CommandResult.Ok) Cloud.Ordered(Time.unscaledTime);
+                return done;
+            }
             var result = World.Try(command);
             return result == CommandResult.Ok && !Online.Order(command) ? CommandResult.NoConnection : result;
         }
+
+        /// <summary>When the match is due for the cloud.</summary>
+        public CloudClock Cloud { get; } = new();
 
         public CommandResult Order(Command command) => Order(command, out _);
 
@@ -145,10 +165,11 @@ namespace Game
         public int Goal => World.Endless ? World.ProvinceCount : Balance.VictoryProvinces;
 
         /// <summary>What a scenario changes, or null for a free match.</summary>
-        public Plan PlanOf(Scenario scenario) => matchMap.PlanOf(scenario);
+        public Plan PlanOf(Scenario scenario, int map = MatchMaps.Newest) => maps[map].PlanOf(scenario);
 
-        /// <summary>A fresh match on the same map, apart from the one being played.</summary>
-        public World NewWorld() => matchMap.NewWorld(Random.Range(1, int.MaxValue / 2));
+        World NewWorld() => NewWorld(map.Number);
+        World NewWorld(int number) => maps[number].NewWorld(Random.Range(1, int.MaxValue / 2));
+        public MapData DataOf(int number) => map.DataOf(number);
 
         /// <summary>The player takes a country and computers take all the others.</summary>
         /// <param name="slot">Where it is saved from now on.</param>
@@ -157,13 +178,13 @@ namespace Game
             SaveFile.Slot = Slot = slot;
             Player = country;
             level = difficulty;
-            bots = MakeBots(World, country, difficulty);
+            bots = MakeBots(World, map.Number, country, difficulty);
             Playing = true;
             Save();
         }
 
-        Bots MakeBots(World world, int country, Difficulty difficulty) =>
-            new Bots(world, matchMap.playable, c => c == country, difficulty, Random.Range(1, int.MaxValue));
+        Bots MakeBots(World world, int number, int country, Difficulty difficulty) =>
+            new Bots(world, maps[number].playable, c => c == country, difficulty, Random.Range(1, int.MaxValue));
 
         /// <summary>Keeps the match for the next time the game is opened. A finished one is kept too: the player may go on with it.</summary>
         public void Save()
@@ -172,18 +193,37 @@ namespace Game
             if (Playing && online == null) SaveFile.Write(Slot, Snapshot.Save(World, bots, player, level));
         }
 
+        /// <summary>A match against computers is over, given up or lost: worth a <see cref="MatchReport"/>.</summary>
+        public void Tell(World world, int country, Difficulty difficulty)
+        {
+            for (int number = MatchMaps.Newest; number > 0; number--)
+            {
+                if (maps[number].provinces.Length != world.ProvinceCount) continue;
+                MatchReports.Add(MatchReport.Of(world, maps[number], number, c => c == country, difficulty, ReportSource.Device, false, Application.version));
+                return;
+            }
+        }
+
+        public void Tell()
+        {
+            if (Playing && online == null) Tell(World, player, level);
+        }
+
         /// <summary>Forgets the running match without saving it; another one is about to be loaded.</summary>
         public void Drop() => Playing = false;
 
         /// <summary>Whether this version of the game can go on with the match.</summary>
-        public bool CanRead(byte[] save) => Snapshot.Check(save, out _, out _) && Snapshot.Fits(save, World);
+        public bool CanRead(byte[] save) => Snapshot.Check(save, out _, out _) && maps.Of(save) > 0;
 
         /// <summary>A saved match just to look at.</summary>
-        public World Preview(byte[] save, out int country, out Difficulty difficulty)
+        /// <param name="data">The map it is played on.</param>
+        public World Preview(byte[] save, out int country, out Difficulty difficulty, out MapData data)
         {
             Snapshot.Check(save, out country, out difficulty);
-            var world = NewWorld();
-            Snapshot.Load(save, world, MakeBots(world, country, difficulty));
+            int number = maps.Of(save);
+            data = map.DataOf(number);
+            var world = NewWorld(number);
+            Snapshot.Load(save, world, MakeBots(world, number, country, difficulty));
             return world;
         }
 

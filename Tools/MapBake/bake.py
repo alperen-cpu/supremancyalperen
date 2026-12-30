@@ -4,7 +4,7 @@ import sys, math, json, collections
 from shp import dbf, shp
 from provinces import C, MERGE, CENTROID, OIL, STEEL
 # Başlangıç gelirinin katı: konumu zor ülke daha çok kazanır (botlu maçlarla ölçüldü)
-INCOME = {"TUR": 1.37, "RUS": 1.21, "UKR": 0.77, "DEU": 0.84, "FRA": 0.86, "GBR": 0.95, "ITA": 0.79, "EGY": 1.5, "IRN": 1.4, "SAU": 1.93}
+INCOME = {"TUR": 1.55, "RUS": 1.225, "UKR": 0.795, "DEU": 0.853, "FRA": 0.94, "GBR": 0.975, "ITA": 0.82, "EGY": 1.55, "IRN": 1.475, "SAU": 1.855, "DZA": 1.035}
 src, out = sys.argv[1], sys.argv[2]
 R = math.radians
 # Lambert konformal konik; 1 birim = 100 km
@@ -24,6 +24,15 @@ for ci, c in enumerate(C):
 NP = len(provs); back = {}
 base = src+"/ne_10m_admin_1_states_provinces"
 edge = {}; used = collections.Counter()
+SAHARA = 27.66667   # Fas'ın güney sınırı; ötesi, Batı Sahra, kimsenin değil
+def cut(g):
+    """Çizgiyi geçen kenarlara tam çizgide bir köşe koyar; iki komşuda da aynı yere düşer."""
+    out = g[:1]
+    for a, b in zip(g, g[1:]):
+        if -20 < a[0] < -7 and -20 < b[0] < -7 and (a[1]-SAHARA)*(b[1]-SAHARA) < 0:
+            u, v = min(a, b), max(a, b); out.append((round(u[0]+(v[0]-u[0])*(SAHARA-u[1])/(v[1]-u[1]), 5), SAHARA))
+        out.append(b)
+    return out
 for rec, rings in zip(dbf(base+".dbf"), shp(base+".shp")):
     if not rings: continue
     keep = []
@@ -45,9 +54,15 @@ for rec, rings in zip(dbf(base+".dbf"), shp(base+".shp")):
     else:
         rid = -(2+back.setdefault(a3, len(back)))
     for g in keep:
-        g = [(round(x, 5), round(y, 5)) for x, y in g]
+        g = cut([(round(x, 5), round(y, 5)) for x, y in g])
+        lower = -(2+back.setdefault("SAH", len(back))) if a3 == "MAR" else rid
+        if a3 == "MAR" and rid < 0: rid = min(byc[a3], key=lambda i: math.dist(provs[i]["seed"], proj(lo, SAHARA)))
         for a, b in zip(g, g[1:]):
-            if a != b: edge[(a, b)] = rid
+            if a != b: edge[(a, b)] = rid if a[1]+b[1] >= 2*SAHARA else lower
+        if lower == rid: continue
+        # Çizgi boyunca: kuzeyi Fas, güneyi harita dışı (halkalar saat yönünde)
+        on = sorted({b for a, b, c in zip(g[-2:-1]+g, g, g[1:]+g[1:2]) if b[1] == SAHARA and (a[1]-SAHARA)*(c[1]-SAHARA) < 0})
+        for a, b in zip(on[::2], on[1::2]): edge[(b, a)] = rid; edge[(a, b)] = lower
 empty = [provs[i]["name"] for i in range(NP) if not used[i]]
 if empty: print("BOŞ EYALET:", empty)
 

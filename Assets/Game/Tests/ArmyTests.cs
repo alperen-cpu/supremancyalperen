@@ -47,14 +47,33 @@ namespace Game.Tests
             Assert.AreEqual(1, Balance.Massed(20));
             Assert.AreEqual(35, Balance.Massed(80) * 80, 1e-9);
             // 80 piyadenin ilk turu 35 piyadelik vurur.
-            var w = New(80, 0, 40);
+            var w = New(80, 0, 30);
             w.SetRelation(0, 1, Relation.War);
             Go(w, At(w, 1), 2);
             while (w.Battles.Count == 0) w.Advance(World.Hour / 4);
             w.Advance(World.Hour * 1.1);
-            double lost = 40 * Balance.HitPoints(Unit.Infantry) - Hp(w.Armies.First(a => a.Owner == 1));
+            double lost = 30 * Balance.HitPoints(Unit.Infantry) - Hp(w.Armies.First(a => a.Owner == 1));
             Assert.AreEqual(0, lost % (35 * Balance.Fire(Unit.Infantry, Unit.Infantry, true)), 1e-6);
             Assert.Greater(lost, 0);
+        }
+
+        [Test]
+        public void ACrowdIsHitHarder()
+        {
+            Assert.AreEqual(1, Balance.Pressed(30));
+            Assert.AreEqual(2, Balance.Pressed(60));
+            // Aynı 10 savunan, 60 kişilik orduya 30 kişiliktekinin iki katı hasar verir.
+            double Loss(int size)
+            {
+                var w = New(size, 0, 10);
+                w.SetRelation(0, 1, Relation.War);
+                Go(w, At(w, 1), 2);
+                while (w.Battles.Count == 0) w.Advance(World.Hour / 4);
+                w.Advance(World.Hour * 1.1);
+                return size * Balance.HitPoints(Unit.Infantry) - Hp(w.Armies.First(a => a.Owner == 0 && a.Battle != null));
+            }
+            Assert.Greater(Loss(30), 0);
+            Assert.AreEqual(2, Loss(60) / Loss(30), 1e-6);
         }
 
         static double Hp(Army a) { double sum = 0; foreach (double h in a.hp) sum += h; return sum; }
@@ -71,7 +90,7 @@ namespace Game.Tests
         [Test]
         public void FortCostsTheAttackerMore()
         {
-            var w = New(10, 0, 5);
+            var w = New(10, 0, 5).Endowed();
             for (int i = 0; i < 3; i++) { Assert.AreEqual(CommandResult.Ok, w.Build(1, 2, Building.Fort)); w.Advance(World.Day); }
             Assert.AreEqual((9d, 5, 0, 0), Storm(w));
         }
@@ -309,6 +328,7 @@ namespace Game.Tests
                 w.Train(w.OwnerOf(home), home, Unit.Plane);
                 for (int p = 0; p < specs.Length; p++)
                     if (w.PlanesReady(p) > 0 && random.Next(4) == 0) w.Transfer(w.OwnerOf(p), p, random.Next(specs.Length), 1);
+                    else if (w.PlanesReady(p) > 0 && random.Next(4) == 0) w.Wreck(w.OwnerOf(p), p, random.Next(specs.Length), 1);
                     else if (w.PlanesReady(p) > 0 && w.Armies.Count > 0) w.Strike(w.OwnerOf(p), p, w.Armies[random.Next(w.Armies.Count)], 1 + random.Next(w.PlanesReady(p)));
                 if (random.Next(12) == 0) w.SetRelation(random.Next(countries), random.Next(countries), (Relation)random.Next(3));
                 double span = random.Next(2, 390) * 37;

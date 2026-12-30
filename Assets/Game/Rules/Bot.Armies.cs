@@ -14,12 +14,13 @@ namespace Game.Rules
             readonly double[] fierce = new double[Balance.UnitCount], tough = new double[Balance.UnitCount];
             double sheltered;
 
-            public Force Add(World world, Army a)
+            /// <param name="part">Units of each kind when not all of the army counts.</param>
+            public Force Add(World world, Army a, int[] part = null)
             {
                 double health = world.HealthOf(a);
                 for (int u = 0; u < hp.Length; u++)
                 {
-                    double more = a.CountOf((Unit)u) * Balance.HitPoints((Unit)u) * health;
+                    double more = (part == null ? a.CountOf((Unit)u) : part[u]) * Balance.HitPoints((Unit)u) * health;
                     if (more <= 0) continue;
                     Put(world, a.Owner, u, more, u == (int)Unit.Tank ? 1 + World.TalentOf(a, GeneralKind.Celik) : 1);
                     sheltered += more * World.TalentOf(a, GeneralKind.Kaya);
@@ -54,6 +55,9 @@ namespace Game.Rules
 
         /// <summary>Marches longer than this many hours are not worth planning, and the pace it plans with.</summary>
         const double Horizon = 60, Pace = 60;
+        /// <summary>It never storms one province with more units than this, and brings no more once the storm has lasted so many hours.</summary>
+        const int MostInAttack = 40;
+        const double HelpHours = 3;
 
         readonly List<Army> free = new List<Army>();
         readonly Dictionary<int, double[]> reach = new Dictionary<int, double[]>();
@@ -93,9 +97,13 @@ namespace Game.Rules
         static double[] Fire(double[] from, double[] to, double total, bool attacking, double cover, double[] fierce, double[] tough)
         {
             var damage = new double[from.Length];
-            double units = 0;
-            for (int s = 0; s < from.Length; s++) units += Math.Ceiling(from[s] / Balance.HitPoints((Unit)s) - 1e-9);
-            double massed = Balance.Massed(units);
+            double units = 0, crowd = 0;
+            for (int s = 0; s < from.Length; s++)
+            {
+                units += Math.Ceiling(from[s] / Balance.HitPoints((Unit)s) - 1e-9);
+                crowd += Math.Ceiling(to[s] / Balance.HitPoints((Unit)s) - 1e-9);
+            }
+            double massed = Balance.Massed(units) * Balance.Pressed(crowd);
             for (int u = 0; u < damage.Length; u++)
             {
                 double fire = 0;
@@ -122,6 +130,9 @@ namespace Game.Rules
             free.Clear();
             foreach (var a in world.Armies) if (a.Owner == Country && a.Battle == null && !OnlyGuns(a)) free.Add(a);
             foreach (var b in new List<Battle>(world.Battles)) Lead(b);
+            HoldBack();
+            GuardWorks();
+            KeepOrder();
             if (foes.Count > 0) Defend();
             if (foes.Count > 0 && !neutral) PlaceGuns();
             SendFleets();
@@ -214,20 +225,86 @@ namespace Game.Rules
             return world.Move(Country, a, to, part, out _) == CommandResult.Ok;
         }
 
-        /// <summary>The army leaves, except for a guard in the capital and the guns, which go their own ways.</summary>
-        void March(Army a, int to)
+        /// <summary>Those of an army who would march: all but a guard in the capital and the guns, which go their own ways.</summary>
+        int[] Leaving(Army a, int to)
         {
-            if (!a.OnRoad && a.From != to && world.OwnerOf(a.From) == Country)
+            var go = new int[Balance.UnitCount];
+            for (int u = 0; u < go.Length; u++) go[u] = a.CountOf((Unit)u);
+            if (a.OnRoad || a.From == to || world.OwnerOf(a.From) != Country) return go;
+            int infantry = go[(int)Unit.Infantry], flak = go[(int)Unit.AirDefence];
+            go[(int)Unit.Infantry] -= Math.Min(world.IsCapital(a.From) ? Total ? 12 : By(1, 2, 4) : Watch(a.From), infantry);
+            if (world.DamageOf(a.From) > 0) go[(int)Unit.AirDefence] -= Math.Min(WorksGuard, flak);
+            go[(int)Unit.Artillery] = 0;
+            return go;
+        }
+
+        /// <summary>The army leaves, except for those who stay behind.</summary>
+        /// <param name="part">Who goes when not all who could are wanted.</param>
+        void March(Army a, int to, int[] part = null)
+        {
+            var go = part ?? Leaving(a, to);
+            int size = SizeOf(go);
+            if (size > 0) Send(a, to, size < a.Size ? go : null);
+        }
+
+        static int SizeOf(int[] units)
+        {
+            int sum = 0;
+            foreach (int n in units) sum += n;
+            return sum;
+        }
+
+        /// <summary>No more than <paramref name="most"/> of these, of every kind its share.</summary>
+        static int[] Trim(int[] units, int most)
+        {
+            int size = SizeOf(units);
+            if (size <= most) return units;
+            var some = new int[units.Length];
+            for (int u = 0; u < some.Length; u++) some[u] = units[u] * most / size;
+            for (int u = some.Length - 1, left = most - SizeOf(some); left > 0; u = u > 0 ? u - 1 : some.Length - 1)
+                if (some[u] < units[u]) (some[u], left) = (some[u] + 1, left - 1);
+            return some;
+        }
+
+        /// <summary>The place a big army was to gather at may fall meanwhile: it turns round instead of storming it all at once.</summary>
+        void HoldBack()
+        {
+            bool Taken(int p) => world.AtWar(Country, world.OwnerOf(p));
+            free.RemoveAll(a =>
             {
-                int guard = world.IsCapital(a.From) ? Math.Min(Total ? 12 : By(1, 2, 4), a.CountOf(Unit.Infantry)) : 0, stay = guard + a.CountOf(Unit.Artillery);
-                if (stay == a.Size) return;
-                if (stay > 0)
-                {
-                    Send(a, to, new[] { a.CountOf(Unit.Infantry) - guard, a.CountOf(Unit.Tank), 0, 0, a.CountOf(Unit.AirDefence), 0 });
-                    return;
-                }
+                if (!a.OnRoad || a.Size <= MostInAttack || !Taken(a.To) && !Taken(a.Target)) return false;
+                int home = world.OwnerOf(a.From) == Country ? a.From : world.OwnerOf(a.To) == Country ? a.To : -1;
+                return home >= 0 && Send(a, home);
+            });
+        }
+
+        bool Heads(Army a, int to) => a.OnRoad && a.Target == to;
+
+        /// <summary>How many more may join the storm of a province.</summary>
+        int Room(int province)
+        {
+            int room = MostInAttack;
+            foreach (var a in world.Armies)
+                if (a.Owner == Country && (a.Battle != null ? a.Battle.Province == province && world.IsAttacking(a) : Heads(a, province))) room -= a.Size;
+            return Math.Max(0, room);
+        }
+
+        /// <summary>Whether the army can join a storm with room for so many, and with whom when not all fit. Takes their places.</summary>
+        bool Joins(Army a, int goal, ref int room, out int[] part)
+        {
+            part = null;
+            if (Heads(a, goal)) return true;
+            var go = Leaving(a, goal);
+            int size = SizeOf(go);
+            if (size > room)
+            {
+                // On the road nobody can be left behind.
+                if (a.OnRoad || room == 0) return false;
+                part = Trim(go, room);
+                size = room;
             }
-            Send(a, to);
+            room -= size;
+            return true;
         }
 
         /// <summary>Helps a battle that can be won and leaves one that cannot.</summary>
@@ -249,16 +326,19 @@ namespace Game.Rules
 
             if (place >= 0)
             {
-                var help = new List<Army>();
+                var help = new List<(Army army, int[] part)>();
+                bool late = storming && world.Time - battle.Started > HelpHours * World.Hour;
+                int room = !storming ? int.MaxValue : late ? 0 : Room(place);
                 foreach (var a in ByArrival(place, 8))
                 {
-                    help.Add(a);
-                    us.Add(world, a);
+                    if (!Joins(a, place, ref room, out var part)) continue;
+                    help.Add((a, part));
+                    us.Add(world, a, part);
                     if (Result() <= 0) continue;
                     foreach (var h in help)
                     {
-                        March(h, place);
-                        free.Remove(h);
+                        March(h.army, place, h.part);
+                        free.Remove(h.army);
                     }
                     return;
                 }
@@ -321,7 +401,14 @@ namespace Game.Rules
 
         double Worth(int province) =>
             1 + (world.IsCapital(province) ? 3 : 0) + (world.CoreOf(province) == Country ? 1 : 0) + world.LevelOf(province, Building.Factory) + world.YieldOf(province, Resource.Money) / 200
-            + (world.IsOil(province) ? 5 : 0) + (world.IsStronghold(province) || Total && world.IsCapital(province) ? 4 : 0);
+            + (world.IsOil(province) ? 5 : 0) + (world.IsStronghold(province) || Total && world.IsCapital(province) ? 4 : 0) + Prize(province);
+
+        /// <summary>Great works are worth a march, and the one that would win the match more than anything.</summary>
+        double Prize(int province)
+        {
+            int k = world.ProjectIn(province), c = world.OwnerOf(province);
+            return k < 0 || !world.KnowsProject(Country, c, (Project)k) ? 0 : k == (int)Project.Space ? 20 : 4;
+        }
 
         /// <summary>Enemies an attack on the province would meet.</summary>
         Force Defenders(int province)
@@ -361,33 +448,46 @@ namespace Game.Rules
             foreach (var (_, goal, force) in goals)
             {
                 if (free.Count == 0) return;
+                // What storms it already is helped or called back in Lead.
+                if (Storms(goal)) continue;
                 if (force.Total <= 0 && skill.sharp && Detach(goal)) continue;
                 var near = ByArrival(goal, 24);
                 if (skill.retreats && near.Count > 0 && Part(near[0], goal, force)) continue;
                 Force us = new Force();
-                var chosen = new List<Army>();
+                var chosen = new List<(Army army, int[] part)>();
                 bool enough = false;
+                int room = Room(goal);
                 foreach (var a in near)
                 {
-                    chosen.Add(a);
-                    enough = Forecast(us.Add(world, a), force, 1) >= skill.margin;
+                    if (!Joins(a, goal, ref room, out var part)) continue;
+                    chosen.Add((a, part));
+                    enough = Forecast(us.Add(world, a, part), force, 1) >= skill.margin;
                     if (enough) break;
                 }
                 if (!enough) continue;
                 Launch(goal, force, chosen);
-                foreach (var a in chosen) free.Remove(a);
+                foreach (var (a, _) in chosen) free.Remove(a);
             }
             // Too weak everywhere: draw together near the enemy and wait for more.
             if (free.Count > 1) Gather(Staging(p => world.AtWar(Country, world.OwnerOf(p))));
         }
 
+        bool Storms(int province)
+        {
+            foreach (var b in world.Battles)
+                if (b.Province == province)
+                    foreach (var a in b.Armies) if (a.Owner == Country && world.IsAttacking(a)) return true;
+            return false;
+        }
+
         /// <summary>A big army sends only as much as the goal takes; the rest stays free for another one.</summary>
         bool Part(Army a, int goal, Force force)
         {
-            if (a.OnRoad || a.Size < 8 || force.Total <= 0) return false;
+            int room = Room(goal);
+            if (a.OnRoad || a.Size < 8 || force.Total <= 0 || room == 0) return false;
             for (int k = 2; k <= 4; k++)
             {
-                int[] part = { a.CountOf(Unit.Infantry) * k / 6, a.CountOf(Unit.Tank) * k / 6, 0, 0, a.CountOf(Unit.AirDefence) * k / 6, 0 };
+                int[] part = Trim(new[] { a.CountOf(Unit.Infantry) * k / 6, a.CountOf(Unit.Tank) * k / 6, 0, 0, a.CountOf(Unit.AirDefence) * k / 6, 0 }, room);
                 var us = new Force();
                 for (int u = 0; u < part.Length; u++) us.Put(world, Country, u, part[u] * Balance.HitPoints((Unit)u) * world.HealthOf(a));
                 if (Forecast(us, force, 1) >= Math.Max(.5, skill.margin)) return Send(a, goal, part);
@@ -408,7 +508,7 @@ namespace Game.Rules
         }
 
         /// <summary>Attacks at once when those next to the goal are enough, otherwise they meet next to it first.</summary>
-        void Launch(int goal, Force force, List<Army> chosen)
+        void Launch(int goal, Force force, List<(Army army, int[] part)> chosen)
         {
             int staging = -1;
             double most = -1;
@@ -416,7 +516,7 @@ namespace Game.Rules
             {
                 if (world.OwnerOf(n) != Country || Threat(n) > 0) return;
                 double here = 0;
-                foreach (var a in chosen) here += Power(a) / (1 + leg + Hours(a, n));
+                foreach (var (a, _) in chosen) here += Power(a) / (1 + leg + Hours(a, n));
                 if (here <= most) return;
                 most = here;
                 staging = n;
@@ -425,13 +525,13 @@ namespace Game.Rules
             foreach (var port in world.PortsOf(goal))
                 if (port.km <= 1.5 * NearSea) Consider(port.province, Boarding + port.km / Balance.ShipSpeed);
             var ready = new Force();
-            foreach (var a in chosen)
-                if (staging < 0 || a.Target == goal || !a.OnRoad && a.From == staging) ready.Add(world, a);
+            foreach (var (a, part) in chosen)
+                if (staging < 0 || a.Target == goal || !a.OnRoad && a.From == staging) ready.Add(world, a, part);
             bool go = chosen.Count == 1 || Forecast(ready, force, 1) >= skill.margin;
-            foreach (var a in chosen)
+            foreach (var (a, part) in chosen)
             {
-                if (go && (staging < 0 || chosen.Count == 1 || a.Target == goal || !a.OnRoad && a.From == staging)) March(a, goal);
-                else if (staging >= 0) March(a, staging);
+                if (go && (staging < 0 || chosen.Count == 1 || a.Target == goal || !a.OnRoad && a.From == staging)) March(a, goal, part);
+                else if (staging >= 0) March(a, staging, part);
             }
         }
 
@@ -460,7 +560,8 @@ namespace Game.Rules
         {
             if (place < 0) return;
             foreach (var a in free.ToArray())
-                if (Hours(a, place) < Never) March(a, place);
+                // In columns no bigger than a storm, in case the place falls before they get there.
+                if (Hours(a, place) < Never) March(a, place, a.OnRoad ? null : Trim(Leaving(a, place), MostInAttack));
         }
 
         /// <summary>Share of its strength standing in the one province where most of it is.</summary>

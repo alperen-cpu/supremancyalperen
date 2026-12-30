@@ -186,7 +186,7 @@ namespace Game
                 {
                     if (!world.AtWar(Viewer, a.Owner) || !world.Sees(Viewer, a)) continue;
                     var (x, y) = world.PointOf(a);
-                    var at = new Vector2((float)x, (float)y) * Kilometre;
+                    var at = MapTurn.In(new Vector2((float)x, (float)y) * Kilometre);
                     if ((at - middle).magnitude <= reach * Kilometre) Mark(targets, ref enemies, bracket, new Color(1f, .30f, .18f), at);
                 }
             }
@@ -229,10 +229,17 @@ namespace Game
             return best;
         }
 
+        /// <summary>The map has been turned.</summary>
+        public void Turn(Spin spin)
+        {
+            foreach (var p in pieces.Values) (p.at, p.goal, p.seen, p.angle) = (spin.Of(p.at), spin.Of(p.goal), spin.Of(p.seen), p.angle + spin.Angle * Mathf.Rad2Deg);
+            nextWays = 0;
+        }
+
         /// <summary>Where the planes are drawn.</summary>
         public Vector2? PlaceOf(Flight f) => pieces.TryGetValue(f, out var p) ? p.seen : null;
 
-        public bool Sees(Flight f) => world.Knows(Viewer, f.Owner) || f.Target?.Owner == Viewer;
+        public bool Sees(Flight f) => world.Knows(Viewer, f.Owner) || f.Target?.Owner == Viewer || f.Works >= 0 && world.OwnerOf(f.Works) == Viewer;
 
         public void Tick(float zoom, Vector2 eye, System.Func<int, Vector2> center)
         {
@@ -253,11 +260,11 @@ namespace Game
                 bool fresh = !pieces.TryGetValue(f, out var p);
                 if (fresh) pieces[f] = p = Make(f);
                 var runway = Runway(f.Base);
-                Vector2 home = runway ?? center(f.Base), goal = new Vector2((float)f.X, (float)f.Y) * Kilometre;
-                if (f.Phase == FlightPhase.Out && f.Target.Alive)
+                Vector2 home = runway ?? center(f.Base), goal = MapTurn.In(new Vector2((float)f.X, (float)f.Y) * Kilometre);
+                if (f.Phase == FlightPhase.Out && f.Target is { Alive: true })
                 {
                     var (x, y) = world.PointOf(f.Target);
-                    goal = new Vector2((float)x, (float)y) * Kilometre;
+                    goal = MapTurn.In(new Vector2((float)x, (float)y) * Kilometre);
                 }
                 float t = (float)world.ProgressOf(f);
                 var (from, to) = f.Phase == FlightPhase.Out ? (home, goal) : (goal, home);

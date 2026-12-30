@@ -27,7 +27,7 @@ sealed class PersonsFile { public int next = 1; public List<Person> persons = []
 /// <summary>Everything the server remembers, as files in one folder.</summary>
 sealed class Store(string folder)
 {
-    const long MostReports = 5 << 20;
+    const long MostReports = 5 << 20, MostMatches = 100 << 20;
     /// <summary>What people complain about, a line each, and the numbers of those who may not come in any more, written by hand.</summary>
     string ReportsPath => Path.Combine(folder, "sikayetler.txt");
     string BannedPath => Path.Combine(folder, "yasakli.txt");
@@ -36,6 +36,16 @@ sealed class Store(string folder)
     {
         if (File.Exists(ReportsPath) && new FileInfo(ReportsPath).Length > MostReports) return;
         File.AppendAllText(ReportsPath, Json.Text(report) + "\n");
+    }
+
+    /// <summary>A line for every match that has been played, read by <see cref="Findings"/>.</summary>
+    public static string MatchesPath(string folder) => Path.Combine(folder, "maclar.txt");
+
+    public void Remember(MatchReport match)
+    {
+        string path = MatchesPath(folder);
+        if (File.Exists(path) && new FileInfo(path).Length > MostMatches) return;
+        File.AppendAllText(path, Json.Text(match) + "\n");
     }
 
     public HashSet<int> LoadBanned()
@@ -65,7 +75,7 @@ sealed class Store(string folder)
         File.Move(path + ".yeni", path, true);
     }
 
-    public IEnumerable<Room> LoadRooms(MatchMap map, Limits limits, ILogger log)
+    public IEnumerable<Room> LoadRooms(MatchMaps maps, Limits limits, ILogger log)
     {
         foreach (string path in Directory.GetFiles(Path.Combine(folder, "odalar"), "*.json"))
         {
@@ -76,7 +86,7 @@ sealed class Store(string folder)
                 room = new Room(file, limits) { Dirty = false };
                 // Nobody is connected to a server that has just started.
                 foreach (var s in file.seats) s.left ??= DateTime.UtcNow;
-                if (file.state != RoomState.Waiting && !LoadMatch(room, map))
+                if (file.state != RoomState.Waiting && !LoadMatch(room, maps))
                 {
                     log.LogError("Oda {id}: maç dosyası okunamadı, oda atlandı", file.id);
                     room = null;
@@ -91,11 +101,13 @@ sealed class Store(string folder)
         }
     }
 
-    bool LoadMatch(Room room, MatchMap map)
+    bool LoadMatch(Room room, MatchMaps maps)
     {
         int id = room.File.id;
-        var match = Match.Load(map, File.ReadAllBytes(RoomPath(id, "mac")), room.File.quick, room.Scenario);
-        if (match == null) return false;
+        var save = File.ReadAllBytes(RoomPath(id, "mac"));
+        int map = Snapshot.Check(save, out _, out _) ? maps.Of(save, room.Scenario) : 0;
+        if (map == 0) return false;
+        var match = Match.Load(maps[map], save, room.File.quick, room.Scenario);
         // What was ordered after the last save.
         if (File.Exists(RoomPath(id, "emir")))
             foreach (string line in File.ReadAllLines(RoomPath(id, "emir")))
@@ -113,7 +125,7 @@ sealed class Store(string folder)
                 while (match.Tick < due.tick && match.World.Winner < 0) match.Run();
                 match.Do(due.command);
             }
-        room.Take(match);
+        room.Take(match, map);
         room.MatchDirty = true;
         return true;
     }

@@ -187,6 +187,23 @@ namespace Game.Tests
         }
 
         [Test]
+        public void AnOrderGoesUpSoonButNotEveryTime()
+        {
+            var clock = new CloudClock();
+            Assert.IsTrue(clock.Due(0));
+            Assert.IsFalse(clock.Due(59));
+            Assert.IsTrue(clock.Due(60));
+            clock.Ordered(90);
+            Assert.IsFalse(clock.Due(92));
+            Assert.IsTrue(clock.Due(93));
+            clock.Ordered(94);
+            Assert.IsFalse(clock.Due(100));
+            Assert.IsTrue(clock.Due(113));
+            Assert.IsFalse(clock.Due(140));
+            Assert.IsTrue(clock.Due(173));
+        }
+
+        [Test]
         public void NothingToKeepIsFine() => Assert.AreEqual(SyncOutcome.Same, new Device(new File()).Run());
     }
 }

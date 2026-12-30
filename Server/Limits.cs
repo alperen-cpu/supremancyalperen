@@ -21,6 +21,8 @@ sealed class Limits
     public readonly int Lines = (int)Env("SAVAS_EN_COK_BAGLANTI", 200), Rooms = 60, Persons = 5000;
     /// <summary>For one address, so that a single computer cannot fill it up either: connections at a time, and newcomers a day.</summary>
     public readonly int LinesPerAddress = (int)Env("SAVAS_ADRES_BAGLANTI", 10), NewPerAddress = (int)Env("SAVAS_ADRES_YENI", 20);
+    /// <summary>Summaries of matches taken from one address a day.</summary>
+    public readonly int SummariesPerAddress = 40;
     /// <summary>Seconds a connection may take to say who it is.</summary>
     public readonly double Greeting = Env("SAVAS_SELAM", 10);
     /// <summary>Who has never played is forgotten after this many days.</summary>

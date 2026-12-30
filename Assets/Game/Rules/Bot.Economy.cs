@@ -16,7 +16,7 @@ namespace Game.Rules
             {
                 bool unitsFirst = war || world.Time > 14 * World.Hour && random.Next(2) == 0;
                 saving = false;
-                bool done = Airfield() ?? Dock() ?? (unitsFirst ? Train() || !saving && Build(war) : Build(war) || Train());
+                bool done = Grow() ?? Airfield() ?? Dock() ?? (unitsFirst ? Train() || !saving && Build(war) : Build(war) || Train());
                 if (!done) return;
             }
         }
@@ -37,7 +37,7 @@ namespace Game.Rules
             var order = new List<Unit> { tanks <= infantry ? Unit.Tank : Unit.Infantry, tanks <= infantry ? Unit.Infantry : Unit.Tank };
             for (int p = 0; p < world.ProvinceCount; p++) if (world.AtWar(Country, world.OwnerOf(p))) raiders += world.UnitsOf(p, Unit.Plane);
             if (!neutral && (foes.Count > 0 || target >= 0) && guns < (infantry + tanks) / 7 && GunsHavePrey()) order.Insert(0, Unit.Artillery);
-            if (flak < Math.Min(raiders / 3d, (infantry + tanks) / 8d)) order.Insert(0, Unit.AirDefence);
+            if (flak < Math.Min(Math.Max(raiders / 3d, WorksGuard * WorksHit()), (infantry + tanks) / 8d)) order.Insert(0, Unit.AirDefence);
             if (planes < (infantry + tanks) / 5) order.Insert(0, Unit.Plane);
             if (!neutral && ships < Math.Min(6, (infantry + tanks) / (world.Has(Country, Tech.Hulls) ? 8 : 12)) && SeaFoe()) order.Insert(0, Unit.Warship);
             foreach (var u in order)
@@ -52,8 +52,8 @@ namespace Game.Rules
                 if (best < 0) continue;
                 var result = Spares(world.CostOf(Country, u, world.LevelOf(best, Balance.TrainedIn(u)))) ? world.Train(Country, best, u) : CommandResult.TooExpensive;
                 if (result == CommandResult.Ok) return true;
-                // Planes and ships are dear: put money aside for one unless the capital is in danger.
-                if (result == CommandResult.TooExpensive && (u == Unit.Plane && planes < (infantry + tanks) / 8 || u == Unit.Warship && ships < 2) && Calm())
+                // Planes and ships are dear: put money aside for one unless the capital is in danger. Whoever lacks oil or steel buys something else.
+                if (result == CommandResult.TooExpensive && OnlyMoneyLacks(world.CostOf(Country, u, 1)) && (u == Unit.Plane && planes < (infantry + tanks) / 8 || u == Unit.Warship && ships < 2) && Calm())
                 {
                     saving = true;
                     return false;
@@ -61,6 +61,8 @@ namespace Game.Rules
             }
             return false;
         }
+
+        bool OnlyMoneyLacks(Cost cost) => world.CanAfford(Country, new Cost(0, cost.steel, cost.oil, cost.manpower, 0));
 
         /// <summary>A grown country at war also wants an airbase, though troops could always use the money.</summary>
         bool? Airfield()
@@ -97,6 +99,7 @@ namespace Game.Rules
                 ?? (war ? Raise(Building.Fort, By(1, 2, 4), 1, true) : null)
                 ?? Raise(Building.Industry, n, 1, false)
                 ?? Raise(Building.Fort, By(1, 3, 6), 1, true)
+                ?? (Character == Character.Defensive ? Ripen() : null)
                 ?? Raise(Building.Factory, 1 + n / 8, 2, false)
                 ?? Raise(Building.Barracks, 1 + n / 8, 2, false)
                 ?? Raise(Building.Industry, n, 2, false)

@@ -33,7 +33,8 @@ namespace Game.Tests
                 Assert.AreEqual((a.Owner, a.From, a.To, a.Target, a.Size, a.IsFleet, a.UnderWay, a.Battle != null, a.General?.Kind), (b.Owner, b.From, b.To, b.Target, b.Size, b.IsFleet, b.UnderWay, b.Battle != null, b.General?.Kind), at + "ordu");
                 Same(real.HealthOf(a), shown.HealthOf(b), at + "sağlık");
                 Same(real.ProgressOf(a), shown.ProgressOf(b), at + "yol");
-                Same(real.TimeLeft(a), shown.TimeLeft(b), at + "varış");
+                // Seen only because it fights somebody known: what its country has researched, such as quick boarding, stays secret.
+                if (real.Knows(me, a.Owner)) Same(real.TimeLeft(a), shown.TimeLeft(b), at + "varış");
             }
             int visible = 0;
             foreach (var b in shown.Forces) if (shown.Sees(me, b)) visible++;
@@ -44,6 +45,12 @@ namespace Game.Tests
                 Assert.AreEqual(real.OwnerOf(p), shown.OwnerOf(p));
                 Assert.AreEqual(real.CoreOf(p), shown.CoreOf(p));
                 Assert.AreEqual(own ? real.PlanesReady(p) : 0, shown.PlanesReady(p), at + "uçak");
+                bool open = real.Knows(me, real.OwnerOf(p));
+                Assert.AreEqual(open ? real.DamageOf(p) : 0, shown.DamageOf(p), at + "tesis");
+                Assert.AreEqual(open ? real.BlockaderOf(p) : -1, shown.BlockaderOf(p), at + "abluka");
+                Assert.AreEqual(open ? real.UnrestOf(p) : 0, shown.UnrestOf(p), at + "huzursuzluk");
+                Assert.AreEqual(open ? real.RebelsOf(p) : 0, shown.RebelsOf(p), at + "isyancı");
+                Assert.AreEqual(open ? real.InciterOf(p) : -1, shown.InciterOf(p), at + "ajan");
                 Assert.AreEqual(own ? real.TrainingOf(p) : default, shown.TrainingOf(p), at + "üretim");
                 Assert.AreEqual(own ? real.ConstructionOf(p) : default, shown.ConstructionOf(p), at + "inşaat");
                 for (int b = 0; b < Balance.BuildingCount; b++) Assert.AreEqual(own ? real.LevelOf(p, (Building)b) : 0, shown.LevelOf(p, (Building)b), at + "bina");
@@ -51,6 +58,7 @@ namespace Game.Tests
             for (int c = 0; c < real.CountryCount; c++)
             {
                 Assert.AreEqual(real.HasFallen(c), shown.HasFallen(c));
+                Assert.AreEqual(real.WasReborn(c), shown.WasReborn(c));
                 Same(real.HoldLeft(c), shown.HoldLeft(c), at + "petrol sayımı");
                 if (c != me)
                 {

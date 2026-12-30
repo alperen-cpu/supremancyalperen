@@ -57,11 +57,18 @@ namespace Game.Rules
                     foreach (var f in world.Fleets) if (world.AtWar(Country, f.Owner) && Between(f, a) < 1.5 * world.FleetRangeOf(f.Owner)) danger += Ships(f);
                     if (skill.retreats && danger > 1.1 * own) continue;
                     double score = Math.Min(HitPoints(a), 1500) * (a.IsFleet ? 1.5 : !sea ? a.Battle != null ? .4 : .15 : world.OwnerOf(a.Target) == Country ? 2.5 : 1) / (1 + km / 300);
+                    if (a.IsFleet && ClosesMine(a)) score *= 2;
                     if (score <= best) continue;
                     best = score;
                     prey = a;
                 }
-                if (prey == null) GoHome(fleet);
+                int harbour = HarbourToClose(fleet, own, ref best);
+                if (harbour >= 0)
+                {
+                    var (x, y) = world.HarbourOf(harbour);
+                    Steer(fleet, x, y);
+                }
+                else if (prey == null) GoHome(fleet);
                 else if (prey.IsFleet || world.AtSea(prey))
                 {
                     if (Between(fleet, prey) < .6 * world.FleetRangeOf(Country)) continue;

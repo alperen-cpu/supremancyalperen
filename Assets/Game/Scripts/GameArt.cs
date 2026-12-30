@@ -45,7 +45,9 @@ namespace Game
         [SerializeField, Tooltip("Ana menünün arkasındaki fotoğraf (Art/Giris/KAYNAK.md)")] Texture2D menuPhoto;
         [SerializeField, Tooltip("Araştırma ağacının köşeleri, dal sırasıyla (Art/Giris/KAYNAK.md)")] Texture2D[] branches;
         [SerializeField, Tooltip("Tools/MapBake/arazi.py çıktısı")] TerrainArt terrain;
-        [SerializeField, Tooltip("Tools/Art/livepack.py çıktısı: tank, asker, top, gemi")] Texture2D[] live;
+        [SerializeField, Tooltip("Tools/Art/livepack.py çıktısı: her resim bir SHEETS sırasında")] Texture2D[] live;
+        [SerializeField, Tooltip("Boyanan resimlerin boya resimleri, live.json'daki painted sırasıyla")] Texture2D[] paint;
+        [SerializeField, Tooltip("Ülkelerin üniformaları")] Shader uniformShader;
         [SerializeField] TextAsset liveTable;
 
         // Unity would otherwise bring these back as empty arrays after a recompile.
@@ -55,6 +57,7 @@ namespace Game
         [System.NonSerialized] Material scene;
         [System.NonSerialized] Sprite[] liveSprites;
         [System.NonSerialized] LiveTable liveCells;
+        [System.NonSerialized] Material[] uniforms;
 
         [System.NonSerialized] Dictionary<string, Sprite> citySprites;
 
@@ -76,7 +79,20 @@ namespace Game
         class LiveTable
         {
             public float[] ppu;
+            public int[] painted;
+            public LiveWear[] wear;
+            /// <summary>What every country wears.</summary>
+            public int[] countries;
             public LiveCell[] cells;
+        }
+
+        /// <summary>The clothes of a country, and the paint of what it drives.</summary>
+        [System.Serializable]
+        class LiveWear
+        {
+            /// <summary>Which of the pictures of soldiers.</summary>
+            public int men;
+            public float[] soldier, car;
         }
 
         [System.Serializable]
@@ -86,12 +102,55 @@ namespace Game
             public float x, y, w, h, px, py;
         }
 
-        /// <summary>A tank, soldier, gun or ship in one position, one unit of the models wide per unit of the map.</summary>
+        LiveTable Cells => liveCells ??= JsonUtility.FromJson<LiveTable>(liveTable.text);
+
+        /// <summary>A ship in one position, one unit of the models wide per unit of the map.</summary>
         public Sprite Live(Pose pose, int step, float heading) => Live(LiveUnits.Cell(pose, step, heading));
+
+        /// <summary>Shows a tank, soldiers or a gun in the uniform of a country.</summary>
+        /// <param name="night">Whether it grows dark at night.</param>
+        public void Live(SpriteRenderer rend, Pose pose, int step, float heading, int country, bool night) => Live(rend, LiveUnits.Cell(pose, step, heading), country, night);
+
+        public void Live(SpriteRenderer rend, int cell, int country, bool night)
+        {
+            int outfit = Cells.countries[country];
+            cell = LiveUnits.Dressed(cell, liveCells.wear[outfit].men);
+            rend.sprite = Live(cell);
+            var material = Uniform(outfit, liveCells.cells[cell].s, night);
+            if (rend.sharedMaterial != material) rend.sharedMaterial = material;
+        }
+
+        /// <summary>Back to a picture that brings its own colours.</summary>
+        public void Undress(SpriteRenderer rend, bool night) => rend.sharedMaterial = Plain(night);
+
+        Material Plain(bool night)
+        {
+            if (!night) return spriteMaterial;
+            if (!scene) scene = SceneMaterial();
+            return scene;
+        }
+
+        Material Uniform(int outfit, int sheet, bool night)
+        {
+            int painted = System.Array.IndexOf(liveCells.painted, sheet);
+            if (painted < 0) return Plain(night);
+            uniforms ??= new Material[liveCells.wear.Length * paint.Length * 2];
+            ref var m = ref uniforms[(outfit * paint.Length + painted) * 2 + (night ? 1 : 0)];
+            if (m) return m;
+            m = new Material(uniformShader);
+            m.SetTexture("_Paint", paint[painted]);
+            m.SetFloat("_Lift", night ? 0 : 1);
+            var wear = liveCells.wear[outfit];
+            var from = LiveUnits.IsMen(sheet) ? wear.soldier : wear.car;
+            var tones = new Vector4[8];
+            for (int i = 0; i < 8; i++) tones[i] = new Vector4(from[i * 3], from[i * 3 + 1], from[i * 3 + 2], 1);
+            m.SetVectorArray("_Tones", tones);
+            return m;
+        }
 
         public Sprite Live(int cell)
         {
-            liveCells ??= JsonUtility.FromJson<LiveTable>(liveTable.text);
+            _ = Cells;
             liveSprites ??= new Sprite[liveCells.cells.Length];
             if (liveSprites[cell]) return liveSprites[cell];
             var c = liveCells.cells[cell];
@@ -110,6 +169,8 @@ namespace Game
         {
             public string name;
             public float x, y, w, h, px, py;
+            /// <summary>Only for pictures drawn at another scale than the rest.</summary>
+            public float ppu;
         }
 
         /// <summary>A part of a town by its name in Tools/Art/city.py, standing on its middle; null when there is none.</summary>
@@ -120,7 +181,7 @@ namespace Game
             {
                 citySprites = new Dictionary<string, Sprite>();
                 var table = JsonUtility.FromJson<CityTable>(cityTable.text);
-                foreach (var c in table.sprites) citySprites[c.name] = Sprite.Create(city, new Rect(c.x, c.y, c.w, c.h), new Vector2(c.px, c.py), table.ppu, 0, SpriteMeshType.FullRect);
+                foreach (var c in table.sprites) citySprites[c.name] = Sprite.Create(city, new Rect(c.x, c.y, c.w, c.h), new Vector2(c.px, c.py), c.ppu > 0 ? c.ppu : table.ppu, 0, SpriteMeshType.FullRect);
             }
             return citySprites.TryGetValue(name, out var sprite) ? sprite : null;
         }
@@ -155,8 +216,7 @@ namespace Game
         public SpriteRenderer Stand(Sprite sprite, Transform parent, Vector2 at, float size, int order)
         {
             var rend = Place(sprite, parent, at, size, order);
-            if (!scene) scene = SceneMaterial();
-            rend.sharedMaterial = scene;
+            rend.sharedMaterial = Plain(true);
             return rend;
         }
 
@@ -198,6 +258,7 @@ namespace Game
             citySprites = null;
             liveSprites = null;
             liveCells = null;
+            uniforms = null;
         }
     }
 }

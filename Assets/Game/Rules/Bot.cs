@@ -157,6 +157,7 @@ namespace Game.Rules
             else if (foes.Count == 0) return;
             Look();
             Study();
+            Incite();
             Spend();
             Appoint();
             Command();
@@ -204,13 +205,15 @@ namespace Game.Rules
         {
             var m = memory[foe];
             double odds = Odds(foe);
+            // Peace now would hand over the match.
+            if (Launches(foe)) return m.lost - m.gained >= 4 && odds < .4;
             return m.lost - m.gained >= 2 && odds < .8
                 || odds < By(.25, .4, .5)
                 || foes.Count > 2 && odds < 1.2
                 || world.Time - m.moved > By(4, 3, 2) * World.Day;
         }
 
-        bool TakesPeace(int foe) => neutral || Total ? neutral || memory[foe].lost > memory[foe].gained && Odds(foe) < .8 : WantsPeace(foe) || memory[foe].lost >= memory[foe].gained && Odds(foe) < By(.6, 1, 1.3);
+        bool TakesPeace(int foe) => neutral || Total ? neutral || memory[foe].lost > memory[foe].gained && Odds(foe) < .8 : WantsPeace(foe) || !Launches(foe) && memory[foe].lost >= memory[foe].gained && Odds(foe) < By(.6, 1, 1.3);
 
         bool SharesEnemy(int other)
         {
@@ -246,17 +249,19 @@ namespace Game.Rules
                 else if (relation == Relation.Peace && TakesAlliance(c) && random.NextDouble() < .05 * skill.hours) Ask(c, Relation.Alliance);
             }
 
+            // A rocket comes before every other plan.
+            if (target >= 0 && !Launches(target) && SomebodyLaunches()) target = -1;
             if (target >= 0)
             {
                 if (world.HasFallen(target) || world.RelationOf(Country, target) != Relation.Peace || !Borders(target)) target = -1;
-                else if (world.Time >= targetUntil || Gathered() > .7 || power > 3 * Strength(target))
+                else if (world.Time >= targetUntil || Gathered() > (Launches(target) ? .4 : .7) || power > 3 * Strength(target))
                 {
                     int on = target;
                     target = -1;
                     if (Misjudged(Strength(on)) * Needed(on) <= power) world.DeclareWar(Country, on);
                 }
             }
-            else if (world.Time >= firstWar && Chosen() < By(2, 2, 1)) PickTarget();
+            else if (world.Time >= firstWar && Chosen() < By(2, 2, 1) + (SomebodyLaunches() ? 1 : 0)) PickTarget();
         }
 
         void Ask(int country, Relation wants)
@@ -273,7 +278,7 @@ namespace Game.Rules
             foreach (int foe in foes) busy += Strength(foe) * (world.Fixed(Country, foe) ? .15 : 1);
             // Weeks without new land make it bolder, so that a match does not freeze.
             double idle = Math.Max(0, (world.Time - Math.Max(grown, firstWar)) / World.Day - 1);
-            return By(1.1, 1.35, 1.7) * (1 + busy / Math.Max(1, power)) * Math.Max(.6, 1 - .15 * idle);
+            return By(1.1, 1.35, 1.7) * (1 + busy / Math.Max(1, power)) * Math.Max(.6, 1 - .15 * idle) * (Launches(country) ? .5 : 1);
         }
 
         /// <summary>Everybody fights everybody; peace is only for whoever asks and has earned it.</summary>
@@ -305,6 +310,12 @@ namespace Game.Rules
             return false;
         }
 
+        bool SomebodyLaunches()
+        {
+            for (int c = 0; c < world.CountryCount; c++) if (c != Country && Launches(c)) return true;
+            return false;
+        }
+
         void PickTarget()
         {
             double best = 0;
@@ -312,15 +323,16 @@ namespace Game.Rules
             void Weigh(int province, double ease)
             {
                 int c = world.OwnerOf(province);
-                if (!seen.Add(c) || world.RelationOf(Country, c) != Relation.Peace || world.Time < memory[c].calmUntil) return;
+                if (!seen.Add(c) || world.RelationOf(Country, c) != Relation.Peace || world.Time < memory[c].calmUntil && !Launches(c)) return;
                 double odds = power / Math.Max(1, Misjudged(Strength(c)));
                 if (odds < Needed(c)) return;
                 ease *= 1 + .8 * world.OilOf(c) + (world.HoldLeft(c) >= 0 ? 3 : 0);
+                if (Launches(c)) ease *= 5;
                 double score = Math.Min(odds, 4) * (playable[c] ? 1 : 1.5) * (.7 + .6 * random.NextDouble()) * ease;
                 // Whoever already fights another great country is left alone, or everyone would jump on the same victim.
                 int rivals = 0;
                 for (int o = 0; o < world.CountryCount; o++) if (o != Country && playable[o] && world.AtWar(o, c)) rivals++;
-                score /= 1 + rivals;
+                if (!Launches(c)) score /= 1 + rivals;
                 if (score <= best) return;
                 best = score;
                 target = c;

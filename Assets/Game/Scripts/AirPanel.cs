@@ -11,7 +11,9 @@ namespace Game
         readonly GameSession session;
         readonly MapData data;
         readonly VisualElement card, rearm, buttons;
-        readonly Button recall;
+        readonly Button recall, renew;
+        readonly Label renewText, renewCost;
+        readonly VisualElement renewMoney;
         readonly Label title, side, hint, count, rearmText, rearmTime;
         int known;
 
@@ -49,6 +51,17 @@ namespace Game
             UiParts.Picture(rearm, art.Of(Icon.Hammer), "order-icon");
             rearmText = UiParts.Text(rearm, "", "road-time");
             rearmTime = UiParts.Text(rearm, "", "order-time");
+            renew = new Button(() =>
+            {
+                session.Order(Command.Renew(session.Player));
+                Refresh();
+            }) { name = "airRenew" };
+            renew.AddToClassList("renew");
+            UiParts.Picture(renew, art.Of(Unit.Plane), "renew-icon");
+            renewText = UiParts.Text(renew, "", "renew-text");
+            renewMoney = UiParts.Picture(renew, art.Of(Rules.Resource.Money), "renew-money");
+            renewCost = UiParts.Text(renew, "", "renew-text");
+            card.Insert(card.IndexOf(hint), renew);
         }
 
         void Step(VisualElement parent, string text, int by)
@@ -91,15 +104,16 @@ namespace Game
             var home = data.provinces[f.Base];
             bool striking = f.Phase == FlightPhase.Out;
             title.text = home.name;
-            side.text = striking ? "Hedefe uçuyor" : f.Target == null ? "Yeni üssüne uçuyor" : "Üssüne dönüyor";
+            side.text = striking ? f.Guards ? "Ülkeni savunuyor" : "Hedefe uçuyor" : f.Moves ? "Yeni üssüne uçuyor" : "Üssüne dönüyor";
             count.text = f.Count.ToString();
             UiParts.Show(buttons, false);
             UiParts.Show(recall, session.World.MayRecall(f));
+            UiParts.Show(renew, false);
             UiParts.Show(rearm, true);
             rearmText.text = striking ? "Vuruşa kalan" : "İnişe kalan";
             double way = Vector2.Distance(new Vector2(home.x, home.y), new Vector2((float)f.X, (float)f.Y) / 100) * GameSession.KilometresPerUnit;
             rearmTime.text = GameText.Duration((1 - session.World.ProgressOf(f)) * way / Balance.Speed(Unit.Plane) * World.Hour);
-            hint.text = striking && f.Target != null ? $"Hedef: {data.countries[f.Target.Owner].name} ordusu" : "İnince yeniden emir verebilirsin";
+            hint.text = striking && f.Works >= 0 ? $"Hedef: {data.provinces[f.Works].name}, {(session.World.IsSite(f.Works) ? ProjectText.Name((Project)session.World.ProjectIn(f.Works)) : GameText.Works(session.World.SpecialtyOf(f.Works))).ToLowerInvariant()}" : striking && f.Target != null ? $"Hedef: {data.countries[f.Target.Owner].name} ordusu" : "İnince yeniden emir verebilirsin";
         }
 
         public void Refresh()
@@ -108,7 +122,14 @@ namespace Game
             if (Base < 0) return;
             var w = session.World;
             side.text = "Hava üssü";
-            hint.text = "Vurmak için düşman orduya, taşımak için halkalı üssüne dokun";
+            int lost = w.PlanesLost(session.Player), awaited = w.PlanesAwaited(session.Player);
+            UiParts.Show(renew, lost > 0 || awaited > 0);
+            UiParts.Show(renewMoney, lost > 0);
+            UiParts.Show(renewCost, lost > 0);
+            renew.SetEnabled(lost > 0);
+            renewText.text = lost > 0 ? $"Düşen {lost} uçağı yenile" : $"{awaited} uçak sırada";
+            renewCost.text = GameText.Number(lost * w.CostOf(session.Player, Unit.Plane, 1).money);
+            hint.text = "Vurmak için düşman orduya ya da şehre, taşımak için halkalı üssüne dokun";
             rearmText.text = "Hazırlanıyor";
             UiParts.Show(buttons, true);
             UiParts.Show(recall, false);

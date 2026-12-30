@@ -86,9 +86,20 @@ namespace Game.Rules
                 s.All(calmUntil);
             }
             if (s.Version >= 9) SyncPlan(s);
+            if (s.Version >= 11) s.All(damage);
+            if (s.Version >= 12) SyncRevolt(s);
+            if (s.Version >= 14)
+            {
+                SyncAgents(s);
+                SyncGuard(s);
+                SyncProjects(s);
+            }
+            SyncTally(s);
             foreach (var a in Forces) SyncLeft(s, a);
             if (s.Loading && s.Version < 2) Schedule(new Scheduled { at = (Math.Floor(Time / Hour) + 1) * Hour, job = Job.Barrage });
-            if (s.Loading) UpdateIncome();
+            if (!s.Loading) return;
+            WatchHarbours(true);
+            UpdateIncome();
         }
 
         static void Sync(Archive s, Order[] orders)
@@ -164,6 +175,8 @@ namespace Game.Rules
             f.hp = s.Number(f.hp);
             f.start = s.Number(f.start);
             f.end = s.Number(f.end);
+            if (s.Version >= 11) f.Works = s.Int(f.Works);
+            if (s.Version >= 14) f.Guards = s.Flag(f.Guards);
             return f;
         }
 

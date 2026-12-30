@@ -11,14 +11,19 @@ namespace Game
 
         readonly Label from, to;
         readonly Label[] counts = new Label[Balance.UnitCount];
-        readonly Button open;
+        readonly Button open, army, works;
+        readonly VisualElement goals, armyIcon, worksIcon;
+        readonly Label armyText, worksText;
+        readonly GameArt art;
 
         public VisualElement Box { get; }
         /// <summary>The verdict on the order, inside the card.</summary>
         public OrderBox Verdict { get; }
 
-        public OrderCard(VisualElement root, GameArt art, Action give, Action look, Action cancel)
+        /// <param name="aim">The player wants to hit the works (true) or the army of the city.</param>
+        public OrderCard(VisualElement root, GameArt art, Action give, Action look, Action cancel, Action<bool> aim)
         {
+            this.art = art;
             Box = new VisualElement { name = "orderCard" };
             Box.AddToClassList("card");
             Box.AddToClassList("order-card");
@@ -29,6 +34,11 @@ namespace Game
             from = UiParts.Text(head, "", "order-place");
             head.Add(new GoIcon());
             to = UiParts.Text(head, "", "order-place");
+
+            goals = UiParts.Box(Box, "goals");
+            goals.pickingMode = PickingMode.Position;
+            (army, armyIcon, armyText) = Goal("goalArmy", () => aim(false));
+            (works, worksIcon, worksText) = Goal("goalWorks", () => aim(true));
 
             var middle = UiParts.Box(Box, "order-middle");
             var units = UiParts.Box(middle, "order-units");
@@ -44,6 +54,29 @@ namespace Game
             Push(row, "orderGive", "GÖNDER", "order-button--give", give);
             open = Push(row, "orderOpen", "", "order-button--open", look);
             Push(row, "orderCancel", "Vazgeç", "order-button--cancel", cancel);
+        }
+
+        (Button, VisualElement, Label) Goal(string name, Action act)
+        {
+            var b = new Button(act) { name = name };
+            b.AddToClassList("goal");
+            goals.Add(b);
+            return (b, UiParts.Box(b, "goal-icon"), UiParts.Text(b, "", "goal-text"));
+        }
+
+        /// <summary>Lets the player choose between an army and the refinery or steelworks behind it; null for no choice.</summary>
+        public void Choose(Army foe, Resource gives, bool wantsWorks)
+        {
+            UiParts.Show(goals, foe != null);
+            if (foe == null) return;
+            var most = Unit.Infantry;
+            foreach (var u in Kinds) if (foe.CountOf(u) > foe.CountOf(most)) most = u;
+            UiParts.SetPicture(armyIcon, art.Of(most));
+            armyText.text = $"Ordu {foe.Size}";
+            UiParts.SetPicture(worksIcon, art.Of(gives));
+            worksText.text = GameText.Works(gives);
+            army.EnableInClassList("goal--on", !wantsWorks);
+            works.EnableInClassList("goal--on", wantsWorks);
         }
 
         static Button Push(VisualElement row, string name, string text, string style, Action act)

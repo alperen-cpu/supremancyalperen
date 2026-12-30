@@ -173,6 +173,7 @@ namespace Game.Rules
             fleet.end = Time + seconds;
             fleet.From = fleet.To = fleet.Origin = NearestHarbour(course[course.Count - 2], course[course.Count - 1]);
             Schedule(new Scheduled { at = fleet.end, job = Job.Sail, army = fleet, stamp = ++fleet.stamp });
+            WatchHarbours();
             ProvinceChanged?.Invoke(left);
             return CommandResult.Ok;
         }
@@ -193,7 +194,8 @@ namespace Game.Rules
             double length = 0;
             for (int i = 2; i < course.Count; i += 2) length += Far(course[i - 2], course[i - 1], course[i], course[i + 1]);
             seconds = length / Balance.Speed(Unit.Warship) * Hour;
-            return CommandResult.Ok;
+            // Ships at sea can always change their course.
+            return fleet.UnderWay || Fuelled(country, Unit.Warship, count > 0 ? count : fleet.Size) ? CommandResult.Ok : CommandResult.NoFuel;
         }
 
         /// <summary>The shortest way over water, or null.</summary>
@@ -260,6 +262,7 @@ namespace Game.Rules
             fleet.since = Time;
             fleet.stamp++;
             Moor(fleet);
+            WatchHarbours();
         }
 
         /// <summary>Fleets of one country waiting in the same place become one.</summary>
@@ -288,6 +291,7 @@ namespace Game.Rules
             fleet.hp[(int)Unit.Warship] = Balance.HitPoints(Unit.Warship);
             fleets.Add(fleet);
             Moor(fleet);
+            WatchHarbours();
         }
 
         /// <summary>What a fleet fires at this hour, or null: the nearest enemy at sea, otherwise the nearest army on the coast.</summary>

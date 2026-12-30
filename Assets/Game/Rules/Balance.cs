@@ -57,11 +57,14 @@ namespace Game.Rules
         public const int PactSize = 3, OathHours = 24;
         /// <summary>Game time after which the largest country wins: five real days at normal speed.</summary>
         public const double MatchLength = 5 * ClockRate * World.Day;
+        /// <summary>Raise it whenever a number in here or an income changes: reports of matches are only compared within one edition.</summary>
+        public const int Edition = 1;
+
         // ---- Scenarios ----
 
         /// <summary>Game time of a scenario in an hour of the quick clock.</summary>
         public const double ShortMatch = 7.5 * World.Day;
-        /// <summary>Two blocs: provinces to win, out of 184.</summary>
+        /// <summary>Two blocs: provinces to win.</summary>
         public const int BlocGoal = 90;
         /// <summary>Oil war: cities to hold, for how long, and the money each brings per game hour.</summary>
         public const int OilGoal = 4;
@@ -86,12 +89,19 @@ namespace Game.Rules
         /// <summary>Money every unit costs its country per game hour. It never takes more than the country earns.</summary>
         public const double Upkeep = 8, WarshipUpkeep = 24;
         public static double UpkeepOf(Unit u) => u == Unit.Warship ? WarshipUpkeep : Upkeep;
+        /// <summary>Oil a unit burns per game hour on the move: tanks on the march, planes in the air, warships under way. A country without oil keeps its planes and ships at home.</summary>
+        public static double FuelOf(Unit u) => fuel[(int)u];
+        static readonly double[] fuel = { 0, 15, 60, 0, 0, 40 };
         /// <summary>Units per side of a battle that fight at full strength, and what the rest add.</summary>
         public const int CrowdFrom = 20;
         public const double CrowdFire = .25;
 
         /// <summary>Share of its full fire that a side of this many units brings to bear.</summary>
         public static double Massed(double units) => units <= CrowdFrom ? 1 : (CrowdFrom + (units - CrowdFrom) * CrowdFire) / units;
+
+        /// <summary>Units a side of a battle has room for. Beyond them every shot at it hits harder: at twice as many, twice as hard.</summary>
+        public const int PressFrom = 30;
+        public static double Pressed(double units) => System.Math.Max(1, units / PressFrom);
 
         static readonly double[] start = { 10000, 3000, 2000, 1500 };
         static readonly double[] countryIncome = { 500, 150, 100, 100 };
@@ -100,22 +110,22 @@ namespace Game.Rules
 
         static readonly Cost[] buildings =
         {
-            new Cost(1500, 300, 0, 0, 8),
-            new Cost(1000, 200, 0, 0, 4),
-            new Cost(2500, 800, 0, 0, 10),
-            new Cost(3000, 1000, 0, 0, 12),
-            new Cost(800, 400, 0, 0, 6),
-            new Cost(3000, 1000, 0, 0, 12)
+            new Cost(1500, 600, 0, 0, 8),
+            new Cost(1000, 400, 0, 0, 4),
+            new Cost(2500, 1600, 0, 0, 10),
+            new Cost(3000, 2000, 0, 0, 12),
+            new Cost(800, 800, 0, 0, 6),
+            new Cost(3000, 2000, 0, 0, 12)
         };
 
         static readonly Cost[] units =
         {
-            new Cost(500, 50, 0, 100, 2),
-            new Cost(1500, 400, 200, 50, 6),
-            new Cost(2000, 300, 300, 20, 8),
-            new Cost(1200, 300, 50, 80, 5),
-            new Cost(1000, 250, 50, 60, 4),
-            new Cost(4000, 1500, 400, 100, 14)
+            new Cost(500, 100, 0, 250, 2),
+            new Cost(1500, 900, 500, 100, 6),
+            new Cost(2000, 700, 900, 50, 8),
+            new Cost(1200, 700, 150, 150, 5),
+            new Cost(1000, 600, 100, 120, 4),
+            new Cost(4000, 3500, 1200, 250, 14)
         };
 
         /// <summary>Damage a defender is spared per fort level.</summary>
@@ -192,6 +202,17 @@ namespace Game.Rules
 
         /// <summary>Kilometres a plane may fly to its target, and hours on the ground between two strikes.</summary>
         public const double AirRange = 500, RearmHours = 1;
+        /// <summary>
+        /// Planes that defend their country by themselves: one of so many stays at its base, a raid may lose one of so many, damaged ones
+        /// below this share rest, and below so much oil they only fly for a city that would fall within so many rounds.
+        /// </summary>
+        public const int GuardReserve = 4, GuardLoss = 3, RescueRounds = 6;
+        public const double GuardHealth = .6, GuardOil = 500, RescueHours = 3;
+        /// <summary>They leave a base that would fall within so many rounds. When it is taken by surprise one of so many is lost.</summary>
+        public const int FleeRounds = 2, SurpriseLoss = 3;
+        public const double FleeHours = 1.05;
+        /// <summary>Kilometres from the enemy at which a base is as safe as any.</summary>
+        public const double SafeDistance = 400;
         /// <summary>Share of full strength an army regains per hour on its own land.</summary>
         public const double HealPerHour = .02;
 
@@ -204,6 +225,46 @@ namespace Game.Rules
         public const double FleetRange = 200, CoastRange = 100;
         /// <summary>Damage one warship does per hour to another, and to troops: at sea these suffer <see cref="SeaDamage"/>, on land half of the shells hit.</summary>
         public const double ShipToShip = 15, ShipToTroops = 10, CoastFire = .5;
+
+        /// <summary>Share of the works of a city each plane that gets through wrecks, the most that can be wrecked, and what is repaired per hour.</summary>
+        public const double WreckPerPlane = .15, MostWreck = .75, RepairPerHour = .025;
+        /// <summary>Kilometres from an enemy harbour within which waiting warships close it, and what the city still earns.</summary>
+        public const double BlockadeRange = 100, BlockadeYield = .5;
+
+        // ---- Great works ----
+
+        public const int ProjectCount = 3;
+        /// <summary>Cities whose industry has reached the last level before a country may begin.</summary>
+        public const int ProjectCities = 5;
+        static readonly Cost[] projects = { new Cost(10000, 5000, 0, 0, 24), new Cost(15000, 8000, 0, 0, 36), new Cost(25000, 12000, 0, 0, 48) };
+        public static Cost Of(Project k) => projects[(int)k];
+        /// <summary>Extra money for each of the first two, and hours by which every plane that gets through holds one up.</summary>
+        /// <summary>What a finished great work counts towards <see cref="VictoryProvinces"/>, as many provinces.</summary>
+        public const int ProjectPoints = 5;
+        public const double ProjectGain = .2, DelayPerPlane = .5;
+
+        // ---- Revolts ----
+
+        /// <summary>Provinces up to which a country is at peace with those it conquered, and from which their anger is at its height.</summary>
+        public const int CalmSize = 15, RestlessSize = 35;
+        /// <summary>Game hours in which an angry city without troops rises, a guarded one calms down, and after which people accept their new country.</summary>
+        public const double UnrestHours = 32, CalmHours = 24, SettleHours = 96;
+        /// <summary>Share of the anger next to the capital, kilometres from which it is all there, and how much worse it gets when the troops eat up all the money.</summary>
+        public const double NearUnrest = .6, FarAway = 1500, BrokeUnrest = 1.5;
+        /// <summary>An agent among the people: what he costs, how long he works, how much anger he adds in that time, and hours until the city listens to one again.</summary>
+        public static readonly Cost Agent = new Cost(3000, 0, 0, 0, InciteHours);
+        public const double InciteHours = 6, Incitement = .4, InciteRest = 24;
+        /// <summary>From here on people gather in the streets.</summary>
+        public const double Restless = .5;
+        /// <summary>Units that keep a city calm, and cities of one country that rise at the same time.</summary>
+        public const int CalmGarrison = 2, MostRevolts = 2;
+        /// <summary>Game hours the rebels need for a city nobody defends.</summary>
+        public const double RevoltHours = 4;
+        /// <summary>Rebels against a country of this size, counted like infantry.</summary>
+        public static int Rebels(int provinces) => provinces < 25 ? 3 : provinces < 35 ? 4 : 5;
+        /// <summary>A country that comes back: its infantry, its share of what countries start with, and how angry it makes its other lost cities.</summary>
+        public const int RebornTroops = 5;
+        public const double RebornShare = .4, RebornUnrest = .35;
 
         // Satır: vuran, sütun: vurulan (piyade, tank, uçak, topçu, hava savunması, savaş gemisi)
         static readonly double[,] attack = { { 3, 1, 0, 3, 3, 0 }, { 9, 5, 0, 9, 9, 0 }, { 6, 8, 8, 8, 4, 10 }, { 1, 1, 0, 1, 1, 0 }, { 1, 1, 0, 1, 1, 0 }, { 0, 0, 0, 0, 0, 0 } };

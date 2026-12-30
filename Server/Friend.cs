@@ -11,12 +11,12 @@ namespace Game.Server;
 /// A made-up friend for trying things out: speaks to the server exactly like the game does and sees
 /// only what the game would see. Plays simply: barracks, soldiers, weak neighbours.
 /// </summary>
-sealed class Friend(MatchMap map, string name, Uri server)
+sealed class Friend(MatchMaps maps, string name, Uri server)
 {
     readonly Random random = new();
     readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     ClientWebSocket socket;
-    int me, room;
+    int me, room, map;
     World world;
     int country = -1;
     double nextThought;
@@ -140,7 +140,7 @@ sealed class Friend(MatchMap map, string name, Uri server)
         }
         if (Array.Find(data.seats, s => s.id == me).country >= 0) return;
         var free = new List<int>();
-        var seats = map.PlanOf((Scenario)data.scenario)?.Seats ?? map.playable;
+        var seats = maps.New.PlanOf((Scenario)data.scenario)?.Seats ?? maps.New.playable;
         for (int c = 0; c < seats.Length; c++) if (seats[c] && !Array.Exists(data.seats, s => s.country == c)) free.Add(c);
         await Task.Delay(first && !Quiet ? 1200 : 0);
         await Send(Wire.Pick, new RoomData { country = free[random.Next(free.Count)] });
@@ -151,13 +151,13 @@ sealed class Friend(MatchMap map, string name, Uri server)
 
     void Begin(OpenedData data)
     {
-        room = data.room;
+        (room, map) = (data.room, data.map);
         country = data.country;
         Away = data.wasAway ? data.away : null;
         Seats = data.seats;
         var view = Unpack(data.view);
         if (data.goesOn && world != null) world.Show(view);
-        else world = map.Mirror(view, (Scenario)data.scenario);
+        else world = maps[data.map].Mirror(view, (Scenario)data.scenario);
         Note($"savaşta, {(data.quick ? "hızlı" : "uzun")}");
     }
 
@@ -208,7 +208,7 @@ sealed class Friend(MatchMap map, string name, Uri server)
             if (w.LevelOf(p, Building.Barracks) == 0 && w.IsCapital(p)) await Give(Command.Build(country, p, Building.Barracks));
             else await Give(Command.Train(country, p, Unit.Infantry));
         }
-        if (w.EasyTarget(country, c => !(w.Plan?.Active ?? map.playable)[c] || w.AtWar(country, c), out var army, out int target, out _))
+        if (w.EasyTarget(country, c => !(w.Plan?.Active ?? maps[map].playable)[c] || w.AtWar(country, c), out var army, out int target, out _))
         {
             int on = w.OwnerOf(target);
             if (!w.AtWar(country, on)) await Give(Command.War(country, on));

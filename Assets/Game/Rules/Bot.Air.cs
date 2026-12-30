@@ -14,13 +14,17 @@ namespace Game.Rules
             if (flight.Owner == Country && lost > 0 && !target.OnRoad) flak[target.From] = world.Time;
         }
 
-        /// <summary>Every base strikes the army where it helps most.</summary>
+        /// <summary>Every base strikes the army, or the works of a city, where it helps most.</summary>
         void Raid()
         {
             if (foes.Count == 0) return;
             var planned = new Dictionary<Army, double>();
+            var wrecked = new Dictionary<int, double>();
             foreach (var f in world.Flights)
-                if (f.Owner == Country && f.Phase == FlightPhase.Out) Add(f.Target, f.Count);
+                if (f.Owner == Country && f.Phase == FlightPhase.Out)
+                    if (f.Target != null) Add(f.Target, f.Count);
+                    else AddWorks(f.Works, f.Count);
+            void AddWorks(int p, int count) => wrecked[p] = (wrecked.TryGetValue(p, out double sum) ? sum : 0) + count * Balance.WreckPerPlane;
             void Add(Army a, int count) => planned[a] = (planned.TryGetValue(a, out double sum) ? sum : 0) + count * Harm(a);
 
             foreach (int p in mine)
@@ -42,14 +46,20 @@ namespace Game.Rules
                     double down = Math.Min(ready, cover / Balance.HitPoints(Unit.Plane));
                     // A plane is worth about four infantry.
                     double score = Math.Min(left, (ready - down) * Harm(a)) * (guarded ? .5 : 1) - down * 4 * Balance.HitPoints(Unit.Infantry);
-                    if (a.IsFleet) score *= 1.6; // dearer than troops of the same size
+                    if (a.IsFleet) score *= ClosesMine(a) ? 2.2 : 1.6; // dearer than troops of the same size
                     else if (world.OwnerOf(a.Target) == Country || world.OwnerOf(a.To) == Country) score *= 1.6;
                     if (a.Battle != null) score *= 1.4;
                     if (score <= bestScore) continue;
                     bestScore = score;
                     best = a;
                 }
-                if (best != null && world.Strike(Country, p, best, ready) == CommandResult.Ok) Add(best, ready);
+                int works = WorksToWreck(p, ready, bestScore, wrecked);
+                if (works >= 0)
+                {
+                    busy = true;
+                    if (world.Wreck(Country, p, works, ready) == CommandResult.Ok) AddWorks(works, ready);
+                }
+                else if (best != null && world.Strike(Country, p, best, ready) == CommandResult.Ok) Add(best, ready);
                 if (!busy) Advance(p, ready);
             }
         }

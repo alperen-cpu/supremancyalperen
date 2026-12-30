@@ -82,7 +82,7 @@ namespace Game.Rules
     public static class Snapshot
     {
         /// <summary>Raise it whenever something is added to the file, and either read older files with <see cref="Archive.Version"/> or raise Oldest too.</summary>
-        internal const int Version = 10;
+        internal const int Version = 14;
         const int Oldest = 1;
         const int Magic = 0x33575753, HeaderSize = 5 * 4;
 
@@ -118,7 +118,8 @@ namespace Game.Rules
         }
 
         /// <summary>Whether the match was played on the map of this world.</summary>
-        public static bool Fits(byte[] data, World world) => BitConverter.ToInt32(data, HeaderSize) == world.Fingerprint;
+        public static bool Fits(byte[] data, World world) => Fits(data, world.Fingerprint);
+        internal static bool Fits(byte[] data, int fingerprint) => BitConverter.ToInt32(data, HeaderSize) == fingerprint;
 
         /// <summary>Puts a checked match into a new world and new bots made for the same map, player and difficulty.</summary>
         public static void Load(byte[] data, World world, Bots bots)

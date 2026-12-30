@@ -86,6 +86,12 @@ namespace Game
             }
         }
 
+        /// <summary>The map has been turned.</summary>
+        public void Turn(Spin spin)
+        {
+            foreach (var s in shells) (s.from, s.to) = (spin.Of(s.from), spin.Of(s.to));
+        }
+
         SpriteRenderer Put(Transform root, Color color, int order)
         {
             var sprite = art.Place(Streak, root, Vector2.zero, 1, order);

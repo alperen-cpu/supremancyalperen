@@ -188,6 +188,12 @@ namespace Game
             Rings(x, y, radius * .35f, radius, new Color(1, .965f, .84f), color ?? Ember, strength, .5f * strength);
         }
 
+        /// <summary>A soft ball of one colour, for smoke and flames.</summary>
+        public void Puff(float x, float y, float radius, float strength, Color color)
+        {
+            if (Painting && strength > 0 && radius > 0) Rings(x, y, radius * .45f, radius, color, color, Mathf.Min(1, strength), .62f * Mathf.Min(1, strength));
+        }
+
         /// <summary>From the middle over a first ring to nothing at the second.</summary>
         void Rings(float x, float y, float first, float second, Color middle, Color color, float full, float part)
         {

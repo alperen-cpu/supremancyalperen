@@ -43,8 +43,10 @@ namespace Game.Rules
             if (f.Owner != country) return CommandResult.NotYours;
             if (!MayRecall(f)) return CommandResult.AlreadySo;
             if (rehearsing) return CommandResult.Ok;
-            var (x, y) = f.Target.alive ? PointOf(f.Target) : (f.X, f.Y);
+            var (x, y) = f.Target is { alive: true } ? PointOf(f.Target) : (f.X, f.Y);
             double done = ProgressOf(f);
+            // Whoever calls back planes that rose by themselves does not want that army struck.
+            if (f.Guards && f.Target != null && !spared.Contains((country, f.Target.Id))) spared.Add((country, f.Target.Id));
             f.X = specs[f.Base].x + (x - specs[f.Base].x) * done;
             f.Y = specs[f.Base].y + (y - specs[f.Base].y) * done;
             Fly(f, FlightPhase.Back, Kilometres(f.Base, f.X, f.Y) / Balance.Speed(Unit.Plane));

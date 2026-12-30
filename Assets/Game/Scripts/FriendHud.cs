@@ -208,7 +208,7 @@ namespace Game
             var at = map.PointOf(province);
             // Beside the chat, not below it.
             float zoom = 7;
-            if (Screen.width > Screen.height) at.x -= zoom * .55f; else at.y -= zoom * .5f;
+            at -= MapTurn.Out(Screen.width > Screen.height ? new Vector2(zoom * .55f, 0) : new Vector2(0, zoom * .5f));
             mapCamera.LookAt(at, zoom);
             Ping(province);
         }
@@ -389,10 +389,14 @@ namespace Game
             UiParts.Text(head, GameText.Duration(data.seconds), "away-time");
             var tiles = UiParts.Box(away, "away-tiles");
             var news = new List<NewsData>(data.news ?? Array.Empty<NewsData>());
-            int Rank(NewsData n) => (NewsKind)n.kind switch { NewsKind.Raid => 0, NewsKind.Lost => 1, NewsKind.Taken => 2, NewsKind.StandIn => 3, NewsKind.Fell => 4, _ => 5 };
+            int Rank(NewsData n) => (NewsKind)n.kind switch { NewsKind.Raid => 0, NewsKind.Lost => 1, NewsKind.Taken => 2, NewsKind.Blockade => 3, NewsKind.Wrecked => 4, NewsKind.Revolt => 4, NewsKind.Incited => 4, NewsKind.Project => 0, NewsKind.Razed => 1, NewsKind.Stopped => 3, NewsKind.Fled => 4, NewsKind.StandIn => 5, NewsKind.Rose => 5, NewsKind.Fell => 6, _ => 7 };
+            int downed = 0;
+            foreach (var n in news) if ((NewsKind)n.kind == NewsKind.Downed) downed += n.what;
+            news.RemoveAll(n => (NewsKind)n.kind == NewsKind.Downed);
             news.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
             for (int i = 0; i < news.Count && i < 3; i++) Tile(tiles, news[i]);
             if (news.Count == 0) Tile(tiles, null);
+            if (downed > 0) Renewal(downed);
             var foot = UiParts.Box(away, "away-foot");
             var sum = UiParts.Box(foot, "away-sum");
             UiParts.Picture(sum, art.Of(Icon.Industry), "away-icon");
@@ -410,6 +414,25 @@ namespace Game
             foot.Add(go);
         }
 
+        /// <summary>Planes that were shot down meanwhile, and the button that orders as many new ones.</summary>
+        void Renewal(int downed)
+        {
+            var renew = new Button { name = "awayRenew" };
+            renew.AddToClassList("renew");
+            renew.AddToClassList("away-renew");
+            UiParts.Picture(renew, art.Of(Unit.Plane), "renew-icon");
+            var words = UiParts.Text(renew, $"{downed} uçak düştü · Yenile", "renew-text");
+            UiParts.Picture(renew, art.Of(Rules.Resource.Money), "renew-money");
+            UiParts.Text(renew, GameText.Number(downed * World.CostOf(Me, Unit.Plane, 1).money), "renew-text");
+            renew.clicked += () =>
+            {
+                session.Order(Command.Renew(Me));
+                renew.SetEnabled(false);
+                words.text = $"{downed} uçak sırada";
+            };
+            away.Add(renew);
+        }
+
         void Tile(VisualElement box, NewsData n)
         {
             var d = map.Data;
@@ -424,7 +447,16 @@ namespace Game
                 NewsKind.Lost => $"{where} gitti",
                 NewsKind.Raid => $"{where} · saldırı geliyor, {GameText.Duration(n.seconds)}",
                 NewsKind.StandIn => $"{NameOf(n.country)} uzun süredir yok, bot oynuyor",
+                NewsKind.Wrecked => $"{where} · tesis vuruldu, −%{n.what}",
+                NewsKind.Blockade => $"{where} limanı kapandı",
+                NewsKind.Revolt => $"{where} ayaklandı",
+                NewsKind.Incited => $"{where} kışkırtılıyor",
+                NewsKind.Rose => $"{NameOf(n.country)} geri döndü",
                 NewsKind.Fell => $"{NameOf(n.country)} elendi",
+                NewsKind.Stopped => $"{NameOf(n.country)} ordusunu uçakların vurdu, {n.what} birlikten {n.more} kaldı",
+                NewsKind.Fled => $"{where} düşerken {n.what} uçak {GameText.To(d.provinces[Mathf.Max(0, n.more)].name)} geçti",
+                NewsKind.Project => n.country == Me ? $"{where} · {ProjectText.Name((Project)n.what)} tamam" : $"{NameOf(n.country)} uzay üssü kuruyor",
+                NewsKind.Razed => $"{where} ile {ProjectText.Name((Project)n.what).ToLowerInvariant()} gitti",
                 _ => $"{ResearchText.Name((Tech)n.what)} araştırıldı"
             };
             var tile = new Button(() => { if (n != null && n.province >= 0) mapCamera.LookAt(at, 7); });
@@ -438,8 +470,8 @@ namespace Game
             tile.Add(picture);
             var words = UiParts.Text(tile, text, "away-words");
             words.enableRichText = false;
-            words.EnableInClassList("away-words--good", kind == NewsKind.Taken && n != null);
-            words.EnableInClassList("away-words--bad", kind == NewsKind.Raid || kind == NewsKind.Lost);
+            words.EnableInClassList("away-words--good", kind is NewsKind.Taken or NewsKind.Stopped && n != null || kind == NewsKind.Project && n.country == Me);
+            words.EnableInClassList("away-words--bad", kind is NewsKind.Raid or NewsKind.Lost or NewsKind.Wrecked or NewsKind.Blockade or NewsKind.Revolt or NewsKind.Incited or NewsKind.Razed || kind == NewsKind.Project && n.country != Me);
             box.Add(tile);
         }
     }

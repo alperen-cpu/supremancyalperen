@@ -12,7 +12,7 @@ Unity ile yapılan bir hobi projesi. Önce iPhone ve iPad, sonra Android. Geliş
 
 ## Oyunda neler var
 
-- **10 oynanabilir ülke, 184 eyalet:** Türkiye, Rusya, Ukrayna, Almanya, Fransa, İngiltere, İtalya, Mısır, İran ve Suudi Arabistan.
+- **11 oynanabilir ülke, 209 eyalet:** Türkiye, Rusya, Ukrayna, Almanya, Fransa, İngiltere, İtalya, Mısır, İran, Suudi Arabistan ve Cezayir.
 - **Gerçek arazi:** dağlar, ormanlar, çöller, derinliğe göre renklenen deniz, gece ve gündüz.
 - **Kara, hava, deniz:** piyade, tank, top, hava savunması, uçak ve savaş gemisi.
 - **Ekonomi:** para, çelik, petrol ve insan gücü; altı çeşit bina.

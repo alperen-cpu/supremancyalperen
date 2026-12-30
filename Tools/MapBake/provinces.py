@@ -59,13 +59,18 @@ C = [
 ("GEO","Gürcistan","#9E9A82",0,43.6,42.1,.55,[("Tiflis",44.8,41.7)]),
 ("ARM","Ermenistan","#A79C84",0,44.9,40.3,.35,[("Erivan",44.5,40.2)]),
 ("AZE","Azerbaycan","#9C987E",0,47.9,40.4,.6,[("Bakü",49.4,40.4)]),
+# Kuzey Afrika
+("DZA","Cezayir","#8A9A3C",1,2.6,28.6,1.8,[("Cezayir",3.06,36.75),("Oran",-0.64,35.7),("Konstantin",6.6,36.3),("Biskra",5.7,34.85),("Gardaya",3.7,32.5),("Varkla",7.2,31.0),("Beşar",-1.6,31.0),("Adrar",-0.3,27.0),("Tamanrasset",5.5,23.0,6.0,24.5)]),
+("MAR","Fas","#A3957A",0,-6.3,32.2,.9,[("Rabat",-6.8,34.0),("Kazablanka",-7.6,33.2),("Fes",-4.9,33.9),("Vecde",-2.2,34.0),("Marakeş",-8.0,31.6),("Agadir",-9.4,30.2,-8.2,29.6)]),
+("TUN","Tunus","#A69C80",0,9.4,34.4,.55,[("Tunus",9.9,36.7),("Safakes",10.2,34.8),("Gabes",9.7,33.2)]),
+("LBY","Libya","#9D9779",0,17.6,27.6,1.6,[("Trablus",13.1,32.6),("Misrata",15.0,31.6),("Sirte",17.0,30.4),("Bingazi",20.3,31.6),("Tobruk",23.6,31.4),("Sebha",14.4,27.0),("Kufra",22.5,25.5)]),
 ]
 # Eyalet merkezi alan ağırlıklı hesaplanan ülkeler
-CENTROID = {"EGY","IRN","SAU","SYR","IRQ","OMN","YEM"}
+CENTROID = {"EGY","IRN","SAU","SYR","IRQ","OMN","YEM","DZA","MAR","TUN","LBY"}
 # Oyunda tek parça sayılan bölgeler
 MERGE = {"CYN":"CYP","ESB":"CYP","WSB":"CYP","SMR":"ITA","VAT":"ITA","MCO":"FRA","AND":"ESP","LIE":"CHE","GIB":"ESP","IMN":"GBR","JEY":"FRA","GGY":"FRA","ALD":"FIN","KOS":"KOS"}
 # Eyalet uzmanlıkları; listede olmayanlar asker yetiştirir
-OIL = set("""Diyarbakır|Samara|Perm|Komi|Mahaçkale|Harkiv|Hannover|Bordeaux|Inverness|Palermo|Hurgada|Matruh|Ahvaz|Şiraz|Kirmanşah|Dammam|Riyad
+OIL = set("""Diyarbakır|Samara|Perm|Komi|Mahaçkale|Harkiv|Hannover|Bordeaux|Inverness|Palermo|Hurgada|Matruh|Varkla|Gardaya|Sirte|Sebha|Kufra|Ahvaz|Şiraz|Kirmanşah|Dammam|Riyad
 Musul|Basra|Kuveyt|Doha|Manama|Abu Dabi|Maskat|Mukalla|Deyrizor|Bakü|Bergen|Trondheim|Bükreş|Zagreb|Aarhus|Amsterdam|Tiran""".replace("\n", "|").split("|"))
-STEEL = set("""Adana|Samsun|İzmir|Volgograd|Murmansk|Smolensk|Arhangelsk|Kaliningrad|Dnipro|Donetsk|Köln|Leipzig|Hamburg|Lille|Strazburg|Marsilya|Birmingham|Manchester|Torino|Milano|Bari|İskenderiye|Asvan|İsfahan|Bender Abbas|Kirman|Cidde|Arar
+STEEL = set("""Adana|Samsun|İzmir|Volgograd|Murmansk|Smolensk|Arhangelsk|Kaliningrad|Dnipro|Donetsk|Köln|Leipzig|Hamburg|Lille|Strazburg|Marsilya|Birmingham|Manchester|Torino|Milano|Bari|İskenderiye|Asvan|Konstantin|Oran|Kazablanka|Marakeş|İsfahan|Bender Abbas|Kirman|Cidde|Arar
 Bilbao|La Coruña|Porto|Brüksel|Lüksemburg|Viyana|Luleå|Göteborg|Oulu|Krakov|Wrocław|Brno|Bratislava|Debrecen|Temeşvar|Varna|Belgrad|Podgorica|Saraybosna|Ljubljana|Üsküp|Selanik|Gomel|Galway|Halep|Ramadi|Tel Aviv|Tiflis|Aden|Salala|Tallinn""".replace("\n", "|").split("|"))

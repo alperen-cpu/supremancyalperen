@@ -319,6 +319,10 @@ def fort():
     cyl(OLIVE, -.1, .08, .88, .07, .05, n=16); rod(DARK, (.6, .3, .6), (.6, .3, 1.3), .006)
     sandbags([(-1.3, -.55), (-1.0, -.95), (-.35, -1.05)], 4); sandbags([(.35, -1.05), (1.0, -.95), (1.3, -.55)], 4); sandbags([(-.75, .25), (-.4, .4)], 2)
     hedgehog(-1.35, .15, .2, .3); hedgehog(1.4, .1, .2, 1.2); hedgehog(0, -1.12, .13, .7)
+def head(hx, hz):   # kask; live.py ülkelere göre değiştirir
+    loft(CLOTH, [(hz+.0, .125, .108, hx-.012, 0), (hz+.04, .13, .112, hx-.01, 0), (hz+.09, .118, .102, hx-.01, 0), (hz+.13, .085, .075, hx-.012, 0), (hz+.15, .03, .03, hx-.012, 0)], axis="z")
+    box(GLASS, hx+.082, 0, hz+.0, .035, .12, .038, .012); box(DARK, hx+.122, 0, hz+.055, .035, .04, .04, .006)
+    for s in (-1, 1): box(DARK, hx, s*.095, hz-.055, .06, .03, .08, .012)
 def man(pelvis, legs, lean=.12, aim=0., drop=0.):
     """Yüzü +x'e dönük asker. legs: (diz, ayak) ×2; aim: silahın eğimi; drop: silahın omuzdan ne kadar aşağıda durduğu."""
     px, pz = pelvis; X = lambda h: px+lean*h/.55
@@ -336,9 +340,7 @@ def man(pelvis, legs, lean=.12, aim=0., drop=0.):
     for s in (-1, 1): box(VEST, px, s*.18, pz-.05, .13, .05, .15, .015)
     box(VEST, X(.3)-.2, 0, pz+.13, .15, .28, .4, .05); box(VEST, X(.3)-.29, 0, pz+.17, .06, .2, .22, .03); rod(SAND, (X(.3)-.2, -.17, pz+.57), (X(.3)-.2, .17, pz+.57), .05)
     hx, hz = X(.62)+.05, pz+.77; rod(SKIN, (X(.6), 0, pz+.58), (hx-.01, 0, hz-.04), .052); ball(SKIN, hx+.008, 0, hz, .09, (1.02, .82, 1.15)); ball(CLOTH, hx-.005, 0, hz-.085, .08, (1.05, .95, .55))
-    o = loft(CLOTH, [(hz+.0, .125, .108, hx-.012, 0), (hz+.04, .13, .112, hx-.01, 0), (hz+.09, .118, .102, hx-.01, 0), (hz+.13, .085, .075, hx-.012, 0), (hz+.15, .03, .03, hx-.012, 0)], axis="z")
-    box(GLASS, hx+.082, 0, hz+.0, .035, .12, .038, .012); box(DARK, hx+.122, 0, hz+.055, .035, .04, .04, .006)
-    for s in (-1, 1): box(DARK, hx, s*.095, hz-.055, .06, .03, .08, .012)
+    head(hx, hz)
     sx, sz = X(.5), pz+.52; gz = sz+.05-drop; ca, sa = math.cos(aim), math.sin(aim); at = lambda d, y=0, u=0: (sx+.12+d*ca-u*sa, -.07+y, gz+d*sa+u*ca)
     g, h = at(.14, 0, -.05), at(.42, .01, -.02)
     limb(CLOTH, [(sx, -.19, sz-.02), (sx+.03, -.3, sz-.27-drop*.3), g], [.07, .052, .038]); limb(CLOTH, [(sx, .19, sz-.02), (sx+.2, .17, sz-.24-drop*.3), h], [.07, .052, .038])

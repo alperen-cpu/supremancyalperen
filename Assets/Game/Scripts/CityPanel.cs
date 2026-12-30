@@ -29,7 +29,7 @@ namespace Game
             StripBuilder.Smooth(StripBuilder.Subdivide(new float[] { 448, -10, 448, 90, 454, 200, 447, 310, 452, 410 }, 20), 12)
         };
         static readonly float[] Shore = StripBuilder.Smooth(StripBuilder.Subdivide(new float[] { 470, 404, 486, 378, 520, 368, 560, 356, 610, 340, 684, 337 }, 14), 5);
-        static readonly Color Gold = GeneralText.Hex(0xffd05e), Pale = GeneralText.Hex(0xcfc9b4), Missing = GeneralText.Hex(0xff7a5c), Ink = GeneralText.Hex(0x2a1d05), Lit = GeneralText.Hex(0xffd668), Green = GeneralText.Hex(0xb4dd77);
+        static readonly Color Gold = GeneralText.Hex(0xffd05e), Pale = GeneralText.Hex(0xcfc9b4), Missing = GeneralText.Hex(0xff7a5c), Ink = GeneralText.Hex(0x2a1d05), Lit = GeneralText.Hex(0xffd668), Green = GeneralText.Hex(0xb4dd77), Hurt = GeneralText.Hex(0xff7a5c);
 
         readonly VisualElement root, box, sheet, face, scene, strip, well, screenBox, top;
         readonly Button buildingTab, troopTab, action, planes, close;
@@ -271,12 +271,20 @@ namespace Game
                 double amount = World.YieldOf(province, (Rules.Resource)r);
                 if (amount <= 0) continue;
                 string text = "+" + GameText.Number(amount);
-                pen.Text(text, edge, 46, 21, Green, 1);
+                bool hurt = World.BlockaderOf(province) >= 0 || World.DamageOf(province) > 0 && World.SpecialtyOf(province) == (Rules.Resource)r;
+                pen.Text(text, edge, 46, 21, hurt ? Hurt : Green, 1);
                 edge -= 12.5f * text.Length + 20;
                 pen.Picture(art.Of((Rules.Resource)r), edge, 46, 34);
                 edge -= 24;
             }
             pen.Text(p.name, 102, 34, Mathf.Min(31, (edge - 108) / (p.name.Length * .56f)), ResearchPen.Plain, -1);
+            string people = World.InRevolt(province) ? $"İsyan var, {World.RebelsOf(province)} isyancı" : World.InciterOf(province) >= 0 && World.RevoltLeft(province) >= 0 ? $"{data.countries[World.InciterOf(province)].name} kışkırtıyor, {Balance.CalmGarrison} asker gönder" : World.UnrestOf(province) < Balance.Restless / 2 ? "" : World.RevoltLeft(province) >= 0 ? $"Huzursuz, {Balance.CalmGarrison} asker gönder" : "Halk sakinleşiyor";
+            if (people.Length > 0)
+            {
+                pen.Whole(art.City("isyan-yuz"), 112, 61, .115f);
+                pen.Text(people, 130, 62, 18, World.InRevolt(province) || World.RevoltLeft(province) >= 0 ? Hurt : Green, -1);
+                return;
+            }
             if (!World.IsOccupied(province))
             {
                 pen.Text(data.countries[owner].name, 102, 62, 18, GeneralText.Hex(0xa9ab9d), -1);
@@ -408,7 +416,7 @@ namespace Game
             switch (b)
             {
                 case Building.Industry:
-                    double now = World.YieldOf(province, Rules.Resource.Money), oil = World.IsOil(province) ? Balance.OilMoney : 0;
+                    double now = World.YieldOf(province, Rules.Resource.Money), oil = World.IsOil(province) ? Balance.OilMoney * (World.BlockaderOf(province) >= 0 ? Balance.BlockadeYield : 1) : 0;
                     double next = oil + (now - oil) * (1 + Balance.IndustryBonus * (level + 1)) / (1 + Balance.IndustryBonus * level);
                     return ($"{GameText.Number(now)} → {GameText.Number(next)}", "para, her saat");
                 case Building.Barracks: return level > 0 ? (faster, "asker yetişir") : ("Piyade", "ve hava savunması yetişir");

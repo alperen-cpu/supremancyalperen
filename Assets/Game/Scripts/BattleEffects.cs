@@ -208,6 +208,20 @@ namespace Game
             Emit(smoke, at + new Vector2(Range(8), 30) * (k * Point), new Vector2(Random.Range(6, 18), Random.Range(28, 46)), Random.Range(80, 120) * k, Random.Range(2.4f, 3.6f), color);
         }
 
+        static ParticleSystem.Particle[] moved = new ParticleSystem.Particle[600];
+
+        /// <summary>The map has been turned: what is in the air stays over its place.</summary>
+        public void Turn(Spin spin)
+        {
+            foreach (var s in new[] { smoke, dirt, glow, ball, fire, sparks, tracers, water, columns, rings })
+            {
+                if (!s || s.particleCount == 0) continue;
+                int count = s.GetParticles(moved);
+                for (int i = 0; i < count; i++) moved[i].position = spin.Of(moved[i].position);
+                s.SetParticles(moved, count);
+            }
+        }
+
         public void Clear()
         {
             foreach (var s in new[] { smoke, dirt, glow, ball, fire, sparks, tracers, water, columns, rings }) if (s) s.Clear();

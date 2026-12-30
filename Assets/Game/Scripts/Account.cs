@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Game
 {
     /// <summary>
-    /// The player's account and the copies of their matches in the cloud. Guests have none: until someone signs in nothing leaves the device.
+    /// The player's account and the copies of their matches in the cloud. Guests have none: until someone signs in no save leaves the device. Summaries of matches are another matter, see <see cref="MatchReports"/>.
     /// </summary>
     public static class Account
     {
@@ -75,7 +75,10 @@ namespace Game
         static readonly Notes[] notes = new Notes[SaveFile.Slots];
         static readonly PlayerFile[] files = new PlayerFile[SaveFile.Slots];
         static readonly CloudSync[] syncs = new CloudSync[SaveFile.Slots];
+        const int MostRounds = 3;
         static bool busy;
+        /// <summary>Asked for while one was running, which may have looked before the other device wrote.</summary>
+        static bool again;
 
         /// <summary>Whether this version of the game can go on with a match.</summary>
         public static Func<byte[], bool> CanRead { get; set; } = _ => false;
@@ -87,6 +90,8 @@ namespace Game
         public static string Pass => Now == State.SignedIn ? AuthenticationService.Instance.AccessToken : null;
         /// <summary>What went wrong last, or null.</summary>
         public static string Problem { get; private set; }
+        /// <summary>The saves are being compared right now.</summary>
+        public static bool Busy => busy;
         /// <summary>When the cloud last held the same match as this device.</summary>
         public static DateTime? Safe { get; private set; }
         /// <summary>The cloud's match while the player has to choose between two, or null.</summary>
@@ -102,7 +107,7 @@ namespace Game
             Problem = null;
             Safe = null;
             Other = null;
-            busy = false;
+            busy = again = false;
             for (int i = 0; i < SaveFile.Slots; i++)
                 syncs[i] = new CloudSync(files[i] = new PlayerFile(i), notes[i] = new Notes(i), data => CanRead(data));
         }
@@ -156,7 +161,22 @@ namespace Game
         /// <summary>Brings the saves here and in the cloud in line. Waits for the player while <see cref="Other"/> is set.</summary>
         public static async Task Sync(ISaves saves)
         {
-            if (Now != State.SignedIn || busy || Other != null) return;
+            if (Now != State.SignedIn || Other != null) return;
+            if (busy)
+            {
+                again = true;
+                return;
+            }
+            for (int round = 0; round < MostRounds; round++)
+            {
+                again = false;
+                await Compare(saves);
+                if (!again || Now != State.SignedIn || Other != null || busy) return;
+            }
+        }
+
+        static async Task Compare(ISaves saves)
+        {
             busy = true;
             string problem = null;
             try
@@ -169,7 +189,7 @@ namespace Game
                     {
                         case SyncOutcome.Restore:
                             // Saved again meanwhile: the next round sees a match that went on, and asks.
-                            if (saves.Take(slot, local, sync.Cloud)) sync.Take();
+                            if (saves.Take(slot, local, sync.Cloud)) sync.Take(); else again = true;
                             break;
                         case SyncOutcome.Removed:
                             if (saves.Remove(slot, local)) sync.Gone();

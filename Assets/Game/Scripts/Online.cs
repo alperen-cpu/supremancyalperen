@@ -27,11 +27,14 @@ namespace Game
             get
             {
 #if UNITY_EDITOR
-                if (UnityEditor.SessionState.GetInt("arkadas.sunucu", 0) != 0) return "ws://127.0.0.1:5210/ws";
+                if (Local) return "ws://127.0.0.1:5210/ws";
 #endif
                 return PlayerPrefs.GetString(ServerKey, Home);
             }
         }
+#if UNITY_EDITOR
+        public static bool Local => UnityEditor.SessionState.GetInt("arkadas.sunucu", 0) != 0;
+#endif
         const float LongestWait = 15;
 
         static readonly ConcurrentQueue<(int line, string text)> heard = new ConcurrentQueue<(int, string)>();

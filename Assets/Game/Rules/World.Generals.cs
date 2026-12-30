@@ -41,6 +41,8 @@ namespace Game.Rules
     {
         readonly List<General> generals = new List<General>();
         int seed;
+        /// <summary>Tells this match from others.</summary>
+        internal int Number => seed;
 
         public event Action<General> GeneralChosen;
         /// <summary>Leads another army now, or none any more.</summary>

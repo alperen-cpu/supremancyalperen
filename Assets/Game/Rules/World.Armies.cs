@@ -160,8 +160,8 @@ namespace Game.Rules
 
         public bool AtWar(int a, int b) => a != b && relations[a, b] == Relation.War;
 
-        /// <summary>A country is an open book to itself, its allies and those at war with it; to everyone else it stays in the dark.</summary>
-        public bool Knows(int viewer, int country) => viewer == country || relations[viewer, country] != Relation.Peace;
+        /// <summary>A country is an open book to itself, its allies and those at war with it; to everyone else it stays in the dark, unless they have a satellite.</summary>
+        public bool Knows(int viewer, int country) => viewer == country || relations[viewer, country] != Relation.Peace || Launched(viewer);
 
         /// <summary>Armies of known countries, and whoever is fighting one of those.</summary>
         public bool Sees(int viewer, Army a)
@@ -504,7 +504,11 @@ namespace Game.Rules
         double[] FireOn(Battle battle, Army target, int fort = -1)
         {
             var damage = new double[Balance.UnitCount];
-            double cover = CoverOf(target, fort);
+            bool storming = IsAttacking(target);
+            int crowd = 0;
+            foreach (var friend in battle.armies)
+                if (IsAttacking(friend) == storming && !AtWar(friend.Owner, target.Owner)) crowd += friend.Size;
+            double cover = CoverOf(target, fort) * Balance.Pressed(crowd);
             foreach (var from in battle.armies)
             {
                 if (!AtWar(from.Owner, target.Owner)) continue;
@@ -610,7 +614,7 @@ namespace Game.Rules
         double HitPoints(Army a, int u)
         {
             double full = a.count[u] * Balance.HitPoints((Unit)u);
-            bool resting = a.IsFleet ? InHarbour(a) : !a.OnRoad && a.Battle == null && owner[a.From] == a.Owner;
+            bool resting = a.IsFleet ? InHarbour(a) : !a.OnRoad && a.Battle == null && owner[a.From] == a.Owner && rebels[a.From] <= 0;
             return resting ? Math.Min(full, a.hp[u] + full * Healing(a) * (Time - a.since) / Hour) : a.hp[u];
         }
 
@@ -672,7 +676,8 @@ namespace Game.Rules
             a.Battle = null;
             a.alive = false;
             a.stamp++;
-            if (a.IsFleet) fleets.Remove(a); else armies.Remove(a);
+            if (!a.IsFleet) armies.Remove(a);
+            else if (fleets.Remove(a)) WatchHarbours();
         }
     }
 }

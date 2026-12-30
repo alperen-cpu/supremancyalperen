@@ -106,6 +106,10 @@ namespace Game
 
         public static Icon ScoreIcon(World w) => w.Scenario == Scenario.Oil ? Icon.Oil : w.Scenario == Scenario.LastStand ? Icon.Fort : Icon.Crown;
 
+        /// <summary>What a country has towards victory. A match that has been won only goes on for land.</summary>
+        public static int Points(World w, int country) => w.Endless ? w.CountProvinces(country) : w.PointsOf(country);
+        public static string Unit(World w) => w.HasProjects && !w.Endless ? "puan" : "eyalet";
+
         /// <summary>The number at the top of the screen.</summary>
         /// <param name="pending">Provinces whose flag is still on its way up.</param>
         public static string Score(World w, int me, int pending) => w.Scenario switch
@@ -114,7 +118,7 @@ namespace Game
             Scenario.Oil => $"{w.OilOf(me)}/{Balance.OilGoal}",
             Scenario.LastStand => $"{w.CapitalsLeft}/4 başkent",
             Scenario.GreatWar => $"{Alive(w)} ülke kaldı",
-            _ => $"{w.CountProvinces(me) - pending}/{(w.Endless ? w.ProvinceCount : Balance.VictoryProvinces)}"
+            _ => $"{Points(w, me) - pending}/{(w.Endless ? w.ProvinceCount : Balance.VictoryProvinces)}"
         };
 
         /// <summary>How the match is won, for the ranking.</summary>
@@ -127,7 +131,7 @@ namespace Game
                 Scenario.Oil => $"{Balance.OilGoal} petrol şehrini bir gün tutan kazanır · Bitişe {left}",
                 Scenario.LastStand => $"{Balance.StrongholdsNeeded} başkent ayakta kalmalı · Bitişe {left}",
                 Scenario.GreatWar => $"Başkenti düşen elenir · Bitişe {left}",
-                _ => $"{Balance.VictoryProvinces} eyalet kazandırır · Bitişe {left}"
+                _ => $"{Balance.VictoryProvinces} puan kazandırır: eyalet 1, büyük proje {Balance.ProjectPoints} · Bitişe {left}"
             };
         }
 
@@ -136,6 +140,7 @@ namespace Game
             Scenario.Blocs => "Son gün, büyük blok kazanacak",
             Scenario.Oil => "Son gün, en çok petrol şehri olan kazanacak",
             Scenario.LastStand => $"Son gün, {Balance.StrongholdsNeeded} başkent ayakta kalmalı",
+            Scenario.Free => "Son gün, en çok puanı olan kazanacak",
             _ => "Son gün, en büyük ülke kazanacak"
         };
 
@@ -155,7 +160,7 @@ namespace Game
                 case Scenario.GreatWar:
                     return Alive(w) == 1 ? $"{name(winner)} ayakta kalan tek ülke" : $"{name(winner)} süre dolunca en büyük ülkeydi";
                 default:
-                    return name(winner) + (w.CountProvinces(winner) >= Balance.VictoryProvinces ? $" {Balance.VictoryProvinces} eyalete ulaştı" : " süre dolunca en büyük ülkeydi");
+                    return name(winner) + (w.PointsOf(winner) >= Balance.VictoryProvinces ? $" {Balance.VictoryProvinces} puana ulaştı" : " süre dolunca en çok puana sahipti");
             }
         }
 
@@ -163,7 +168,7 @@ namespace Game
         public static (float part, string text) Rank(World w, int country, int goal) => w.Scenario switch
         {
             Scenario.Oil => ((float)w.OilOf(country) / Balance.OilGoal, $"{w.OilOf(country)}/{Balance.OilGoal}"),
-            Scenario.Free => ((float)w.CountProvinces(country) / goal, w.CountProvinces(country).ToString()),
+            Scenario.Free => ((float)Points(w, country) / goal, Points(w, country).ToString()),
             _ => (w.CountProvinces(country) / 50f, w.CountProvinces(country).ToString())
         };
     }

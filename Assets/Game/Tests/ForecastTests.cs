@@ -17,7 +17,7 @@ namespace Game.Tests
             specs[2].infantry = enemies;
             specs[2].tanks = enemyTanks;
             specs[3].infantry = behind;
-            var w = new World(2, specs);
+            var w = new World(2, specs).Endowed();
             w.SetRelation(0, 1, Relation.War);
             return w;
         }
@@ -45,6 +45,47 @@ namespace Game.Tests
             Assert.AreEqual(0, w.Battles.Count);
             Assert.AreEqual(f.Best, Units(w, 0));
             Assert.AreEqual(f.Outlook == Outlook.Lose ? 1 : 0, w.OwnerOf(target));
+        }
+
+        // Hedef 2; yardımcılar 3'te, 300 km ötede: hedefe piyadeyle 5 saat, bizim ordu da 5 saat.
+        [Test]
+        public void WarnsOfEnemiesWhoCanBeThereFirst()
+        {
+            var w = New(0, 0, 1, 0, 12, 6);
+            w.Foresee(0, At(w, 0, 0), 2, null, out var plain);
+            Assert.AreEqual(0, plain.Late);
+            Assert.AreEqual(plain.Outlook, plain.LateOutlook);
+            Assert.AreEqual(CommandResult.Ok, w.Foresee(0, At(w, 0, 0), 2, null, out var f, true));
+            Assert.AreEqual(Outlook.Win, f.Outlook);
+            Assert.AreEqual(12, f.Late);
+            Assert.AreEqual(Outlook.Lose, f.LateOutlook);
+            Assert.AreEqual((plain.Best, plain.Worst, plain.Seconds), (f.Best, f.Worst, f.Seconds));
+            // They do come, and it ends as foretold.
+            w.Move(0, At(w, 0, 0), 2, null, out _);
+            w.Move(1, At(w, 3, 1), 2, null, out _);
+            w.Advance(World.Day * 4);
+            Assert.AreEqual(0, Units(w, 0));
+        }
+
+        [Test]
+        public void SomeEnemiesAreNoDanger()
+        {
+            // Just as far away as the army itself: too late.
+            var w = New(6, 0, 1, 0, 12);
+            w.Foresee(0, At(w, 1, 0), 2, null, out var far, true);
+            Assert.AreEqual(0, far.Late);
+            // On the way to a province behind: already reckoned with.
+            w = New(0, 0, 12, 0, 1, 6);
+            w.Foresee(0, At(w, 0, 0), 3, null, out var behind, true);
+            Assert.AreEqual(0, behind.Late);
+            // Going home, nobody warns.
+            w = New(6, 0, 12, 0);
+            w.Foresee(0, At(w, 1, 0), 0, null, out var home, true);
+            Assert.AreEqual(0, home.Late);
+            // Few enough to be beaten.
+            w = New(0, 0, 1, 0, 1, 12);
+            w.Foresee(0, At(w, 0, 0), 2, null, out var few, true);
+            Assert.AreEqual((1, Outlook.Win), (few.Late, few.LateOutlook));
         }
 
         [Test]

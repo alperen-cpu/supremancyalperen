@@ -244,11 +244,11 @@ namespace Game
         /// <summary>The army and its goal, and this province, away from the edges.</summary>
         void Frame(int also = -1)
         {
-            Vector2 a = map.HandleOf(army), min = a, max = a;
-            void Add(Vector2 p) => (min, max) = (Vector2.Min(min, p), Vector2.Max(max, p));
+            Vector2 a = MapTurn.In(map.HandleOf(army)), min = a, max = a;
+            void Add(Vector2 p) => (min, max) = (Vector2.Min(min, MapTurn.In(p)), Vector2.Max(max, MapTurn.In(p)));
             if (also >= 0) Add(map.PointOf(also)); else if (step != Step.Give) Add(map.PointOf(target));
             var half = (max - min) / 2;
-            Glide((min + max) / 2, Mathf.Max(6, half.y / .5f, half.x / (.5f * cam.aspect)));
+            Glide(MapTurn.Out((min + max) / 2), Mathf.Max(6, half.y / .5f, half.x / (.5f * cam.aspect)));
         }
 
         void Glide(Vector2 point, float zoom)

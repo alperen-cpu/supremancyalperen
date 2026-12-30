@@ -16,7 +16,7 @@ namespace Game
             for (int c = 0; c < data.countries.Length; c++) if (w.Plan?.Active[c] ?? data.countries[c].playable) order.Add(c);
             // Teams stand together, the player's first.
             int Group(int c) => w.Fixed(c, session.Player) || c == session.Player ? w.SameTeam(c, session.Player) ? 0 : 1 : 0;
-            int Points(int c) => w.OilOf(c) * 1000 + w.CountProvinces(c);
+            int Points(int c) => w.OilOf(c) * 1000 + ScenarioText.Points(w, c);
             order.Sort((a, b) => Group(a) != Group(b) ? Group(a).CompareTo(Group(b)) : Points(b) != Points(a) ? Points(b).CompareTo(Points(a)) : a.CompareTo(b));
             foreach (int c in order)
             {

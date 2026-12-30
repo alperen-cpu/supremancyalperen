@@ -7,9 +7,11 @@ using Game.Rules;
 namespace Game.Server;
 
 /// <summary>Knows all people, rooms and open connections. One lock guards everything; work under it takes milliseconds.</summary>
-sealed class Hub(MatchMap map, Store store, Limits limits, Passport passport, ILogger<Hub> log) : BackgroundService
+sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, ILogger<Hub> log) : BackgroundService
 {
     readonly object gate = new();
+    /// <summary>The one new matches are played on.</summary>
+    readonly MatchMap map = maps.New;
     readonly PersonsFile persons = store.LoadPersons();
     readonly List<Room> rooms = [];
     readonly List<Line> lines = [];
@@ -17,7 +19,7 @@ sealed class Hub(MatchMap map, Store store, Limits limits, Passport passport, IL
     /// <summary>Numbers of those who may not come in any more.</summary>
     HashSet<int> banned = store.LoadBanned();
     /// <summary>Newcomers of today from every address, and complaints of today by every person.</summary>
-    readonly Dictionary<string, int> newcomers = [];
+    readonly Dictionary<string, int> newcomers = [], summaries = [];
     readonly Dictionary<int, HashSet<(int, int)>> complaints = [];
     /// <summary>How much every person has said lately. By person, so that a new connection does not help.</summary>
     readonly Dictionary<int, Talk> talks = [];
@@ -31,7 +33,7 @@ sealed class Hub(MatchMap map, Store store, Limits limits, Passport passport, IL
     {
         lock (gate)
         {
-            foreach (var room in store.LoadRooms(map, limits, log)) Keep(room);
+            foreach (var room in store.LoadRooms(maps, limits, log)) Keep(room);
             log.LogInformation("{rooms} oda açıldı", rooms.Count);
             foreach (var p in persons.persons)
             {
@@ -107,6 +109,33 @@ sealed class Hub(MatchMap map, Store store, Limits limits, Passport passport, IL
             foreach (var l in lines) if (l.Match == room && l.Person.id == seat?.id) l.Send(Wire.Refused, new RefusedData { room = room.File.id, kind = command.kind, result = (int)result });
         }
         room.Refused.Clear();
+        if (room.File.state == RoomState.Over) Remember(room);
+    }
+
+    /// <summary>Keeps what the match teaches about how fair the game is. No names and no numbers of people.</summary>
+    void Remember(Room room)
+    {
+        var file = room.File;
+        var report = MatchReport.Of(room.Match.World, maps[room.Map], room.Map, c => file.seats.Exists(s => s.country == c), (Difficulty)file.level, file.open ? ReportSource.Open : ReportSource.Friends, file.quick, "");
+        if (report == null) return;
+        foreach (var c in report.countries) c.left = file.seats.Exists(s => s.country == c.country && s.standIn);
+        store.Remember(report);
+    }
+
+    /// <summary>A phone tells of a match against computers. Nobody asks who it is.</summary>
+    void Hear(Line line, MatchReport report)
+    {
+        summaries.TryGetValue(line.Address, out int today);
+        // Only the server knows about matches among people.
+        report.source = (int)ReportSource.Device;
+        if (today >= limits.SummariesPerAddress || !report.IsSound())
+        {
+            line.Cut();
+            return;
+        }
+        summaries[line.Address] = today + 1;
+        store.Remember(report);
+        line.Send(Wire.Kept, new RoomData());
     }
 
     /// <summary>Everybody gets a view of their own.</summary>
@@ -161,6 +190,7 @@ sealed class Hub(MatchMap map, Store store, Limits limits, Passport passport, IL
         {
             today = now.Date;
             newcomers.Clear();
+            summaries.Clear();
             complaints.Clear();
         }
         foreach (var (id, t) in talks) if (now - t.last > TimeSpan.FromMinutes(10) && now > t.until) talks.Remove(id);
@@ -265,6 +295,11 @@ sealed class Hub(MatchMap map, Store store, Limits limits, Passport passport, IL
         if (word == Wire.Hello)
         {
             Greet(line, Read<HelloData>());
+            return;
+        }
+        if (word == Wire.Summary)
+        {
+            Hear(line, Read<MatchReport>());
             return;
         }
         if (line.Person == null) return;
@@ -394,13 +429,13 @@ sealed class Hub(MatchMap map, Store store, Limits limits, Passport passport, IL
     {
         var card = new CardData
         {
-            room = room.File.id, state = (int)room.File.state, country = seat.country, winner = room.File.winner, code = room.File.code, quick = room.File.quick, scenario = room.File.scenario,
+            room = room.File.id, state = (int)room.File.state, country = seat.country, winner = room.File.winner, code = room.File.code, quick = room.File.quick, scenario = room.File.scenario, map = room.Map,
             unread = room.Unread(seat, PersonOf(seat.id)), others = [.. room.File.seats.FindAll(s => s != seat).ConvertAll(s => NameOf(s.id, PersonOf(seat.id)))]
         };
         if (room.Match == null) return card;
         var w = room.Match.World;
         card.time = w.Time;
-        card.provinces = w.Plan?.Goal > 0 ? w.CountTeam(seat.country) : w.CountProvinces(seat.country);
+        card.provinces = w.Plan?.Goal > 0 ? w.CountTeam(seat.country) : w.PointsOf(seat.country);
         card.owners = new int[w.ProvinceCount];
         for (int p = 0; p < card.owners.Length; p++) card.owners[p] = w.OwnerOf(p);
         if (room.Raid(seat.country) is { } raid) (card.raid, card.raidAt, card.raidBy, card.raidSize) = (raid.seconds, raid.province, raid.country, raid.what);
@@ -649,7 +684,7 @@ sealed class Hub(MatchMap map, Store store, Limits limits, Passport passport, IL
         line.Lens = room.Look(seat.country, out string view);
         line.Send(Wire.Opened, new OpenedData
         {
-            room = room.File.id, country = seat.country, quick = room.File.quick, open = room.File.open, scenario = room.File.scenario, seats = SeatsOf(room, line.Person), lines = room.LinesFor(line.Person), unread = unread,
+            room = room.File.id, country = seat.country, quick = room.File.quick, open = room.File.open, scenario = room.File.scenario, map = room.Map, seats = SeatsOf(room, line.Person), lines = room.LinesFor(line.Person), unread = unread,
             view = view, goesOn = wish.goesOn, wasAway = away != null, away = away
         });
     }
@@ -696,7 +731,7 @@ sealed class Hub(MatchMap map, Store store, Limits limits, Passport passport, IL
         // Among strangers only pictures.
         say.text = room.File.open ? "" : Clean(say.text, Wire.TextLength);
         if (!Enum.IsDefined((Sign)say.sign)) say.sign = 0;
-        if (say.province < 0 || say.province >= map.provinces.Length) say.province = -1;
+        if (say.province < 0 || say.province >= maps[room.Map].provinces.Length) say.province = -1;
         if (say.text.Length == 0 && say.sign == 0 && say.province < 0) return;
         double silent = Hush(line.Person.id);
         if (silent > 0)

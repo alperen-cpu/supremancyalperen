@@ -118,14 +118,14 @@ namespace Game.Tests
             var w = New();
             Assert.AreEqual(CommandResult.NotYours, w.Build(0, 3, Building.Fort));
             Assert.AreEqual(CommandResult.Ok, w.Build(0, 0, Building.Airbase));
-            Assert.AreEqual(CommandResult.Ok, w.Build(0, 1, Building.Airbase));
-            Assert.AreEqual(CommandResult.Ok, w.Build(0, 2, Building.Airbase));
+            Assert.AreEqual(CommandResult.Ok, w.Build(0, 1, Building.Barracks));
+            Assert.AreEqual(CommandResult.Ok, w.Build(0, 2, Building.Industry));
             Assert.AreEqual(0, w.StockOf(0, Resource.Steel), 1e-6);
             w.Advance(World.Hour);
             Assert.AreEqual(CommandResult.Busy, w.Build(0, 0, Building.Fort));
             w = New();
             w.Build(0, 0, Building.Airbase);
-            w.Build(0, 1, Building.Airbase);
+            w.Build(0, 1, Building.Barracks);
             w.Build(0, 2, Building.Factory);
             Assert.IsFalse(w.CanAfford(0, Balance.Of(Building.Fort, 1)));
             for (int r = 0; r < Balance.ResourceCount; r++) Assert.GreaterOrEqual(w.StockOf(0, (Resource)r), 0);

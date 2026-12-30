@@ -83,6 +83,7 @@ namespace Game
                 // From close up the jets and their bombs are heard one by one.
                 if (map.Sees(f) && !map.Raids.Shows(f)) Fire(airRaid, new Vector2((float)f.X, (float)f.Y) / 100, .25f, .95f);
             };
+            w.WorksStruck += (f, p, _) => { if (map.Sees(f) && !map.Raids.Shows(f)) Fire(airRaid, map.PointOf(p), .25f, .95f); };
             w.Shelled += (guns, target) =>
             {
                 if (Time.unscaledTime < nextShell || !map.Sees(guns, target) || map.Sea.Shows(guns) && map.Sea.Shows(target)) return;
@@ -97,7 +98,7 @@ namespace Game
             {
                 if (menu.IsOpen || Time.unscaledTime < nextStage) return;
                 nextStage = Time.unscaledTime + (sound == BattleSound.Rifle ? .25f : .12f);
-                Fire(Any(Clips(sound)), at, 0, sound == BattleSound.Blast ? 1 : sound == BattleSound.Rifle ? .45f : .75f);
+                Fire(Any(Clips(sound)), MapTurn.Out(at), 0, sound == BattleSound.Blast ? 1 : sound == BattleSound.Rifle ? .45f : .75f);
             }
             w.BattleStarted += b => { if (Seen(b) && b.Armies.Count > 0) Fire(Any(artillery), map.PointOf(b.Armies[0]), .3f, .9f); };
         }
@@ -159,7 +160,7 @@ namespace Game
             float near = Near(at);
             volume *= Mathf.Lerp(least, 1, near) * effectVolume;
             if (volume < .01f) return;
-            Sound(clip, volume).panStereo = Mathf.Clamp((at.x - cam.transform.position.x) / (cam.orthographicSize * cam.aspect), -1, 1) * .8f;
+            Sound(clip, volume).panStereo = Mathf.Clamp(MapTurn.In(at - (Vector2)cam.transform.position).x / (cam.orthographicSize * cam.aspect), -1, 1) * .8f;
         }
 
         AudioSource Sound(AudioClip clip, float volume)

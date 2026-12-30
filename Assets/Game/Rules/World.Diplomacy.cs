@@ -112,7 +112,7 @@ namespace Game.Rules
         void Judge(int province, int loser, int taker)
         {
             if (Plan != null) JudgePlan(province, loser, taker);
-            else if (!Endless && CountProvinces(taker) >= Balance.VictoryProvinces)
+            else if (!Endless && PointsOf(taker) >= Balance.VictoryProvinces)
                 Win(taker);
             // On its own turn, so that the army that took the last province finishes its step first.
             else if (CountProvinces(loser) == 0) Schedule(new Scheduled { at = Time, job = Job.Fall, province = loser });
@@ -140,7 +140,7 @@ namespace Game.Rules
         /// <summary>Game time after which the match is decided.</summary>
         public double EndsAt => Plan?.Length ?? Balance.MatchLength;
 
-        /// <summary>The country with the most provinces; among equals the one that earns more money.</summary>
+        /// <summary>The country with the most points, see <see cref="PointsOf"/>; among equals the one that earns more money.</summary>
         int Largest()
         {
             int best = 0;
@@ -150,7 +150,7 @@ namespace Game.Rules
 
         bool Larger(int c, int best)
         {
-            int more = CountProvinces(c) - CountProvinces(best);
+            int more = PointsOf(c) - PointsOf(best);
             return more > 0 || more == 0 && IncomeOf(c, Resource.Money) > IncomeOf(best, Resource.Money);
         }
 

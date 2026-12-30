@@ -18,6 +18,9 @@ namespace Game
 
         public static string Number(double value) => System.Math.Floor(value + 1e-6).ToString("#,0", Numbers);
 
+        /// <summary>What planes can bomb in a city that gives this.</summary>
+        public static string Works(Resource r) => r == Resource.Oil ? "Petrol tesisi" : "Çelik tesisi";
+
         /// <summary>Millions are cut short so that they fit the top bar.</summary>
         public static string Short(double value) => value < 1e6 ? Number(value) : (System.Math.Floor(value / 1e4) / 100).ToString("0.##", Numbers) + " mn";
 
@@ -29,6 +32,24 @@ namespace Game
             while (last > 0 && vowels.IndexOf(name[last]) < 0) last--;
             char end = "aıAI".IndexOf(name[last]) >= 0 ? 'ı' : "ouOU".IndexOf(name[last]) >= 0 ? 'u' : "öüÖÜ".IndexOf(name[last]) >= 0 ? 'ü' : 'i';
             return name + (last == name.Length - 1 ? "'y" : "'") + end;
+        }
+
+        /// <summary>"Ankara'da", "Tebriz'de", "Rabat'ta": where something happens.</summary>
+        public static string In(string name)
+        {
+            const string vowels = "aıoueiöüAIOUEİÖÜ";
+            int last = name.Length - 1;
+            while (last > 0 && vowels.IndexOf(name[last]) < 0) last--;
+            return name + "'" + ("fstkçşhpFSTKÇŞHP".IndexOf(name[^1]) >= 0 ? 't' : 'd') + ("aıouAIOU".IndexOf(name[last]) >= 0 ? 'a' : 'e');
+        }
+
+        /// <summary>"Ankara'ya", "İzmir'e": where something goes.</summary>
+        public static string To(string name)
+        {
+            const string vowels = "aıoueiöüAIOUEİÖÜ";
+            int last = name.Length - 1;
+            while (last > 0 && vowels.IndexOf(name[last]) < 0) last--;
+            return name + (last == name.Length - 1 ? "'y" : "'") + ("aıouAIOU".IndexOf(name[last]) >= 0 ? 'a' : 'e');
         }
 
         public static string Duration(double seconds)

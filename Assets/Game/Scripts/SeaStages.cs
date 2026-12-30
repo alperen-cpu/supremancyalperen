@@ -21,6 +21,8 @@ namespace Game
             /// <summary>Where it steams, and on which side its guns are.</summary>
             public float heading;
             public int side;
+            /// <summary>The side it leans to as it sinks.</summary>
+            public float lean;
             public bool doomed, sunk, leaving;
             public SpriteRenderer picture, oil;
             public Material cut;
@@ -133,6 +135,38 @@ namespace Game
         static Vector2 On(Ship ship, Vector2 place) => ship.at + (place * LiveUnits.ShipScale - new Vector2(0, LiveUnits.ShipLow)) * K;
         static Vector2 Launcher(Ship ship) => On(ship, LiveUnits.At(ship.heading, .95f, .7f));
         static Vector2 Gatling(Ship ship) => On(ship, LiveUnits.At(ship.heading, -1.1f, .95f));
+
+        /// <summary>The map has been turned; the ships stay in their water.</summary>
+        public void Turn(Spin spin)
+        {
+            foreach (var s in squadrons)
+            {
+                var middle = spin.Of(s.centre);
+                foreach (var x in s.ships) (x.at, x.place) = (middle + spin.Slant(x.at - s.centre), spin.Slant(x.place));
+                // The new places may be ashore.
+                s.check = Mathf.Min(s.check, Time.unscaledTime + .3f);
+                (s.centre, s.facing, s.plate, s.seen) = (spin.Of(s.centre), spin.Of(s.facing), spin.Of(s.plate), spin.Of(s.seen));
+                s.course = spin.Heading(s.course);
+                foreach (var x in s.ships)
+                {
+                    x.heading = spin.Heading(x.heading);
+                    if (x.oil) x.oil.transform.localPosition = spin.Of(x.oil.transform.localPosition);
+                    if (!x.cut) continue;
+                    x.picture.sprite = Picture(s, x);
+                    x.picture.sortingOrder = Order(x.at);
+                    Cut(s, x);
+                }
+            }
+            foreach (var x in shells) (x.from, x.to) = (spin.Of(x.from), spin.Of(x.to));
+            missiles.Turn(spin);
+        }
+
+        /// <summary>Hides what is under water; the shader knows only the map.</summary>
+        static void Cut(Squadron s, Ship x)
+        {
+            Vector2 at = MapTurn.Out(new Vector2(x.at.x, x.at.y + Waterline(s, x, 0) * K)), up = MapTurn.Out(new Vector2(-Slope(x), 1));
+            x.cut.SetVector("_Line", new Vector4(at.x, at.y, up.x, up.y));
+        }
 
         // ---- Following the rules ----
 
@@ -582,7 +616,8 @@ namespace Game
             Later(s, 2.2f, () => { effects.Fireball(at - along * .16f, .6f, 10); effects.Flash(at - along * .16f, 150, .2f); });
             for (int i = 0; i < 8; i++) Later(s, Random.Range(.2f, .9f), () => effects.Splash(at + along * Random.Range(-.45f, .45f) - new Vector2(0, Random.Range(14, 46)) * K, Random.Range(.35f, .6f)));
             x.cut = art.SceneMaterial(x.picture.sprite.texture);
-            x.cut.SetVector("_Line", new Vector4(at.x, at.y + Waterline(s, x, 0) * K, -Slope(x), 1));
+            x.lean = Mathf.Sign(s.facing.x);
+            Cut(s, x);
             x.picture.sharedMaterial = x.cut;
             x.oil = art.Stand(effects.Scorch, root, at - new Vector2(0, 16) * K, 1, BattleEffects.Below + 1);
             x.oil.transform.localScale = new Vector3(Width * 1.1f, Width * .42f, 1) * K;
@@ -602,7 +637,7 @@ namespace Game
             }
             if (x.picture.enabled && under >= 1) x.picture.enabled = false;
             // The bow, at the side it faces, rises last.
-            float lean = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.4f, 4.8f, t)) * .52f * Mathf.Sign(s.facing.x);
+            float lean = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.4f, 4.8f, t)) * .52f * x.lean;
             x.picture.transform.localPosition = x.at - new Vector2(0, under * Width * .62f + LiveUnits.ShipLow) * K;
             x.picture.transform.localRotation = Quaternion.Euler(0, 0, lean * Mathf.Rad2Deg);
             x.picture.color = Color.Lerp(Color.white, new Color(.3f, .27f, .25f), dark);

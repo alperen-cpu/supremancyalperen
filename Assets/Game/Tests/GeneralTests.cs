@@ -229,6 +229,8 @@ namespace Game.Tests
                 w.Advance(World.Day);
                 w.Train(1, 3, Unit.Plane);
                 w.Advance(World.Day);
+                // Petrol az: uçak kendiliğinden kalkmaz
+                w.stock[1, (int)Resource.Oil] = 100;
                 w.SetRelation(0, 1, Relation.War);
                 w.Move(0, At(w, 1, 0), 0, null, out var a);
                 w.Advance(World.Hour * 6);

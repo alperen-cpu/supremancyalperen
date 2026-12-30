@@ -50,6 +50,8 @@ sealed class Room(RoomFile file, Limits limits)
 
     public readonly RoomFile File = file;
     public Match Match { get; private set; }
+    /// <summary>Number of the map the match is played on; one that has not begun gets the newest.</summary>
+    public int Map { get; private set; } = MatchMaps.Newest;
     /// <summary>The file no longer says what is true; the match has moved since it was saved.</summary>
     public bool Dirty = true, MatchDirty;
 
@@ -87,9 +89,9 @@ sealed class Room(RoomFile file, Limits limits)
         Dirty = MatchDirty = true;
     }
 
-    public void Take(Match match)
+    public void Take(Match match, int map = MatchMaps.Newest)
     {
-        Match = match;
+        (Match, Map) = (match, map);
         var w = match.World;
         witness = new Witness(w);
         w.ProvinceCaptured += (p, from, to) =>
@@ -98,14 +100,56 @@ sealed class Room(RoomFile file, Limits limits)
             Tell(from, NewsKind.Lost, p, to);
         };
         w.ResearchFinished += (c, t) => Tell(c, NewsKind.Researched, -1, c, (int)t);
+        w.WorksStruck += (f, p, _) => { if (f.Count > 0) Tell(w.OwnerOf(p), NewsKind.Wrecked, p, f.Owner, (int)Math.Round(w.DamageOf(p) * 100)); };
+        w.BlockadeChanged += (p, by) => { if (by >= 0) Tell(w.OwnerOf(p), NewsKind.Blockade, p, by); };
+        w.RevoltStarted += p => Tell(w.OwnerOf(p), NewsKind.Revolt, p, -1);
+        w.Incited += (p, by) => Tell(w.OwnerOf(p), NewsKind.Incited, p, by);
+        // Armies that came for somebody who was away, and what the planes left of them.
+        var stopped = new Dictionary<int, (int size, NewsData news)>();
+        w.FlightStarted += f => { if (f.Guards && f.Target != null && !stopped.ContainsKey(f.Target.Id)) stopped[f.Target.Id] = (f.Target.Size, null); };
+        w.AirStruck += (f, target, lost) =>
+        {
+            Down(f.Owner, lost);
+            if (!f.Guards || !stopped.TryGetValue(target.Id, out var s)) return;
+            var seat = File.seats.Find(x => x.country == f.Owner);
+            if (seat?.left == null) return;
+            if (s.news == null || !seat.news.Contains(s.news))
+            {
+                Tell(f.Owner, NewsKind.Stopped, target.To, target.Owner, s.size);
+                stopped[target.Id] = (s.size, seat.news[^1]);
+            }
+            stopped[target.Id].news.more = target.Size;
+        };
+        w.WorksStruck += (f, _, lost) => Down(f.Owner, lost);
+        w.PlanesFled += (c, from, to, away, lost) =>
+        {
+            if (away > 0) Tell(c, NewsKind.Fled, from, c, away, to);
+            Down(c, lost);
+        };
+        w.ProjectStarted += (c, k, p) => { if (k == Project.Space) foreach (var s in File.seats) if (s.country != c) Tell(s.country, NewsKind.Project, p, c, (int)k); };
+        w.ProjectFinished += (c, k, p) => Tell(c, NewsKind.Project, p, c, (int)k);
+        w.ProjectLost += (c, k, p) => Tell(c, NewsKind.Razed, p, c, (int)k);
+        w.CountryRose += (c, p) =>
+        {
+            foreach (var s in File.seats) if (s.country != c && (match.World.AtWar(s.country, c) || File.seats.Exists(x => x.country == c))) Tell(s.country, NewsKind.Rose, p, c);
+        };
         w.CountryFell += c => { if (File.seats.Exists(s => s.country == c)) TellOthers(c, NewsKind.Fell); };
     }
 
-    void Tell(int country, NewsKind kind, int province, int other, int what = 0)
+    /// <summary>All planes lost while somebody was away are one piece of news.</summary>
+    void Down(int country, int lost)
+    {
+        var seat = File.seats.Find(s => s.country == country);
+        if (lost == 0 || seat?.left == null) return;
+        var known = seat.news.Find(n => n.kind == (int)NewsKind.Downed);
+        if (known != null) known.what += lost; else Tell(country, NewsKind.Downed, -1, country, lost);
+    }
+
+    void Tell(int country, NewsKind kind, int province, int other, int what = 0, int more = 0)
     {
         var seat = File.seats.Find(s => s.country == country);
         if (seat?.left == null) return;
-        seat.news.Add(new NewsData { kind = (int)kind, province = province, country = other, what = what });
+        seat.news.Add(new NewsData { kind = (int)kind, province = province, country = other, what = what, more = more });
         if (seat.news.Count > MostNews) seat.news.RemoveAt(0);
     }
 

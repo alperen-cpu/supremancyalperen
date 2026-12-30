@@ -351,15 +351,16 @@ namespace Game
             card.AddToClassList("card-match");
             card.EnableInClassList("card-match--raid", raid);
             card.EnableInClassList("card-match--over", over);
+            var on = session.DataOf(c.map);
             var home = Home(c.country);
             var at = raid ? Middle(c.raidAt) : home;
-            var picture = new OwnerMap(data).Look(at, waiting ? 40 : 13);
+            var picture = new OwnerMap(on).Look(at, waiting ? 40 : 13);
             picture.AddToClassList("card-map");
-            if (c.owners != null && c.owners.Length == data.provinces.Length) picture.Own(p => c.owners[p]);
+            if (c.owners != null && c.owners.Length == on.provinces.Length) picture.Own(p => c.owners[p]);
             if (raid && c.raidBy >= 0) picture.Pin(Troops(c.raidBy, c.raidSize), at);
             else if (c.country >= 0 && !waiting) picture.Pin(UiParts.Picture(null, art.Flag(c.country), "card-pin"), home);
             card.Add(picture);
-            var plan = session.PlanOf((Scenario)c.scenario);
+            var plan = session.PlanOf((Scenario)c.scenario, c.map);
             bool won = c.winner >= 0 && (c.winner == c.country || plan != null && plan.Team[c.country] >= 0 && plan.Team[c.country] == plan.Team[c.winner]);
             string ribbon = over ? won ? "Kazandın" : $"{data.countries[Mathf.Max(0, c.winner)].name} kazandı"
                 : waiting ? $"Oda {c.code}" : raid ? $"Saldırı var! {GameText.Duration(c.raid)}" : "Sakin";
@@ -371,7 +372,7 @@ namespace Game
             var who = UiParts.Text(texts, c.others == null || c.others.Length == 0 ? "Arkadaş bekleniyor" : string.Join(", ", c.others), "card-who");
             who.enableRichText = false;
             var story = ScenarioText.Of((Scenario)c.scenario);
-            string info = story != null ? $"{story.Title} · {(waiting ? story.Time : session.DayText(c.time))}{(plan.Goal > 0 && !waiting ? $" · {c.provinces}/{plan.Goal}" : "")}" : waiting ? c.quick ? "Hızlı savaş · 2 saat" : "Uzun savaş · 5 gün" : $"{session.DayText(c.time)} · {c.provinces}/{Balance.VictoryProvinces} eyalet";
+            string info = story != null ? $"{story.Title} · {(waiting ? story.Time : session.DayText(c.time))}{(plan.Goal > 0 && !waiting ? $" · {c.provinces}/{plan.Goal}" : "")}" : waiting ? c.quick ? "Hızlı savaş · 2 saat" : "Uzun savaş · 5 gün" : $"{session.DayText(c.time)} · {c.provinces}/{Balance.VictoryProvinces} puan";
             UiParts.Text(texts, info, "card-info");
             return card;
         }

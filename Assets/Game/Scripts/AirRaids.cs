@@ -60,6 +60,7 @@ namespace Game
             public bool struck, water, fired, dropped;
             public Army target;
             public Vector2 aim, city;
+            public int province;
             public int losses, toPlanes, downed, flak;
             public float impact;
             public List<Vector2> way;
@@ -141,6 +142,32 @@ namespace Game
             return null;
         }
 
+        /// <summary>The map has been turned; every raid stays on its way.</summary>
+        public void Turn(Spin spin)
+        {
+            void Jets(List<Jet> list)
+            {
+                foreach (var j in list) (j.at, j.speed, j.last, j.off, j.head) = (spin.Of(j.at), spin.Of(j.speed), spin.Of(j.last), spin.Of(j.off), j.head + spin.Angle);
+            }
+            foreach (var r in raids)
+            {
+                (r.at, r.middle, r.before, r.head) = (spin.Of(r.at), spin.Of(r.middle), spin.Of(r.before), r.head + spin.Angle);
+                (r.from, r.to, r.aim, r.city) = (spin.Of(r.from), spin.Of(r.to), spin.Of(r.aim), spin.Of(r.city));
+                if (r.way != null) for (int i = 0; i < r.way.Count; i++) r.way[i] = spin.Of(r.way[i]);
+                Jets(r.jets);
+                Jets(r.guards);
+            }
+            foreach (var b in bombs) (b.at, b.speed) = (spin.Of(b.at), spin.Of(b.speed));
+            foreach (var m in marks)
+            {
+                m.at = spin.Of(m.at);
+                m.picture.transform.localPosition = spin.Of(m.picture.transform.localPosition);
+            }
+            for (int i = 0; i < flares.Count; i++) flares[i] = (flares[i].jet, spin.Of(flares[i].at), flares[i].until);
+            missiles.Turn(spin);
+            effects.Turn(spin);
+        }
+
         // ---- What the map asks ----
 
         public bool Shows(Flight f) => Of(f) != null;
@@ -165,6 +192,14 @@ namespace Game
             return wait;
         }
 
+        /// <summary>The same for bombs on the works of a province.</summary>
+        public float ImpactOn(int province)
+        {
+            float wait = 0;
+            foreach (var r in raids) if (r.struck && r.flight.Works == province && r.impact > Time.unscaledTime) wait = Mathf.Max(wait, r.impact - Time.unscaledTime);
+            return wait;
+        }
+
         /// <summary>Tells where a flight is; it is shown when it is close to the middle of the screen and slow enough to be followed.</summary>
         /// <param name="from">Where this leg began.</param>
         /// <param name="goal">Where it is flying to.</param>
@@ -179,7 +214,7 @@ namespace Game
                 r = Open(f, at, goal, f.Count);
                 Leg(r, from, goal, share);
                 r.at = Place(r);
-                float left = f.Phase == FlightPhase.Out || f.Target == null ? share : 1;
+                float left = f.Phase == FlightPhase.Out || f.Moves ? share : 1;
                 // Fresh from the runway it still has to climb.
                 if (left < .03f || lifting) foreach (var j in r.jets) j.height = 10;
                 if (lifting)
@@ -202,7 +237,7 @@ namespace Game
         /// <summary>Tells a raid its way; true when it has just turned back from its target.</summary>
         static bool Leg(Raid r, Vector2 from, Vector2 goal, float share)
         {
-            bool back = r.flight.Phase == FlightPhase.Back && r.flight.Target != null, turned = back && !r.back;
+            bool back = r.flight.Phase == FlightPhase.Back && !r.flight.Moves, turned = back && !r.back;
             (r.from, r.to, r.share, r.back) = (from, goal, share, back);
             return turned;
         }
@@ -214,7 +249,7 @@ namespace Game
             float length = way.magnitude, hold = Mathf.Min(Hold * K, length * HoldShare);
             if (length < .001f) return r.to;
             way /= length;
-            float far = r.back ? hold + r.share * (length - hold) : r.flight.Target != null ? r.share * (length - hold) : r.share * length;
+            float far = r.back ? hold + r.share * (length - hold) : !r.flight.Moves ? r.share * (length - hold) : r.share * length;
             float aside = r.lane * K * Mathf.Clamp01(far / (300 * K)) * Mathf.Clamp01((length - far) / (300 * K)) * (r.back ? -1 : 1);
             return r.from + way * far - Left(way) * aside;
         }
@@ -246,12 +281,32 @@ namespace Game
         /// <param name="from">Where the planes came from.</param>
         public bool Strike(Flight f, Army target, int lost, Vector2 from, float zoom, Vector2 eye)
         {
-            var at = new Vector2((float)f.X, (float)f.Y) / 100;
+            if (Begin(f, lost, from, zoom, eye) is not { } r) return false;
+            r.target = target;
+            r.water = target.IsFleet || world.AtSea(target);
+            r.aim = Spot(target, Unit.Tank);
+            Attack(r, target.From, lost, world.AirDefenceOver(target, f.Owner) > 0);
+            return true;
+        }
+
+        /// <summary>The same against the works of a city, which stand at <paramref name="aim"/>.</summary>
+        public bool Strike(Flight f, int province, Vector2 aim, int lost, Vector2 from, float zoom, Vector2 eye)
+        {
+            if (Begin(f, lost, from, zoom, eye) is not { } r) return false;
+            r.aim = aim;
+            Attack(r, province, lost, world.AirDefenceAt(province, f.Owner) > 0);
+            return true;
+        }
+
+        /// <summary>The raid that strikes, on the screen already or coming into it; null when nothing is to be seen.</summary>
+        Raid Begin(Flight f, int lost, Vector2 from, float zoom, Vector2 eye)
+        {
+            var at = MapTurn.In(new Vector2((float)f.X, (float)f.Y) / 100);
             var r = Of(f);
             if (r == null || r.struck)
             {
                 if (r != null) Remove(r);
-                if (!stages.Near || raids.Count >= MostRaids || (at - eye).magnitude > zoom * 2.2f) return false;
+                if (!stages.Near || raids.Count >= MostRaids || (at - eye).magnitude > zoom * 2.2f) return null;
                 // The clock is fast: they come straight from their base.
                 r = Open(f, at, at, f.Count + lost);
                 var back = (from - at).sqrMagnitude > .01f ? (from - at).normalized : new Vector2(-.6f, .8f);
@@ -262,19 +317,22 @@ namespace Game
             r.struck = true;
             r.back = true;
             (r.from, r.to, r.share) = (at, from, 0);
-            r.target = target;
-            r.water = target.IsFleet || world.AtSea(target);
-            r.aim = Spot(target, Unit.Tank);
-            r.city = Center(target.From);
+            return r;
+        }
+
+        void Attack(Raid r, int province, int lost, bool guarded)
+        {
+            var f = r.flight;
+            r.province = province;
+            r.city = Center(province);
             int shown = r.jets.Count;
             r.losses = lost == 0 ? 0 : f.Count == 0 ? shown : Mathf.Clamp(Mathf.RoundToInt((float)lost * shown / (f.Count + lost)), 1, Mathf.Max(1, shown - 1));
             r.toPlanes = f.LostToPlanes == 0 ? 0 : Mathf.Clamp(Mathf.RoundToInt((float)r.losses * f.LostToPlanes / lost), 1, r.losses);
             r.downed = Mathf.Min(f.Downed, 2);
-            r.flak = world.AirDefenceOver(target, f.Owner) > 0 || r.losses > r.toPlanes ? 1 : 0;
+            r.flak = guarded || r.losses > r.toPlanes ? 1 : 0;
             Heard?.Invoke(BattleSound.Jet, r.at);
             if (f.Met > 0) Scramble(r);
             else Dive(r);
-            return true;
         }
 
         /// <summary>Planes of the defender take off and get behind the raid.</summary>
@@ -292,7 +350,7 @@ namespace Game
             }
             Take(r, loop);
             r.impact = Time.unscaledTime + FightSeconds + 2.2f;
-            int owner = world.OwnerOf(r.target.From), count = Mathf.Min(2, r.flight.Met);
+            int owner = world.OwnerOf(r.province), count = Mathf.Min(2, r.flight.Met);
             for (int i = 0; i < count; i++)
             {
                 var g = Make(Tint(owner), i + 3);
@@ -357,7 +415,7 @@ namespace Game
             r.impact = Time.unscaledTime + arrives + .34f;
             int falls = Mathf.Min(r.losses - r.toPlanes, Alive(r.jets));
             if (r.flak == 0) return;
-            stages.Watch(r.target, Sky(r), false);
+            if (r.target != null) stages.Watch(r.target, Sky(r), false);
             // The missiles have to be there before the bombs are.
             float first = Mathf.Max(0, arrives - 1.55f);
             bool all = r.flight.Count == 0;
@@ -426,7 +484,7 @@ namespace Game
             return gone < r.length ? wait + (r.length - gone) / most : (Mathf.Sqrt(r.speed * r.speed + 2 * push * r.length) - r.speed) / push;
         }
 
-        Vector2 Battery(Raid r) => stages.Watch(r.target, Sky(r), true) ?? (r.target.Alive ? Spot(r.target, Unit.AirDefence) + new Vector2(0, 50) * K : r.aim + new Vector2(0, 40) * K);
+        Vector2 Battery(Raid r) => r.target == null ? r.aim + new Vector2(95, -30) * K : stages.Watch(r.target, Sky(r), true) ?? (r.target.Alive ? Spot(r.target, Unit.AirDefence) + new Vector2(0, 50) * K : r.aim + new Vector2(0, 40) * K);
         /// <summary>The way to the raid, along the ground.</summary>
         static float Sky(Raid r) => LiveUnits.Heading(r.at - r.aim);
         static float Up(Raid r) => Mathf.Lerp(Angle(r.at - r.aim), Mathf.PI / 2, .5f);

@@ -13,9 +13,10 @@ namespace Game.Rules
     public sealed partial class World
     {
         ProvinceSpec[] specs;
-        double[,] stock, income;
-        int[,] levels;
+        internal double[,] stock, income;
+        internal int[,] levels;
         int[] troops, warships;
+        double[] fuel;
         Order[] construction, training;
         int[] constructionStamp, trainingStamp;
 
@@ -33,6 +34,7 @@ namespace Game.Rules
             levels = new int[n, Balance.BuildingCount];
             troops = new int[CountryCount];
             warships = new int[CountryCount];
+            fuel = new double[CountryCount];
             construction = new Order[n];
             training = new Order[n];
             constructionStamp = new int[n];
@@ -43,15 +45,32 @@ namespace Game.Rules
         }
 
         public double StockOf(int country, Resource r) => stock[country, (int)r];
-        /// <summary>Per game hour.</summary>
-        /// <summary>What comes in per game hour, after the upkeep of the troops.</summary>
-        public double IncomeOf(int country, Resource r) => income[country, (int)r] - (r == Resource.Money ? UpkeepOf(country) : 0);
+        /// <summary>What comes in per game hour, after the upkeep of the troops and the fuel. Oil can be negative.</summary>
+        public double IncomeOf(int country, Resource r) => income[country, (int)r] - (r == Resource.Money ? UpkeepOf(country) : r == Resource.Oil ? FuelOf(country) : 0);
 
         /// <summary>Money the troops of a country cost per game hour; at most everything it earns.</summary>
         public double UpkeepOf(int country) => Upkeep(country, TroopsOf(country), WarshipsOf(country));
 
         double Upkeep(int country, int troops, int warships) =>
             Math.Min(income[country, (int)Resource.Money], (Balance.Upkeep * troops + (Balance.WarshipUpkeep - Balance.Upkeep) * warships) * Thrift(country));
+
+        /// <summary>Oil everything of a country that is on the move burns per game hour.</summary>
+        public double FuelOf(int country)
+        {
+            double sum = 0;
+            foreach (var a in armies) if (a.Owner == country) sum += FuelOf(a);
+            foreach (var f in fleets) if (f.Owner == country) sum += FuelOf(f);
+            foreach (var f in flights) if (f.Owner == country) sum += FuelOf(f);
+            return sum;
+        }
+
+        /// <summary>Oil per game hour; nobody burns any while standing or fighting.</summary>
+        static double FuelOf(Army a) =>
+            a.IsFleet ? a.UnderWay ? a.Size * Balance.FuelOf(Unit.Warship) : 0 : a.OnRoad && a.Battle == null ? a.CountOf(Unit.Tank) * Balance.FuelOf(Unit.Tank) : 0;
+        static double FuelOf(Flight f) => f.Phase == FlightPhase.Rearming ? 0 : f.Count * Balance.FuelOf(Unit.Plane);
+
+        /// <summary>Whether there is oil for so many units to set out: enough for their first hour.</summary>
+        bool Fuelled(int country, Unit u, int count) => stock[country, (int)Resource.Oil] >= count * Balance.FuelOf(u);
 
         public int WarshipsOf(int country)
         {
@@ -93,8 +112,8 @@ namespace Game.Rules
         public double YieldOf(int province, Resource r)
         {
             var s = specs[province];
-            double amount = (r == Resource.Money ? s.money : 0) + (r == s.specialty ? s.specialtyAmount : 0);
-            return (r == Resource.Money && IsOil(province) ? Balance.OilMoney : 0) + amount * (1 + Balance.IndustryBonus * levels[province, (int)Building.Industry]) * (IsOccupied(province) ? Balance.OccupiedYield : 1) * Times(owner[province], Tech.Industry);
+            double amount = (r == Resource.Money ? s.money : 0) + (r == s.specialty ? s.specialtyAmount * (1 - damage[province]) : 0);
+            return (blockader[province] >= 0 ? Balance.BlockadeYield : 1) * ((r == Resource.Money && IsOil(province) ? Balance.OilMoney : 0) + amount * (r == Resource.Money ? Boom(owner[province]) : 1) * (1 + Balance.IndustryBonus * levels[province, (int)Building.Industry]) * (IsOccupied(province) ? Balance.OccupiedYield : 1) * Times(owner[province], Tech.Industry));
         }
 
         public bool CanAfford(int country, Cost cost)
@@ -165,6 +184,7 @@ namespace Game.Rules
             levels[province, (int)b]++;
             construction[province] = default;
             UpdateIncome();
+            CountBuilt(owner[province], b);
             BuildingFinished?.Invoke(province, b);
             ProvinceChanged?.Invoke(province);
         }
@@ -180,17 +200,18 @@ namespace Game.Rules
                 if (army.Battle == null) Enter(army);
             }
             training[province] = default;
+            CountMade(owner[province], u);
             UnitFinished?.Invoke(province, u);
             ProvinceChanged?.Invoke(province);
         }
 
-        /// <summary>Orders and parked planes are lost with the province; finished buildings stay.</summary>
-        void LoseProvince(int province)
+        /// <summary>Orders are lost with the province, planes get away if they can; finished buildings stay.</summary>
+        void LoseProvince(int province, int loser)
         {
             constructionStamp[province]++;
             trainingStamp[province]++;
             construction[province] = training[province] = default;
-            LoseBase(province);
+            LoseBase(province, loser);
         }
 
         void Earn(double seconds)
@@ -199,13 +220,31 @@ namespace Game.Rules
             // Runs at every step of the clock, so all troops are counted in one go; the same sum as TroopsOf.
             Array.Clear(troops, 0, troops.Length);
             Array.Clear(warships, 0, warships.Length);
-            foreach (var f in fleets) warships[f.Owner] += f.Size;
-            foreach (var a in armies) troops[a.Owner] += a.Size;
+            Array.Clear(fuel, 0, fuel.Length);
+            foreach (var f in fleets)
+            {
+                warships[f.Owner] += f.Size;
+                fuel[f.Owner] += FuelOf(f);
+            }
+            foreach (var a in armies)
+            {
+                troops[a.Owner] += a.Size;
+                fuel[a.Owner] += FuelOf(a);
+            }
             for (int p = 0; p < owner.Length; p++) troops[owner[p]] += PlanesOf(p);
-            foreach (var f in flights) if (f.Phase != FlightPhase.Rearming) troops[f.Owner] += f.Count;
+            foreach (var f in flights)
+                if (f.Phase != FlightPhase.Rearming)
+                {
+                    troops[f.Owner] += f.Count;
+                    fuel[f.Owner] += FuelOf(f);
+                }
+            const int money = (int)Resource.Money, oil = (int)Resource.Oil;
             for (int c = 0; c < CountryCount; c++)
                 for (int r = 0; r < Balance.ResourceCount; r++)
-                    stock[c, r] += (income[c, r] - (r == (int)Resource.Money ? Upkeep(c, troops[c] + warships[c], warships[c]) : 0)) * seconds / Hour;
+                {
+                    stock[c, r] += (income[c, r] - (r == money ? Upkeep(c, troops[c] + warships[c], warships[c]) : r == oil ? fuel[c] : 0)) * seconds / Hour;
+                    if (r == oil && stock[c, r] < 0) stock[c, r] = 0;
+                }
         }
 
         void UpdateIncome()

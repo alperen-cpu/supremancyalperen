@@ -53,6 +53,17 @@ namespace Game
             return start + Mathf.Clamp(step, 0, Steps[(int)pose] - 1) * turns + (turn < 0 ? turn + turns : turn);
         }
 
+        /// <summary>The same position in other clothes; only men on foot have pictures of their own for that.</summary>
+        /// <param name="men">0 for those in the row of the poses, the others follow behind all of them.</param>
+        public static int Dressed(int cell, int men)
+        {
+            int first = Cell(Pose.Run, 0, 0), count = Cell(Pose.Gun, 0, 0) - first;
+            return men == 0 || cell < first || cell >= first + count ? cell : Cell(Pose.Landing, 0, 0) + Turns[(int)Pose.Landing] + (men - 1) * count + cell - first;
+        }
+
+        /// <summary>Whether men on foot are on this picture of Tools/Art/livepack.py.</summary>
+        public static bool IsMen(int sheet) => sheet is 1 or > 6;
+
         /// <summary>A place on or above the ground, seen from the middle of a unit.</summary>
         public static Vector2 At(float heading, float ahead, float high = 0) => new(Mathf.Cos(heading) * ahead, Mathf.Sin(heading) * Flat * ahead + high * Up);
 
@@ -105,6 +116,7 @@ namespace Game
         readonly SpriteRenderer[] parts = new SpriteRenderer[3];
         readonly int[] cells = { -1, -1, -1 };
         Look look;
+        int country;
         Vector2 place;
         float width;
         bool shown = true;
@@ -140,9 +152,10 @@ namespace Game
         }
 
         /// <param name="width">How wide a tank would be there.</param>
-        public void Wear(Look what, Vector2 at, float width)
+        /// <param name="country">Whose uniform it wears.</param>
+        public void Wear(Look what, Vector2 at, float width, int country)
         {
-            (look, this.width) = (what, width);
+            (look, this.width, this.country) = (what, width, country);
             System.Array.Fill(cells, -1);
             // A picture of a unit is 176 points wide where a tank has its usual size.
             var (scale, low) = what switch
@@ -209,7 +222,7 @@ namespace Game
             int cell = LiveUnits.Cell(pose, step, heading);
             if (cells[part] == cell) return;
             cells[part] = cell;
-            parts[part].sprite = art.Live(cell);
+            art.Live(parts[part], cell, country, false);
         }
     }
 }

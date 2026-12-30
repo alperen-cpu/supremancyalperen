@@ -5,6 +5,8 @@ A=sys.argv[sys.argv.index("--")+1:]; OUTD=A[0]; WANT=A[1].split(",") if len(A)>1
 sys.argv=["x","--","-","-","yok"]
 src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'icons.py')).read()
 src=src[:src.index("made = {}")]; exec(src)
+import math
+FLAME=mat('Alev',[(255,150,50)],wear=0,dirt=0); FLAME.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value=(1,.4,.06,1); FLAME.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=1.6
 rnd=random.Random(3)
 PLA=[mat("Sıva1",[(196,184,158),(176,164,140)],rough=.9,bump=.2,wear=.1),mat("Sıva2",[(206,202,192),(184,180,170)],rough=.9,bump=.2,wear=.1),mat("Sıva3",[(186,152,112),(164,132,98)],rough=.9,bump=.2,wear=.1),mat("Sıva4",[(164,170,172),(146,152,156)],rough=.9,bump=.2,wear=.1)]
 TILE=mat("Kiremit",[(156,84,58),(126,66,48)],scale=6,rough=.85,ribs="X",wear=.15); WATER=mat("Havuz",[(44,74,92),(36,62,80)],.2,.12,bump=.05,wear=0,dirt=0); LEAF=mat("Yaprak",[(66,84,44),(48,64,36)],scale=9,rough=1,bump=1,grain=30,wear=0); GROUND=mat("ŞehirZemini",[(126,120,104),(106,104,90)],scale=2,rough=1,bump=.5,wear=0,dirt=.4); GRASS=mat("Çim",[(92,104,60),(78,90,52)],scale=4,rough=1,bump=.8,wear=0,dirt=.3)
@@ -60,6 +62,32 @@ def ku1():
 def ku2():
     base(); towerb(.28,.3,.46,.4,1.6); towerb(-.38,.34,.34,.4,.95,PLA[1]); flatb(-.32,-.32,.56,.42,6,PLA[0]); flatb(.4,-.38,.36,.4,4,PLA[1])
     for x,y in ((0,-.0),(.1,-.5),(.62,-.08)): tree(x,y)
+def depo(x,y,r=.36,h=.34):   # beyaz petrol tankı, çatısı hafif konik, yanında merdiven
+    cyl(WHITE,x,y,h/2,r,h,n=48); cyl(STEEL,x,y,h+.025,r+.006,.05,n=48,r2=.05)
+    for z in (.1,.22,h-.01): ring(STEEL,x,y,z,r+.002,.007)
+    for i in range(9): a=-2.4+i*.13; rod(DARK,(x+(r+.03)*math.cos(a),y+(r+.03)*math.sin(a),.02+i*h/9),(x+(r+.03)*math.cos(a+.13),y+(r+.03)*math.sin(a+.13),.02+(i+1)*h/9),.012,n=6)
+def kule(x,y,h,r=.085):   # damıtma kulesi, platformlu
+    cyl(SHEETX,x,y,h/2,r,h,n=28); ball(STEEL,x,y,h,r,(1,1,.7))
+    for z in (h*.35,h*.6,h*.85): cyl(YELL,x,y,z,r+.07,.018,n=24,bevel=0); ring(YELL,x,y,z+.08,r+.07,.007)
+    rod(DARK,(x+r+.03,y-.03,.02),(x+r+.03,y-.03,h),.014,n=6)
+def pompa(x,y):   # at başı pompa
+    box(CONC,x,y,0,.95,.26,.05,.005)
+    for dy in (-.09,.09): rod(RED,(x-.13,y+dy,.05),(x,y,.56),.022,n=8); rod(RED,(x+.13,y+dy,.05),(x,y,.56),.022,n=8)
+    rod(RED,(x-.42,y,.46),(x+.36,y,.68),.036,n=8); poly(RED,[(x+.33,.78),(x+.45,.74),(x+.49,.6),(x+.44,.46),(x+.37,.52),(x+.33,.6)],y-.03,y+.03,.004)
+    rod(STEEL,(x+.47,y,.52),(x+.47,y,.05),.01,n=6); cyl(DARK,x-.36,y,.2,.13,.07,(1.5708,0,0),n=24); rod(DARK,(x-.36,y,.2),(x-.4,y,.46),.016,n=6); box(OLIVE,x-.36,y,.03,.2,.16,.1,.005)
+def petrol():
+    patch(1.75,1.35,DCONC,4)
+    depo(-1.05,.62); depo(-.22,.78); depo(-.95,-.22,.3,.3)
+    kule(.55,.72,1.35); kule(.85,.62,1.75,.1); kule(1.15,.5,1.1,.075)
+    rod(STEEL,(1.3,.95,0),(1.3,.95,2.05),.035,n=12); ball(FLAME,1.3,.95,2.2,.085,(1,1,1.9)); ball(FLAME,1.33,.95,2.38,.05,(1,1,1.7))
+    for a in (0,2.1,4.2): rod(DARK,(1.3,.95,1.6),(1.3+.3*math.cos(a),.95+.4*math.sin(a),0),.007,n=5)
+    for z,y in ((.13,.12),(.2,.2),(.27,.28)): rod(SHEETY,(-.62,y,z),(1.25,y,z),.02,n=12)
+    for x in (-.4,.1,.6,1.1): box(DCONC,x,.2,0,.06,.3,.12,.004)
+    for x,y in ((.55,.72),(.85,.62),(1.15,.5)): rod(RUST,(x,y,.13),(x,.12,.13),.026,n=10)
+    rod(RUST,(-.22,.78,.1),(-.22,.2,.1),.03,n=10)
+    pompa(.05,-.55); pompa(.95,-.35)
+    for i in range(5): cyl((RED,OLIVE,RUST)[i%3],-.35+i*.0-.12*(i%2),-.95+i*.0+.12*(i//2)-.05,.075,.05,.15,n=16)
+    box(BRICK,1.25,-.88,0,.42,.26,.22,.006); box(DCONC,1.25,-.88,.22,.46,.3,.03,.005); windows([1.12,1.26,1.4],-1.015,.08,.08,.09)
 def meydan():   # hükümet konağı, meydan ve ağaçlar
     base(); box(CONC,0,.3,0,1.05,.42,.36,.008); wins(0,.3,1.05,.42,.05,.3,2,.1); box(PLA[1],0,.3,.36,1.09,.46,.03,.004); box(PLA[1],0,.12,0,.4,.16,.4,.004)
     for i in range(5): cyl(WHITE,-.16+i*.08,.02,.19,.018,.38,n=12)
@@ -177,6 +205,7 @@ JOBS=[]
 for n,f in BLOCK.items(): JOBS+=[(n,f,m,3.4,.45) for m in ("","_y","_g")]
 for n,f in (("sanayi",sanayi),("fabrika",fabrika),("hava",hava),("kisla",kisla),("sur",sur),("tersane",tersane)):
     for l in (1,2,3): JOBS+=[(f"{n}{l}",(lambda f=f,l=l:f(l)),m,5.6,.5) for m in ("","_y","_g")]
+JOBS+=[("petrol",petrol,m,5.6,.5) for m in ("","_y","_g")]
 JOBS.append(("insaat",insaat,"",5.6,.5))
 # ---- yıkık: küre ısırıkları, is
 BIT=[]

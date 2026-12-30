@@ -56,13 +56,14 @@ namespace Game
 
             bool readable = session.CanRead(save);
             World world = null;
+            var on = data;
             int country = 0;
             var level = Difficulty.Normal;
             if (readable)
             {
                 try
                 {
-                    world = session.Preview(save, out country, out level);
+                    world = session.Preview(save, out country, out level, out on);
                 }
                 catch (Exception e)
                 {
@@ -74,14 +75,14 @@ namespace Game
             if (world == null) UiParts.Text(card, "Bu kayıt açılamıyor", "slot-broken");
             else
             {
-                Picture(card, world, country);
+                Picture(card, on, world, country);
                 Foot(card, world, country, level, slot);
                 var play = new Button(() => Play(slot)) { name = "slotPlay" + slot };
                 play.AddToClassList("slot-play");
                 card.Add(play);
             }
             if (last && world != null) UiParts.Text(card, "SON OYNANAN", "slot-ribbon");
-            var trash = new Button(() => Ask(card, slot, country, world)) { name = "slotDelete" + slot };
+            var trash = new Button(() => Ask(card, slot, country, level, world)) { name = "slotDelete" + slot };
             trash.AddToClassList("slot-trash");
             trash.Add(new Glyph(Glyph.Kind.Trash));
             card.Add(trash);
@@ -115,7 +116,7 @@ namespace Game
             pen.Stroke();
         }
 
-        void Picture(VisualElement card, World world, int country)
+        void Picture(VisualElement card, MapData data, World world, int country)
         {
             var home = Vector2.zero;
             foreach (var p in data.provinces) if (p.capital && p.country == country) home = new Vector2(p.x, p.y);
@@ -148,9 +149,9 @@ namespace Game
             UiParts.Text(line, data.countries[country].name, "slot-name");
             UiParts.Text(line, $"{levels[(int)level]} · {When(SaveFile.PlayedAt(slot))}", "slot-when");
             line = UiParts.Box(texts, "slot-line");
-            int own = world.CountProvinces(country), goal = world.Endless ? world.ProvinceCount : Balance.VictoryProvinces;
+            int own = ScenarioText.Points(world, country), goal = world.Endless ? world.ProvinceCount : Balance.VictoryProvinces;
             UiParts.Text(line, session.DayText(world.Time) + " · ", "slot-day");
-            UiParts.Text(line, world.Winner < 0 ? $"{own}/{goal} eyalet" : world.Winner == country ? "Kazandın" : $"{data.countries[world.Winner].name} kazandı", "slot-count");
+            UiParts.Text(line, world.Winner < 0 ? $"{own}/{goal} {ScenarioText.Unit(world)}" : world.Winner == country ? "Kazandın" : $"{data.countries[world.Winner].name} kazandı", "slot-count");
             var bar = UiParts.Box(texts, "slot-bar");
             UiParts.Box(bar, "slot-fill").style.width = Length.Percent(Mathf.Clamp01((float)own / goal) * 100);
         }
@@ -161,7 +162,7 @@ namespace Game
             return days <= 0 ? "bugün" : days == 1 ? "dün" : $"{days} gün önce";
         }
 
-        void Ask(VisualElement card, int slot, int country, World world)
+        void Ask(VisualElement card, int slot, int country, Difficulty level, World world)
         {
             grid.Query(className: "slot-ask").ForEach(a => a.RemoveFromHierarchy());
             var ask = UiParts.Box(card, "slot-ask");
@@ -180,12 +181,13 @@ namespace Game
                 return button;
             }
             Choice("VAZGEÇ", "slotKeep", "slot-ask-keep", ask.RemoveFromHierarchy);
-            Choice("SİL", "slotRemove", "menu-item--warn", () => Remove(slot));
+            Choice("SİL", "slotRemove", "menu-item--warn", () => Remove(slot, world, country, level));
         }
 
-        void Remove(int slot)
+        void Remove(int slot, World world, int country, Difficulty level)
         {
             bool shown = session.Playing && !session.WithFriends && slot == session.Slot;
+            if (world != null) session.Tell(shown ? session.World : world, country, level);
             // Forgotten first, or it would be saved again on the way out.
             if (shown) session.Drop();
             SaveFile.Delete(slot);

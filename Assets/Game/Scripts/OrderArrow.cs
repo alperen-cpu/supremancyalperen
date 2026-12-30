@@ -113,7 +113,7 @@ namespace Game
             while (way.Count > 2 && Vector2.Distance(way[^2], way[^1]) < Corner * point) way.RemoveAt(way.Count - 2);
             if (way.Count == 2)
             {
-                Vector2 a = way[0], c = way[1], b = (a + c) / 2 + new Vector2(0, (c - a).magnitude * .26f);
+                Vector2 a = way[0], c = way[1], b = (a + c) / 2 + MapTurn.Out(new Vector2(0, (c - a).magnitude * .26f));
                 for (int i = 0; i <= 32; i++) { float t = i / 32f; curve.Add(Vector2.Lerp(Vector2.Lerp(a, b, t), Vector2.Lerp(b, c, t), t)); }
                 return;
             }
@@ -144,7 +144,7 @@ namespace Game
             tris.Clear();
             var shadow = new Color(0, 0, 0, .34f);
             var rim = new Color(.08f, .095f, .1f).linear;
-            Layer(length, 3, point, new Vector2(7, -13) * point, shadow, shadow, 0);
+            Layer(length, 3, point, MapTurn.Out(new Vector2(7, -13) * point), shadow, shadow, 0);
             Layer(length, 3.5f, point, Vector2.zero, rim, rim, 0);
             Layer(length, 0, point, Vector2.zero, Dark[(int)look].linear, Bright[(int)look].linear, look == OrderLook.None ? 0 : 1);
             var mesh = filter.sharedMesh;

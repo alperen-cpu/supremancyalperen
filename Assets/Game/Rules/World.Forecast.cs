@@ -15,6 +15,8 @@ namespace Game.Rules
         /// <summary>Game seconds of marching.</summary>
         public double Seconds { get; internal set; }
         public int Sent { get; internal set; }
+        /// <summary>Oil its tanks burn on the way.</summary>
+        public double Fuel { get; internal set; }
         /// <summary>Sizes of the enemy forces in its way, in order.</summary>
         public readonly List<int> Foes = new List<int>();
         /// <summary>The country it has to fight last, or -1.</summary>
@@ -26,6 +28,9 @@ namespace Game.Rules
         public General General { get; internal set; }
         /// <summary>An own army waiting at the target, or null.</summary>
         public Army Joins { get; internal set; }
+        /// <summary>Known enemy units elsewhere that could be at the target before the army, and how it would end if all of them came. Only when asked for.</summary>
+        public int Late { get; internal set; }
+        public Outlook LateOutlook { get; internal set; }
     }
 
     /// <summary>What a raid would lead to. Planes that guard the target are secret and not reckoned with.</summary>
@@ -46,7 +51,8 @@ namespace Game.Rules
         const int MostRounds = 500;
 
         /// <summary>What <see cref="Move"/> would answer and lead to.</summary>
-        public CommandResult Foresee(int country, Army army, int target, int[] send, out Forecast forecast)
+        /// <param name="late">Also reckons with enemies who could come to help in time.</param>
+        public CommandResult Foresee(int country, Army army, int target, int[] send, out Forecast forecast, bool late = false)
         {
             forecast = null;
             var can = CanMove(country, army, target, send, out _, out var route);
@@ -73,11 +79,62 @@ namespace Game.Rules
                 arrivals[i] = hours;
             }
             f.Seconds = hours * Hour;
+            f.Fuel = hours * mine.count[(int)Unit.Tank] * Balance.FuelOf(Unit.Tank);
+            var helpers = late ? Helpers(country, target, hours, route) : null;
+            var again = helpers?.Count > 0 ? Copy(mine, 0) : null;
             f.Best = Fight(Copy(mine, 0), route, arrivals, 0, f);
             f.Worst = f.Foes.Count == 0 ? f.Best : Fight(mine, route, arrivals, Balance.MaxLevel, null);
             f.Outlook = f.Best == 0 ? Outlook.Lose : f.Foes.Count == 0 ? Outlook.Go : f.Worst * 2 >= f.Sent ? Outlook.Win : Outlook.Risky;
+            f.LateOutlook = f.Outlook;
+            if (again != null)
+            {
+                foreach (var a in helpers) f.Late += a.Size;
+                int left = Fight(again, route, arrivals, 0, null, helpers);
+                f.LateOutlook = left == 0 ? Outlook.Lose : left * 2 >= f.Sent ? Outlook.Win : Outlook.Risky;
+            }
             if (f.Foes.Count == 0) f.Joins = armies.Find(a => a != army && a.Owner == country && !a.OnRoad && a.From == target);
             return CommandResult.Ok;
+        }
+
+        /// <summary>Copies of the known enemies who can be at the target within some hours and do not stand on the way there anyhow.</summary>
+        List<Army> Helpers(int country, int target, double hours, List<int> route)
+        {
+            var found = new List<Army>();
+            if (owner[target] == country || relations[owner[target], country] == Relation.Alliance) return found;
+            // Armies of one country and one speed share the way, so it is looked for once.
+            var ways = new Dictionary<(int, double), double[]>();
+            foreach (var a in armies)
+            {
+                if (a.IsFleet || a.Battle != null || !AtWar(country, a.Owner) || !Sees(country, a) || !a.OnRoad && route.Contains(a.From)) continue;
+                double speed = SpeedOf(a);
+                if (!ways.TryGetValue((a.Owner, speed), out var way)) ways[(a.Owner, speed)] = way = HoursTo(target, a, speed, hours);
+                double need = a.OnRoad ? way[a.To] + LegLeft(a) : way[a.From];
+                if (need < hours) found.Add(Copy(a, 0));
+            }
+            return found;
+        }
+
+        /// <summary>Hours from every province to the target for an army like this one; those beyond the limit are left out.</summary>
+        double[] HoursTo(int target, Army like, double speed, double limit)
+        {
+            var cost = new double[owner.Length];
+            var done = new bool[owner.Length];
+            Array.Fill(cost, double.MaxValue);
+            cost[target] = 0;
+            void Try(int next, int at)
+            {
+                if (!done[next] && CanEnter(like.Owner, next)) cost[next] = Math.Min(cost[next], cost[at] + LegHours(like, next, at, speed));
+            }
+            while (true)
+            {
+                int at = -1;
+                for (int i = 0; i < cost.Length; i++)
+                    if (!done[i] && cost[i] < limit && (at < 0 || cost[i] < cost[at])) at = i;
+                if (at < 0) return cost;
+                done[at] = true;
+                foreach (int next in Neighbors(at)) Try(next, at);
+                foreach (var port in ports[at]) Try(port.province, at);
+            }
         }
 
         /// <summary>
@@ -113,7 +170,8 @@ namespace Game.Rules
 
         /// <summary>Fights everyone on the way and returns the units left.</summary>
         /// <param name="fort">Level assumed for forts that are not the player's own.</param>
-        int Fight(Army mine, List<int> route, double[] arrivals, int fort, Forecast note)
+        /// <param name="helpers">Enemies who wait at the end of the way besides those who stand there now.</param>
+        int Fight(Army mine, List<int> route, double[] arrivals, int fort, Forecast note, List<Army> helpers = null)
         {
             for (int i = 0; i < route.Count; i++)
             {
@@ -125,6 +183,12 @@ namespace Game.Rules
                         battle.armies.Add(Copy(a, arrivals[i]));
                         size += a.Size;
                         if (note != null) note.Enemy = a.Owner;
+                    }
+                if (helpers != null && i == route.Count - 1)
+                    foreach (var a in helpers)
+                    {
+                        battle.armies.Add(a);
+                        size += a.Size;
                     }
                 if (size == 0) continue;
                 note?.Foes.Add(size);
@@ -170,11 +234,8 @@ namespace Game.Rules
             forecast = null;
             var can = CanStrike(country, from, target, count);
             if (can != CommandResult.Ok) return can;
-            double hours = AirDistance(from, target) / Balance.Speed(Unit.Plane), size = Balance.HitPoints(Unit.Plane);
-            double full = planes[from] * size, hp = Math.Min(full, planeHp[from] + full * Balance.HealPerHour * (Time - planeSince[from]) / Hour) * count / planes[from];
-            double flak = FlakOver(target, country);
-            int left = count;
-            if (flak > 0) left = Math.Min(count, (int)Math.Ceiling(Math.Max(0, hp - flak) / size - 1e-9));
+            double hours = AirDistance(from, target) / Balance.Speed(Unit.Plane);
+            int left = LeftAfter(from, count, FlakOver(target, country));
             int After(int fort)
             {
                 // Its place decides about the cover, so the damage is reckoned on the army itself.
@@ -184,6 +245,15 @@ namespace Game.Rules
             }
             forecast = new RaidForecast { Seconds = hours * Hour, Sent = count, Left = left, Best = After(0), Worst = After(Balance.MaxLevel) };
             return CommandResult.Ok;
+        }
+
+        /// <summary>Planes of a base that get past so much air defence.</summary>
+        int LeftAfter(int from, int count, double flak)
+        {
+            if (flak <= 0) return count;
+            double size = Balance.HitPoints(Unit.Plane), full = planes[from] * size;
+            double hp = Math.Min(full, planeHp[from] + full * Balance.HealPerHour * (Time - planeSince[from]) / Hour) * count / planes[from];
+            return Math.Min(count, (int)Math.Ceiling(Math.Max(0, hp - flak) / size - 1e-9));
         }
 
         /// <summary>What <see cref="Transfer"/> would answer, and the game seconds of flight.</summary>

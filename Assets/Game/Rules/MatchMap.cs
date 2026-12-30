@@ -17,6 +17,7 @@ namespace Game.Rules
         readonly float[] x, y;
         readonly int[][] neighbors;
         readonly string[] codes, names;
+        readonly int?[] fingerprints = new int?[Enum.GetValues(typeof(Scenario)).Length];
         readonly Plan[] plans = new Plan[Enum.GetValues(typeof(Scenario)).Length];
 
         /// <param name="share">Starting income of every country as a multiple of the usual one.</param>
@@ -52,6 +53,9 @@ namespace Game.Rules
             return new World(playable.Length, plan?.Provinces ?? provinces, lanes, seed, plan);
         }
 
+        /// <summary>Whether a checked save was played on this map.</summary>
+        public bool Fits(byte[] save, Scenario scenario = Scenario.Free) => Snapshot.Fits(save, fingerprints[(int)scenario] ??= NewWorld(0, scenario).Fingerprint);
+
         /// <summary>A match on a server as one player sees it, from the first view the server sent. Throws when that is damaged.</summary>
         public World Mirror(byte[] view, Scenario scenario)
         {
@@ -71,21 +75,26 @@ namespace Game.Rules
             (Scenario.Blocs, "RUS") => .75,
             (Scenario.Blocs, "DEU" or "FRA" or "GBR" or "ITA") => 1.2,
             (Scenario.Blocs, _) => .9,
-            (Scenario.Oil, "SAU" or "IRN") => .85,
-            (Scenario.Oil, "EGY") => 1.6,
+            (Scenario.Oil, "TUR") => 1.53,
+            (Scenario.Oil, "IRN") => .67,
+            (Scenario.Oil, "SAU") => .65,
+            (Scenario.Oil, "EGY") => 2.05,
             (Scenario.LastStand, "ITA") => 1.9,
             (Scenario.LastStand, "EGY") => 1.1,
             (Scenario.LastStand, "TUR" or "UKR") => 1.4,
             (Scenario.LastStand, "DEU" or "FRA" or "GBR") => .3,
             (Scenario.LastStand, _) => .45,
-            (Scenario.GreatWar, "UKR") => 2,
-            (Scenario.GreatWar, "TUR") => 1.7,
-            (Scenario.GreatWar, "DEU" or "IRN") => 1.6,
-            (Scenario.GreatWar, "FRA") => 1.1,
+            (Scenario.GreatWar, "TUR") => 1.95,
+            (Scenario.GreatWar, "UKR") => 1.85,
+            (Scenario.GreatWar, "DEU") => 1.8,
+            (Scenario.GreatWar, "DZA") => 1.7,
+            (Scenario.GreatWar, "IRN") => 1.57,
+            (Scenario.GreatWar, "EGY") => 1.53,
             (Scenario.GreatWar, "ITA") => 1.3,
-            (Scenario.GreatWar, "SAU") => .7,
-            (Scenario.GreatWar, "GBR" or "EGY") => .85,
-            (Scenario.GreatWar, "RUS") => .5,
+            (Scenario.GreatWar, "GBR") => 1.1,
+            (Scenario.GreatWar, "FRA") => .85,
+            (Scenario.GreatWar, "SAU") => .73,
+            (Scenario.GreatWar, "RUS") => .49,
             _ => 1
         };
 
@@ -95,7 +104,9 @@ namespace Game.Rules
             (Scenario.Blocs, "UKR") => (10, 3),
             (Scenario.LastStand, "ITA") => (16, 4),
             (Scenario.LastStand, "TUR" or "UKR" or "EGY") => (6, 1),
-            (Scenario.GreatWar, "TUR" or "UKR" or "DEU") => (8, 1),
+            (Scenario.GreatWar, "FRA" or "TUR") => (18, 3),
+            (Scenario.GreatWar, "ITA") => (14, 3),
+            (Scenario.GreatWar, "UKR" or "DEU") => (8, 1),
             (Scenario.Blocs, _) when !active => (3, 3),
             _ => (0, 0)
         };
@@ -120,6 +131,7 @@ namespace Game.Rules
                 case Scenario.Blocs:
                     Team(0, "DEU", "FRA", "GBR", "ITA", "UKR");
                     Team(1, "TUR", "RUS", "IRN", "EGY", "SAU");
+                    for (int c = 0; c < playable.Length; c++) plan.Seats[c] = plan.Team[c] >= 0;
                     plan.Goal = Balance.BlocGoal;
                     plan.Length = 2 * Balance.ShortMatch;
                     break;
@@ -166,6 +178,8 @@ namespace Game.Rules
                 for (int q = 0; q < owner.Length; q++)
                 {
                     if (!capital[q] || !playable[country[q]]) continue;
+                    // Spain is closer to Algiers than to Paris, but France could not live without it.
+                    if (codes[country[q]] == "DZA" && codes[country[p]] is not ("MAR" or "TUN" or "LBY")) continue;
                     double dx = x[p] - x[q], dy = y[p] - y[q], far = dx * dx + dy * dy;
                     if (far >= least) continue;
                     least = far;

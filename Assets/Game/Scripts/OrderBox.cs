@@ -8,9 +8,9 @@ namespace Game
     /// <summary>The small box beside the finger: how an order would end and how long it takes.</summary>
     public class OrderBox
     {
-        readonly VisualElement root, box, row, flag, war, foeFlag, peace, time, help;
+        readonly VisualElement root, box, row, flag, war, foeFlag, peace, time, help, warn, oil;
         readonly GeneralFace face;
-        readonly Label title, units, left, foes, note, clock, aid;
+        readonly Label title, units, left, foes, note, clock, aid, danger, fuel;
         readonly GameArt art;
 
         readonly bool docked;
@@ -37,6 +37,10 @@ namespace Game
             time = UiParts.Box(box, "aim-row");
             time.Add(new ClockIcon());
             clock = UiParts.Text(time, "", "aim-time");
+            oil = UiParts.Picture(time, art.Of(Resource.Oil), "aim-oil");
+            fuel = UiParts.Text(time, "", "aim-fuel");
+            warn = UiParts.Box(box, "aim-warn");
+            danger = UiParts.Text(warn, "", "aim-danger");
             help = UiParts.Box(box, "aim-help");
             help.Add(face = new GeneralFace(art));
             face.AddToClassList("aim-face");
@@ -54,6 +58,36 @@ namespace Game
             aid.text = text;
         }
 
+        /// <summary>Adds a line for enemies nearby who could be there first and turn the battle.</summary>
+        public void Warn(int units, bool lost)
+        {
+            UiParts.Show(warn, true);
+            danger.text = $"Yakında {units} düşman daha var, yetişirse {(lost ? "kaybedersin" : "riskli")}";
+        }
+
+        /// <summary>Adds the oil the way takes, or takes it away again.</summary>
+        public void Burn(double amount, bool enough)
+        {
+            bool any = amount >= .5;
+            UiParts.Show(oil, any);
+            UiParts.Show(fuel, any);
+            fuel.text = GameText.Number(amount);
+            fuel.EnableInClassList("aim-fuel--short", !enough);
+        }
+
+        /// <summary>A raid on a refinery or steelworks: what it gives an hour now and afterwards.</summary>
+        /// <param name="downed">Planes the known air defence would shoot down.</param>
+        public void Tell(OrderLook look, string text, Resource gives, double before, double after, int downed, double seconds)
+        {
+            Fill(look, text, true, -1, GameText.Number(before) + " → ", GameText.Number(after), -1, "", null, seconds);
+            UiParts.Show(flag, true);
+            UiParts.SetPicture(flag, art.Of(gives));
+            flag.AddToClassList("aim-flag--stock");
+            if (downed <= 0) return;
+            UiParts.Show(warn, true);
+            danger.text = $"Hava savunması {downed} uçak düşürür";
+        }
+
         /// <summary>One word, without a verdict.</summary>
         public void Say(string text) => Fill(OrderLook.None, text, false, -1, "", "", -1, "", null, -1);
 
@@ -69,6 +103,8 @@ namespace Game
         {
             UiParts.Show(box, true);
             UiParts.Show(help, false);
+            UiParts.Show(warn, false);
+            Burn(0, true);
             box.EnableInClassList("aim--word", !more);
             var color = OrderArrow.ColorOf(look);
             title.text = text;
@@ -80,6 +116,7 @@ namespace Game
             UiParts.Show(note, remark != null);
             note.text = remark ?? "";
             UiParts.Show(flag, country >= 0);
+            flag.RemoveFromClassList("aim-flag--stock");
             if (country >= 0) UiParts.SetPicture(flag, art.Flag(country));
             UiParts.Show(units, before != "");
             units.text = before;

@@ -52,6 +52,17 @@ namespace Game.Rules
                 MatchWon += c => Tell(Happened.Won, c);
                 WaveCame += n => Tell(Happened.Wave, n);
                 OilHeld += (c, held) => Tell(Happened.Oil, c, held ? 1 : 0);
+                WorksStruck += (f, p, lost) => Tell(Happened.Wrecked, p, lost, who: f);
+                BlockadeChanged += (p, by) => Tell(Happened.Blockade, p, by);
+                RevoltStarted += p => Tell(Happened.Revolt, p);
+                RevoltEnded += (p, won) => Tell(Happened.Calmed, p, won ? 1 : 0);
+                CountryRose += (c, p) => Tell(Happened.Rose, c, p);
+                Incited += (p, by) => Tell(Happened.Incited, p, by);
+                AgentCaught += (p, by) => Tell(Happened.Caught, p, by);
+                ProjectStarted += (c, k, p) => Tell(Happened.Began, c, (int)k, p);
+                ProjectFinished += (c, k, p) => Tell(Happened.Finished, c, (int)k, p);
+                ProjectLost += (c, k, p) => Tell(Happened.Razed, c, (int)k, p);
+                PlanesFled += (c, from, to, away, lost) => Tell(Happened.Fled, from, to, c, until: away * 1000 + lost);
             }
         }
 
@@ -74,11 +85,21 @@ namespace Game.Rules
             if (s.Flag(Winner >= 0)) SyncChronicle(s);
         }
 
-        internal void ShowProvince(Archive s, int p, bool own)
+        /// <param name="open">The country it belongs to is known, and with it how its works, its harbour and its people fare.</param>
+        internal void ShowProvince(Archive s, int p, bool own, bool open)
         {
             owner[p] = s.Int(owner[p]);
             core[p] = s.Int(core[p]);
             capturedAt[p] = s.Number(capturedAt[p]);
+            open = s.Flag(open);
+            damage[p] = open ? s.Number(damage[p]) : s.Loading ? 0 : damage[p];
+            blockader[p] = open ? s.Int(blockader[p]) : s.Loading ? -1 : blockader[p];
+            unrest[p] = open ? s.Number(unrest[p]) : s.Loading ? 0 : unrest[p];
+            settled[p] = open ? s.Number(settled[p]) : s.Loading ? 0 : settled[p];
+            rebels[p] = open ? s.Number(rebels[p]) : s.Loading ? 0 : rebels[p];
+            roseAt[p] = open ? s.Number(roseAt[p]) : s.Loading ? 0 : roseAt[p];
+            inciter[p] = open ? s.Int(inciter[p]) : s.Loading ? -1 : inciter[p];
+            inciteEnds[p] = open ? s.Number(inciteEnds[p]) : s.Loading ? 0 : inciteEnds[p];
             own = s.Flag(own);
             for (int b = 0; b < Balance.BuildingCount; b++) levels[p, b] = own ? s.Int(levels[p, b]) : s.Loading ? 0 : levels[p, b];
             if (own)
@@ -102,13 +123,17 @@ namespace Game.Rules
         internal void ShowCountry(Archive s, int c, bool own, bool open)
         {
             fallen[c] = s.Flag(fallen[c]);
+            reborn[c] = s.Flag(reborn[c]);
             holding[c] = s.Number(holding[c]);
             for (int other = 0; other < CountryCount; other++) relations[c, other] = (Relation)s.Int((int)relations[c, other]);
             if (s.Flag(open)) known[c] = s.Int(known[c]);
             else if (s.Loading) known[c] = 0;
+            ShowProjects(s, c, own || open);
             if (!s.Flag(own)) return;
             calmUntil[c] = s.Number(calmUntil[c]);
             studies[c] = Show(s, studies[c]);
+            downed[c] = s.Int(downed[c]);
+            awaited[c] = s.Int(awaited[c]);
         }
 
         internal Army ShowForce(Archive s, Army a)
@@ -172,6 +197,8 @@ namespace Game.Rules
             f.Met = s.Int(f.Met);
             f.Downed = s.Int(f.Downed);
             f.LostToPlanes = s.Int(f.LostToPlanes);
+            f.Works = s.Int(f.Works);
+            f.Guards = s.Flag(f.Guards);
             return f;
         }
 
@@ -260,7 +287,7 @@ namespace Game.Rules
                         ShowMatch(s, 0);
                         offersMoved = before.Length != offers.Count || !Array.TrueForAll(before, offers.Contains);
                         break;
-                    case Part.Province: ShowProvince(s, id, false); break;
+                    case Part.Province: ShowProvince(s, id, false, false); break;
                     case Part.Country: ShowCountry(s, id, false, false); break;
                     case Part.Force: ShowForce(s, null); break;
                     case Part.Battle: ShowBattle(s, null); break;
@@ -371,6 +398,17 @@ namespace Game.Rules
                 case Happened.Won: MatchWon?.Invoke(e.a); break;
                 case Happened.Wave: WaveCame?.Invoke(e.a); break;
                 case Happened.Oil: OilHeld?.Invoke(e.a, e.b != 0); break;
+                case Happened.Wrecked when e.who is Flight f: WorksStruck?.Invoke(f, e.a, e.b); break;
+                case Happened.Blockade: BlockadeChanged?.Invoke(e.a, e.b); break;
+                case Happened.Revolt: RevoltStarted?.Invoke(e.a); break;
+                case Happened.Calmed: RevoltEnded?.Invoke(e.a, e.b != 0); break;
+                case Happened.Rose: CountryRose?.Invoke(e.a, e.b); break;
+                case Happened.Incited: Incited?.Invoke(e.a, e.b); break;
+                case Happened.Caught: AgentCaught?.Invoke(e.a, e.b); break;
+                case Happened.Began: ProjectStarted?.Invoke(e.a, (Project)e.b, e.c); break;
+                case Happened.Finished: ProjectFinished?.Invoke(e.a, (Project)e.b, e.c); break;
+                case Happened.Razed: ProjectLost?.Invoke(e.a, (Project)e.b, e.c); break;
+                case Happened.Fled: PlanesFled?.Invoke(e.c, e.a, e.b, (int)e.until / 1000, (int)e.until % 1000); break;
             }
         }
     }

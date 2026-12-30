@@ -18,7 +18,7 @@ namespace Game
     {
         class Figure
         {
-            public int side, slot;
+            public int side, slot, country;
             public Unit kind;
             public Vector2 at, goal, way;
             public float size, recoil, next, alpha;
@@ -46,12 +46,16 @@ namespace Game
             public SpriteRenderer picture, turret;
             public Color tint;
             public float low;
+            public Unit kind;
+            public int country;
+            public float heading, aim;
         }
 
         class Body
         {
             public Vector2 at;
             public float since, heading;
+            public int country;
             public SpriteRenderer picture;
         }
 
@@ -60,6 +64,8 @@ namespace Game
             public Battle battle;
             public Vector2 centre;
             public bool mirror, over;
+            /// <summary>How the map was turned when it began: it is laid out for that and turns with the ground from then on.</summary>
+            public float turn;
             /// <summary>The fight is over, but the winners stay on stage until the flag has changed.</summary>
             public bool hold;
             public readonly List<Army> winners = new();
@@ -172,9 +178,20 @@ namespace Game
                     if (s.armies.TryGetValue(b, out var other) && other.side == known.side) before++;
                 }
                 at = s.centre + Turn(s, PlateAt[known.side == s.near ? 1 : 0]) * K;
+                float off = Mathf.Abs(Mathf.DeltaAngle(s.turn * Mathf.Rad2Deg, MapTurn.Angle * Mathf.Rad2Deg));
+                if (off > 0) at = Vector2.Lerp(at, Under(s, known.side) ?? at, off / 25);
                 return true;
             }
             return false;
+        }
+
+        /// <summary>Below the lowest of a side as the map is turned now.</summary>
+        static Vector2? Under(Stage s, int side)
+        {
+            Vector2 min = Vector2.positiveInfinity, max = Vector2.negativeInfinity;
+            foreach (var f in s.figures)
+                if (f.side == side && !f.leaving) (min, max) = (Vector2.Min(min, f.home), Vector2.Max(max, f.home));
+            return min.x > max.x ? null : new Vector2((min.x + max.x) / 2, min.y - 100 * K);
         }
 
         /// <summary>The army whose unit stands under a point, or null; the player's own first.</summary>
@@ -237,7 +254,46 @@ namespace Game
             if (Visuals.Shake) shake = Mathf.Max(shake, points);
         }
 
-        static Vector2 Turn(Stage s, Vector2 v) => s.mirror ? new Vector2(-v.x, v.y) : v;
+        /// <summary>From the plan of a stage to where that lies now.</summary>
+        static Vector2 Turn(Stage s, Vector2 v)
+        {
+            if (s.mirror) v.x = -v.x;
+            return s.turn == MapTurn.Angle ? v : new Spin(s.turn - MapTurn.Angle).Of(v);
+        }
+
+        /// <summary>The map has been turned; the battles stay on their ground.</summary>
+        public void Turn(Spin spin)
+        {
+            foreach (var s in stages)
+            {
+                s.centre = spin.Of(s.centre);
+                foreach (var f in s.figures)
+                {
+                    (f.at, f.goal, f.home, f.way) = (spin.Of(f.at), spin.Of(f.goal), spin.Of(f.home), spin.Of(f.way));
+                    (f.heading, f.aim, f.planes) = (spin.Heading(f.heading), spin.Heading(f.aim), spin.Heading(f.planes));
+                }
+                foreach (var w in s.wrecks)
+                {
+                    w.at = spin.Of(w.at);
+                    (w.heading, w.aim) = (spin.Heading(w.heading), spin.Heading(w.aim));
+                    if (w.turret) Look(w);
+                }
+                foreach (var b in s.bodies) (b.at, b.heading) = (spin.Of(b.at), spin.Heading(b.heading));
+                foreach (var (picture, _) in s.burns) picture.transform.localPosition = spin.Of(picture.transform.localPosition);
+            }
+            foreach (var x in shells) (x.from, x.to) = (spin.Of(x.from), spin.Of(x.to));
+            effects.Turn(spin);
+        }
+
+        /// <summary>A burnt tank or launcher as it is seen now, its turret off the ring.</summary>
+        void Look(Wreck w)
+        {
+            bool tank = w.kind == Unit.Tank;
+            art.Live(w.picture, tank ? Pose.Hull : Pose.Flak, 0, w.heading, w.country, true);
+            art.Live(w.turret, tank ? Pose.Turret : Pose.Launcher, tank ? 0 : 1, w.aim, w.country, true);
+            var ring = tank ? Vector2.zero : LiveUnits.FlakRing(w.heading);
+            w.turret.transform.localPosition = new Vector3(ring.x - .09f, ring.y + .05f, -.1f);
+        }
 
         public void Tick(World world, Func<Battle, bool> seen, float zoom, Vector2 eye, Func<Army, Vector2> point)
         {
@@ -331,7 +387,7 @@ namespace Game
             for (int i = stages.Count - 1; i >= 0; i--) if (stages[i].over && (stages[i].centre - at).magnitude < Apart) Remove(stages[i]);
             var home = b.Armies[0];
             foreach (var a in b.Armies) if (!world.IsAttacking(a)) { home = a; break; }
-            var s = new Stage { battle = b, centre = at, reference = home.Owner };
+            var s = new Stage { battle = b, centre = at, reference = home.Owner, turn = MapTurn.Angle };
             foreach (var a in b.Armies)
             {
                 if (!world.AtWar(a.Owner, home.Owner)) continue;
@@ -481,7 +537,7 @@ namespace Game
             var at = s.centre + Turn(s, spots[slot]) * K;
             var made = new Figure
             {
-                side = side, slot = slot, kind = kind, size = foot ? FootSize : kind == Unit.Tank ? HeavySize : GunSize, goal = at, home = at, at = first ? at : at - way * (90 * K), alpha = first ? 1 : 0,
+                side = side, slot = slot, country = Wearer(s, side, kind, slot), kind = kind, size = foot ? FootSize : kind == Unit.Tank ? HeavySize : GunSize, goal = at, home = at, at = first ? at : at - way * (90 * K), alpha = first ? 1 : 0,
                 way = way, next = Random.Range(.3f, 1.8f), kneels = !stands, drift = Time.unscaledTime + Random.Range(2f, 6f)
             };
             (made.scale, made.low) = kind switch
@@ -498,6 +554,16 @@ namespace Game
             }
             s.figures.Add(made);
             return true;
+        }
+
+        /// <summary>Whose uniform the next one wears: allies on one side take turns.</summary>
+        static int Wearer(Stage s, int side, Unit kind, int slot)
+        {
+            int owners = 0;
+            foreach (var x in s.armies) if (x.Value.side == side && x.Value.count[(int)kind] > 0) owners++;
+            int turn = owners > 0 ? slot % owners : 0;
+            foreach (var x in s.armies) if (x.Value.side == side && x.Value.count[(int)kind] > 0 && turn-- == 0) return x.Key.Owner;
+            return s.reference;
         }
 
         static Vector2 Muzzle(Figure f)
@@ -545,18 +611,19 @@ namespace Game
             float since = now - f.shot;
             if (tank)
             {
-                f.picture.sprite = art.Live(Pose.Hull, 0, f.heading);
-                f.turret.sprite = art.Live(Pose.Turret, since < .2f ? 1 : 0, f.aim);
+                art.Live(f.picture, Pose.Hull, 0, f.heading, f.country, true);
+                art.Live(f.turret, Pose.Turret, since < .2f ? 1 : 0, f.aim, f.country, true);
             }
-            else if (foot) f.picture.sprite = f.running ? art.Live(Pose.Run, (int)(f.walked / (LiveUnits.Stride * f.scale) * 8) % 8, f.heading) : art.Live(f.kneels ? Pose.Kneel : Pose.Stand, since < .05f ? 1 : 0, f.heading);
+            else if (f.running) art.Live(f.picture, Pose.Run, (int)(f.walked / (LiveUnits.Stride * f.scale) * 8) % 8, f.heading, f.country, true);
+            else if (foot) art.Live(f.picture, f.kneels ? Pose.Kneel : Pose.Stand, since < .05f ? 1 : 0, f.heading, f.country, true);
             else if (flak)
             {
-                f.picture.sprite = art.Live(Pose.Flak, 0, f.heading);
-                f.turret.sprite = art.Live(Pose.Launcher, since < 6 ? 1 : 0, f.aim);
+                art.Live(f.picture, Pose.Flak, 0, f.heading, f.country, true);
+                art.Live(f.turret, Pose.Launcher, since < 6 ? 1 : 0, f.aim, f.country, true);
                 var ring = LiveUnits.FlakRing(f.heading);
                 f.turret.transform.localPosition = new Vector3(ring.x, ring.y, -.1f);
             }
-            else f.picture.sprite = art.Live(Pose.Gun, LiveUnits.Crew(since, f.next), f.heading);
+            else art.Live(f.picture, Pose.Gun, LiveUnits.Crew(since, f.next), f.heading, f.country, true);
             // The whole tank gives way a little.
             var kick = tank ? LiveUnits.At(f.aim, f.recoil * 4) : Vector2.zero;
             Draw(f.picture, f.at, f.size, f.alpha, Color.white, f.turret, kick + new Vector2(0, f.low));
@@ -583,7 +650,7 @@ namespace Game
                 {
                     effects.Dust(f.at - new Vector2(0, 20) * K, 5, 30);
                     if (bombed) effects.Smoke(f.at - new Vector2(0, 10) * K, 5, false, 60, 18, 1.8f, .7f);
-                    s.bodies.Add(new Body { at = f.at, since = Time.unscaledTime, heading = f.heading, picture = f.picture });
+                    s.bodies.Add(new Body { at = f.at, since = Time.unscaledTime, heading = f.heading, country = f.country, picture = f.picture });
                     return;
                 }
                 effects.Blast(f.at + new Vector2(0, 8) * K);
@@ -596,19 +663,18 @@ namespace Game
                 {
                     // The crew is gone.
                     bool back = LiveUnits.At(f.heading, 1).y > 0;
+                    art.Undress(f.picture, true);
                     f.picture.sprite = art.Of(back ? Icon.ArtilleryBack : Icon.Artillery);
                     f.picture.flipX = Mathf.Cos(f.heading) > 0 == back;
                     f.picture.transform.localScale = Vector3.one * (f.size * 1.05f * K);
                     f.low = 0;
                 }
                 // The blast throws the turret off its ring.
-                else if (f.turret)
-                {
-                    f.turret.sprite = art.Live(f.kind == Unit.Tank ? Pose.Turret : Pose.Launcher, f.kind == Unit.Tank ? 0 : 1, f.aim + Random.Range(.3f, .6f));
-                    f.turret.transform.localPosition += new Vector3(-.09f, .05f);
-                }
+                else if (f.turret) f.aim += Random.Range(.3f, .6f);
                 if (s.wrecks.Count >= MostWrecks) s.wrecks[0].until = Mathf.Min(s.wrecks[0].until, Time.unscaledTime);
-                s.wrecks.Add(new Wreck { at = f.at, since = Time.unscaledTime, until = Time.unscaledTime + WreckSeconds, picture = f.picture, turret = f.turret, tint = tint, low = f.low });
+                var wreck = new Wreck { at = f.at, since = Time.unscaledTime, until = Time.unscaledTime + WreckSeconds, picture = f.picture, turret = f.turret, tint = tint, low = f.low, kind = f.kind, country = f.country, heading = f.heading, aim = f.aim };
+                if (wreck.turret) Look(wreck);
+                s.wrecks.Add(wreck);
             });
         }
 
@@ -663,7 +729,7 @@ namespace Game
                     s.bodies.RemoveAt(i);
                     continue;
                 }
-                b.picture.sprite = art.Live(Pose.Fall, (int)(since / .13f), b.heading);
+                art.Live(b.picture, Pose.Fall, (int)(since / .13f), b.heading, b.country, true);
                 // Whoever is on his feet covers those who lie.
                 Draw(b.picture, b.at, -FootSize, left, Color.white, null, new Vector2(0, LiveUnits.ManLow));
             }

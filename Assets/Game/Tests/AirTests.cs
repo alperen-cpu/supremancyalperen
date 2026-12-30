@@ -13,7 +13,7 @@ namespace Game.Tests
             specs[1].infantry = infantry;
             specs[1].tanks = tanks;
             specs[3].infantry = 1;
-            var w = new World(2, specs);
+            var w = new World(2, specs).Endowed();
             Fill(w, 0, planes);
             Fill(w, 1, enemyPlanes);
             w.DeclareWar(0, 1);
@@ -106,7 +106,7 @@ namespace Game.Tests
             var specs = new ProvinceSpec[3];
             for (int i = 0; i < 3; i++) specs[i] = new ProvinceSpec { owner = i == 0 ? 0 : 1, money = 200, x = i * 300, neighbors = new int[0] };
             specs[1].infantry = 5;
-            var w = new World(2, specs, new[] { new SeaLane(1, 2, new double[] { 300, 0, 600, 0 }) });
+            var w = new World(2, specs, new[] { new SeaLane(1, 2, new double[] { 300, 0, 600, 0 }) }).Endowed();
             Fill(w, 0, 2);
             w.DeclareWar(0, 1);
             var a = At(w, 1);
@@ -124,7 +124,7 @@ namespace Game.Tests
         {
             var specs = new ProvinceSpec[3];
             for (int i = 0; i < 3; i++) specs[i] = new ProvinceSpec { owner = i / 2, money = 500, x = i == 1 ? apart : -i * 200, neighbors = new int[0] };
-            var w = new World(2, specs);
+            var w = new World(2, specs).Endowed();
             Assert.AreEqual(CommandResult.Ok, w.Build(0, 0, Building.Airbase));
             w.Advance(World.Hour * 12);
             for (int i = 0; i < 2; i++) { w.Train(0, 0, Unit.Plane); w.Advance(World.Hour * 8); }

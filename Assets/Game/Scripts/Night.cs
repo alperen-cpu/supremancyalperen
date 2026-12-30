@@ -29,7 +29,7 @@ namespace Game
         const float FastFrom = 600, FastStrength = .32f;
         const int MostLights = 60, LightHeight = 225;
 
-        static readonly int NightId = Shader.PropertyToID("_Night"), ViewId = Shader.PropertyToID("_NightView"), LightsId = Shader.PropertyToID("_NightLights"), SizeId = Shader.PropertyToID("_Size"), PowerId = Shader.PropertyToID("_Power");
+        static readonly int NightId = Shader.PropertyToID("_Night"), ViewId = Shader.PropertyToID("_NightView"), LightsId = Shader.PropertyToID("_NightLights"), TurnId = Shader.PropertyToID("_NightTurn"), SizeId = Shader.PropertyToID("_Size"), PowerId = Shader.PropertyToID("_Power");
 
         readonly Camera cam;
         readonly GameArt art;
@@ -49,11 +49,11 @@ namespace Game
         float hour, strength;
         bool lit;
 
-        public Night(Camera cam, GameArt art, MapData data, MapDraw draw, Transform parent)
+        public Night(Camera cam, GameArt art, MapData data, MapDraw draw, Transform parent, Transform upright)
         {
             this.cam = cam;
             this.art = art;
-            this.parent = parent;
+            this.parent = upright;
             lampMaterial = art.LampMaterial();
             // After the wire of the same order, below every name and army.
             lampMaterial.renderQueue++;
@@ -68,6 +68,20 @@ namespace Game
             blobs.MarkDynamic();
             RenderPipelineManager.beginCameraRendering += OnCamera;
             Shader.SetGlobalVector(NightId, Vector4.zero);
+            Shader.SetGlobalVector(TurnId, new Vector4(1, 0));
+        }
+
+        /// <summary>The map has been turned. All lights here are places in the upright layer, and so is their picture.</summary>
+        public void Turn(Spin spin)
+        {
+            for (int i = 0; i < lights.Count; i++)
+            {
+                var l = lights[i];
+                l.at = spin.Of(l.at);
+                lights[i] = l;
+            }
+            foreach (var f in flares) f.at = spin.Of(f.at);
+            Shader.SetGlobalVector(TurnId, new Vector4(Mathf.Cos(MapTurn.Angle), Mathf.Sin(MapTurn.Angle)));
         }
 
         /// <summary>Steady lights of the towns in view: place, size in map units, strength. Set anew for every picture.</summary>
@@ -76,6 +90,7 @@ namespace Game
         /// <summary>0 by day, 1 in the dead of night, the same as in Night.hlsl.</summary>
         public float DarkAt(Vector2 at)
         {
+            at = MapTurn.Out(at);
             float h = Mathf.Repeat(hour + (at.x - 3.5f) * .1f, 24);
             return strength * (h > 12 ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(18.4f, 20.4f, h)) : 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(4.8f, 6.8f, h)));
         }
@@ -117,8 +132,9 @@ namespace Game
             float goal = speed <= 0 ? strength : speed > FastFrom ? FastStrength : 1;
             strength = strength <= 0 ? goal : Mathf.MoveTowards(strength, goal, Time.unscaledDeltaTime * .7f);
             float zoom = cam.orthographicSize, now = Time.unscaledTime;
-            Vector2 eye = cam.transform.position, half = new(zoom * cam.aspect, zoom);
+            Vector2 eye = MapTurn.In(cam.transform.position), half = new(zoom * cam.aspect, zoom);
             float dark = Mathf.Max(DarkAt(eye - new Vector2(half.x, 0)), Mathf.Max(DarkAt(eye), DarkAt(eye + new Vector2(half.x, 0))));
+            if (MapTurn.Turned) dark = Mathf.Max(dark, Mathf.Max(DarkAt(eye - new Vector2(0, half.y)), DarkAt(eye + new Vector2(0, half.y))));
             if (lamps.enabled != dark > 0) lamps.enabled = dark > 0;
             bool far = dark > 0 && zoom >= MapLabels.CloseFrom;
             if (townLamps.enabled != far) townLamps.enabled = far;
@@ -201,8 +217,11 @@ namespace Game
             }
             foreach (var p in Pools) Blob(p.at, p.size, p.power);
             // Without its town only the name is lit.
-            foreach (var c in cities)
+            foreach (var city in cities)
+            {
+                var c = MapTurn.In(city);
                 if (Mathf.Abs(c.x - eye.x) < half.x + 1 && Mathf.Abs(c.y - eye.y) < half.y + 1) Blob(c, 280 * Point, Pools.Count > 0 ? .16f : .48f);
+            }
             void Blob(Vector2 at, float size, float power)
             {
                 int first = corners.Count;

@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 ISO = dict(TUR="TR", RUS="RU", UKR="UA", DEU="DE", FRA="FR", GBR="GB", ITA="IT", ESP="ES", PRT="PT", IRL="IE", BEL="BE", NLD="NL", LUX="LU", CHE="CH", AUT="AT",
     DNK="DK", NOR="NO", SWE="SE", FIN="FI", EST="EE", LVA="LV", LTU="LT", POL="PL", CZE="CZ", SVK="SK", HUN="HU", ROU="RO", MDA="MD", BGR="BG", SRB="RS", KOS="XK",
     MNE="ME", BIH="BA", HRV="HR", SVN="SI", ALB="AL", MKD="MK", GRC="GR", CYP="CY", BLR="BY", EGY="EG", IRN="IR", SAU="SA", SYR="SY", IRQ="IQ", LBN="LB", ISR="IL",
-    PSX="PS", JOR="JO", KWT="KW", QAT="QA", BHR="BH", ARE="AE", OMN="OM", YEM="YE", GEO="GE", ARM="AM", AZE="AZ")
+    PSX="PS", JOR="JO", KWT="KW", QAT="QA", BHR="BH", ARE="AE", OMN="OM", YEM="YE", GEO="GE", ARM="AM", AZE="AZ", DZA="DZ", MAR="MA", TUN="TN", LBY="LY")
 FONT = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf", 109, layout_engine=ImageFont.Layout.RAQM)
 W, H, COLS, ROWS = 128, 96, 8, 8
 TRIM, EDGE = 3, 2   # fontun kendi gölgeli kenarı atılır, yerine ince düz kenar gelir

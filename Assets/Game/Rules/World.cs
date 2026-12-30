@@ -5,7 +5,7 @@ namespace Game.Rules
 {
     public enum Relation { Peace, Alliance, War }
 
-    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar, NoCoast, NeedsResearch, AllianceFull, OathInTheWay, NoConnection }
+    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar, NoCoast, NeedsResearch, AllianceFull, OathInTheWay, NoConnection, NoFuel, Guarded, Resting, NotGrown, SiteTaken }
 
     /// <summary>
     /// The whole match: clock, owners, diplomacy, economy and armies. Knows nothing about Unity, so a server can run the same code.
@@ -17,7 +17,7 @@ namespace Game.Rules
         /// <summary>Game time until a captured province fully belongs to its new owner.</summary>
         public const double IntegrationTime = Day;
 
-        enum Job { Integration, Construction, Training, Arrival, Meeting, Round, Lapse, Fall, Flight, End, Nothing, Barrage, Sail, General, Research, Wave, Hold }
+        enum Job { Integration, Construction, Training, Arrival, Meeting, Round, Lapse, Fall, Flight, End, Nothing, Barrage, Sail, General, Research, Wave, Hold, Project }
 
         struct Scheduled
         {
@@ -58,7 +58,12 @@ namespace Game.Rules
             relations = new Relation[countryCount, countryCount];
             fallen = new bool[countryCount];
             calmUntil = new double[countryCount];
+            InitTally();
             InitResearch();
+            InitWorks();
+            InitRevolt();
+            InitProjects();
+            InitGuard();
             InitEconomy(provinces);
             InitSea(lanes);
             InitFleets(lanes);
@@ -83,6 +88,9 @@ namespace Game.Rules
 
         public Relation RelationOf(int a, int b) => relations[a, b];
 
+        /// <summary>What a free match is won with: every province is one, every finished great work <see cref="Balance.ProjectPoints"/>.</summary>
+        public int PointsOf(int country) => CountProvinces(country) + (HasProjects ? Balance.ProjectPoints * CountBuilt(country) : 0);
+
         public int CountProvinces(int country)
         {
             int count = 0;
@@ -103,6 +111,7 @@ namespace Game.Rules
             relations[a, b] = relations[b, a] = next;
             DropOffers(o => o.from == a && o.to == b || o.from == b && o.to == a);
             ArmiesFollowRelations();
+            WatchHarbours();
             RelationChanged?.Invoke(a, b, next);
             return CommandResult.Ok;
         }
@@ -125,7 +134,10 @@ namespace Game.Rules
             owner[province] = by;
             capturedAt[province] = Time;
             stamp[province]++;
-            LoseProvince(province);
+            ForgetUnrest(province);
+            LoseProvince(province, from);
+            LoseProject(province, from);
+            WatchHarbours();
             UpdateIncome();
             if (IsOccupied(province)) Schedule(new Scheduled { at = Time + IntegrationTime, province = province, stamp = stamp[province] });
             NoteTaking(province, from, by);
@@ -171,7 +183,13 @@ namespace Game.Rules
                 // Planes called back have another moment to land.
                 if (job.flight.alive && job.at == job.flight.end) Land(job.flight);
             }
-            else if (job.job == Job.Barrage) Barrage();
+            else if (job.job == Job.Barrage)
+            {
+                Repair();
+                Seethe();
+                Barrage();
+                if (Winner < 0) Guard();
+            }
             else if (job.job == Job.Sail)
             {
                 if (job.stamp == job.army.stamp) DropAnchor(job.army);
@@ -181,6 +199,11 @@ namespace Game.Rules
                 if (job.stamp == generals[p].stamp) Report(generals[p]);
             }
             else if (job.job == Job.Research) FinishResearch(p);
+            else if (job.job == Job.Project)
+            {
+                // Bombs may have held it up, or its city is gone.
+                if (works[p].Active && job.at == works[p].end) FinishProject(p);
+            }
             else if (job.job == Job.Lapse) DropOffers(o => o.until <= Time);
             else if (job.job == Job.Fall) Fall(p, job.otherStamp);
             else if (job.job == Job.End)

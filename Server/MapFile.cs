@@ -12,10 +12,12 @@ static class MapFile
     sealed class Sea { public Lane[] lanes; }
     sealed class Lane { public int a, b; public float[] p; }
 
-    public static MatchMap Load(string folder)
+    public static MatchMaps All(string folder) => new(number => Load(folder, number));
+
+    public static MatchMap Load(string folder, int number = MatchMaps.Newest)
     {
-        var map = Read<Europe>(Path.Combine(folder, "europe.json"));
-        var sea = Read<Sea>(Path.Combine(folder, "sea.json"));
+        var map = Read<Europe>(Path.Combine(folder, $"europe{MatchMaps.Ending(number)}.json"));
+        var sea = Read<Sea>(Path.Combine(folder, $"sea{MatchMaps.Ending(number)}.json"));
         T[] Of<T>(Func<Province, T> what) => Array.ConvertAll(map.provinces, p => what(p));
         return new MatchMap(
             Array.ConvertAll(map.countries, c => c.playable),
@@ -24,6 +26,9 @@ static class MapFile
             Array.ConvertAll(sea.lanes, l => MatchMap.Lane(l.a, l.b, l.p)),
             Array.ConvertAll(map.countries, c => c.code), Of(p => p.name));
     }
+
+    /// <summary>Names of the countries by number.</summary>
+    public static string[] NamesOf(string folder, int number) => Array.ConvertAll(Read<Europe>(Path.Combine(folder, $"europe{MatchMaps.Ending(number)}.json")).countries, c => c.name);
 
     static T Read<T>(string path) => JsonSerializer.Deserialize<T>(File.ReadAllBytes(path), Json.Options);
 }

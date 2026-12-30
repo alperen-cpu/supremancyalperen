@@ -40,19 +40,40 @@ namespace Game
         bool planned;
         Army goalArmy;
         int goalProvince;
+        /// <summary>What the player chose on the card, and the province whose works are aimed at, or -1.</summary>
+        bool? wantsWorks;
+        int works = -1;
 
         /// <summary>The army or base in the player's hand is about to be ordered around; panels make room.</summary>
         public Action Taken;
         public Action<Army, int, int[]> March;
         public Action<Army, Vector2, int> Sail;
         public Action<int, Army, int> Strike;
+        public Action<int, int, int> Wreck;
         public Action<int, int, int> Transfer;
         /// <summary>Let go where nothing can be done; the province there, or -1.</summary>
         public Action<int> Refused;
 
         public bool Active => army != null || from >= 0;
         /// <summary>The province the order goes to, or -1 at sea.</summary>
-        public int Province => foe != null ? foe.OnRoad ? -1 : foe.From : province;
+        public int Province => works >= 0 ? works : foe != null ? foe.OnRoad ? -1 : foe.From : province;
+
+        /// <summary>An army and works in the same city, between which the player may choose; the army is null when there is no choice.</summary>
+        public (Army army, int province, bool works) Choice { get; private set; }
+
+        /// <summary>Aims a plan at the works of the city, or at its army.</summary>
+        public bool Prefer(bool atWorks, float zoom)
+        {
+            var before = wantsWorks;
+            wantsWorks = atWorks;
+            nextThought = 0;
+            Look(thoughtAt, zoom);
+            if (valid) return true;
+            wantsWorks = before;
+            nextThought = 0;
+            Look(thoughtAt, zoom);
+            return false;
+        }
 
         public OrderDrag(GameSession session, MapView map, OrderBox box)
         {
@@ -84,6 +105,7 @@ namespace Game
             count = hit != null ? send?[(int)Unit.Warship] ?? 0 : planes(hangar);
             moved = false;
             nextThought = 0;
+            wantsWorks = null;
             map.Held = army;
             Taken?.Invoke();
             if (from >= 0) map.ShowRange(from);
@@ -99,6 +121,10 @@ namespace Game
             if (!session.Playing || World.Winner >= 0) return false;
             (army, from, send, count, moved, planned) = (a, hangar, units, a != null ? units[(int)Unit.Warship] : planes, true, true);
             (goalArmy, goalProvince, thoughtAt) = (hit, map.ProvinceAt(at), at);
+            // A finger right on the refinery means it, not the army beside it.
+            int under = a == null ? map.WorksAt(at) : -1;
+            wantsWorks = under >= 0 ? true : null;
+            if (under >= 0) (goalArmy, goalProvince, hit) = (null, under, null);
             // The arrow of planes ends where they go, not where the finger was.
             if (a == null) thoughtAt = hit != null ? map.HandleOf(hit) : goalProvince >= 0 ? map.PointOf(goalProvince) : at;
             nextThought = 0;
@@ -117,6 +143,7 @@ namespace Game
             if (!valid) return false;
             if (way.Count > 0) way[0] = Start;
             if (from >= 0 && foe != null) way[^1] = map.HandleOf(foe);
+            else if (works >= 0) way[^1] = map.WorksOf(works);
             map.Arrow.Point(way, look);
             map.Arrow.Aim(province, from >= 0 && foe != null ? map.HandleOf(foe) : null, look);
             return true;
@@ -147,6 +174,8 @@ namespace Game
             from = -1;
             planned = false;
             goalArmy = null;
+            works = -1;
+            Choice = default;
             box.Hide();
         }
 
@@ -181,8 +210,9 @@ namespace Game
 
         void Finish(bool give, bool stay)
         {
-            var (a, b, units, planes, target, enemy, goal) = (army, from, send, count, province, foe, point);
+            var (a, b, units, planes, target, enemy, goal, site) = (army, from, send, count, province, foe, point, works);
             if (give && enemy != null && b >= 0) way[^1] = map.HandleOf(enemy);
+            else if (give && site >= 0) way[^1] = map.WorksOf(site);
             else if (give && target >= 0 && way.Count > 1) way[^1] = map.PointOf(target);
             if (give) map.Arrow.Point(way, look);
             if (home) map.Arrow.Hide(); else map.Arrow.Leave(give);
@@ -194,6 +224,7 @@ namespace Game
             }
             if (a != null && a.IsFleet) Sail(a, goal, planes);
             else if (a != null) March(a, target, units);
+            else if (site >= 0) Wreck(b, site, planes);
             else if (enemy != null) Strike(b, enemy, planes);
             else Transfer(b, target, planes);
         }
@@ -215,6 +246,8 @@ namespace Game
             map.Moods.Aimed = null;
             valid = quiet = false;
             foe = null;
+            works = -1;
+            Choice = default;
             point = at;
             province = under;
             way.Clear();
@@ -233,7 +266,7 @@ namespace Game
         {
             if (hit != null && !hit.IsFleet) province = hit.OnRoad ? hit.To : hit.From;
             if (province < 0) { Wrong("Karaya bırak", at); return; }
-            var result = World.Foresee(session.Player, army, province, send, out var f);
+            var result = World.Foresee(session.Player, army, province, send, out var f, true);
             if (result != CommandResult.Ok)
             {
                 way.Add(at);
@@ -257,8 +290,12 @@ namespace Game
             else if (look == OrderLook.Lose) box.Tell(look, "Çekilirken yok olur", session.Player, $"{f.Sent} → ", "0", -1, "", f.Seconds);
             else if (f.Joins != null) box.Tell(look, "Birleş", session.Player, $"{f.Sent} + {f.Joins.Size} = {f.Sent + f.Joins.Size}", "", -1, "", f.Seconds);
             else box.Tell(look, World.AtWar(session.Player, World.OwnerOf(province)) ? "Ele geçir" : "Git", session.Player, f.Sent.ToString(), "", -1, "", f.Seconds);
+            Burn(f.Fuel);
+            if (f.Late > 0 && f.LateOutlook > f.Outlook && f.LateOutlook >= Outlook.Risky) box.Warn(f.Late, f.LateOutlook == Outlook.Lose);
             if (f.General != null) Ask(f.General, f);
         }
+
+        void Burn(double oil) => box.Burn(oil, World.StockOf(session.Player, Resource.Oil) >= oil);
 
         /// <summary>The general looks as the battle would end, and is named where the forecast owes something to them.</summary>
         void Ask(General g, Forecast f)
@@ -291,7 +328,7 @@ namespace Game
             var result = World.PlanSail(session.Player, army, point.x * GameSession.KilometresPerUnit, point.y * GameSession.KilometresPerUnit, count, out var course, out double seconds);
             if (result != CommandResult.Ok)
             {
-                Wrong(result == CommandResult.NoPath ? "Oraya deniz yolu yok" : result == CommandResult.AlreadySo ? "Zaten orada" : result == CommandResult.Busy ? "Yolda bölünmez" : "Gidecek gemi seç", at);
+                Wrong(result == CommandResult.NoPath ? "Oraya deniz yolu yok" : result == CommandResult.NoFuel ? "Petrol yok" : result == CommandResult.AlreadySo ? "Zaten orada" : result == CommandResult.Busy ? "Yolda bölünmez" : "Gidecek gemi seç", at);
                 return;
             }
             valid = true;
@@ -299,7 +336,9 @@ namespace Game
             for (int i = 2; i < course.Count; i += 2) way.Add(new Vector2((float)course[i], (float)course[i + 1]) / (float)GameSession.KilometresPerUnit);
             int ships = count > 0 ? count : army.Size;
             if (enemy) box.Tell(look, "Saldır", session.Player, ships.ToString(), "", hit.Owner, hit.Size.ToString(), seconds);
+            else if (province >= 0 && World.AtWar(session.Player, World.OwnerOf(province))) box.Tell(look, "Limanı kapat", session.Player, ships.ToString(), "", World.OwnerOf(province), $"−%{(1 - Balance.BlockadeYield) * 100:0}", seconds);
             else box.Tell(look, province >= 0 ? "Limana git" : "Git", session.Player, ships.ToString(), "", -1, "", seconds);
+            Burn(ships * Balance.FuelOf(Unit.Warship) * seconds / Game.Rules.World.Hour);
         }
 
         void AimPlanes(Vector2 at, Army hit)
@@ -310,16 +349,42 @@ namespace Game
                 foreach (var a in World.Armies)
                     if (!a.OnRoad && a.From == province && World.AtWar(session.Player, a.Owner) && (foe == null || a.Size > foe.Size)) foe = a;
             CommandResult result;
+            int site = foe == null ? province : foe.OnRoad || foe.IsFleet ? -1 : foe.From;
+            if (!planned && map.WorksAt(at) is >= 0 and var under) site = under;
+            if (site >= 0 && World.IsTarget(site) && World.AtWar(session.Player, World.OwnerOf(site)))
+            {
+                bool wants = wantsWorks ?? (foe == null || !planned && map.WorksAt(at) == site);
+                Choice = (foe, site, wants);
+                if (wants)
+                {
+                    result = World.ForeseeWreck(session.Player, from, site, count, out var raid);
+                    foe = null;
+                    if (result == CommandResult.Ok)
+                    {
+                        valid = true;
+                        look = OrderLook.Go;
+                        province = works = site;
+                        if (raid.Delay > 0) box.Tell(look, "Geciktir", session.Player, raid.Left < raid.Sent ? $"{raid.Sent} → " : "", raid.Left.ToString(), World.OwnerOf(site), $"+{GameText.Duration(raid.Delay)}", raid.Seconds);
+                        else box.Tell(look, "Bombala", World.SpecialtyOf(site), raid.Before, raid.After, raid.Sent - raid.Left, raid.Seconds);
+                        Burn(2 * count * Balance.FuelOf(Unit.Plane) * raid.Seconds / Game.Rules.World.Hour);
+                        return;
+                    }
+                    Refuse(result);
+                    return;
+                }
+            }
             if (foe != null)
             {
                 province = -1;
-                result = World.ForeseeRaid(session.Player, from, foe, count, out var raid);
+                result = World.ForeseeRaid(session.Player, from, foe, count, out var strike);
                 if (result == CommandResult.Ok)
                 {
                     valid = true;
                     look = OrderLook.Go;
-                    if (raid.Left < raid.Sent) box.Tell(look, "Bombala", session.Player, $"{raid.Sent} → ", raid.Left.ToString(), foe.Owner, $"{foe.Size} → {OrderBox.Range(raid.Best, raid.Worst)}", raid.Seconds);
-                    else box.Tell(look, "Bombala", foe.Owner, $"{foe.Size} → ", OrderBox.Range(raid.Best, raid.Worst), -1, "", raid.Seconds);
+                    if (strike.Left < strike.Sent) box.Tell(look, "Bombala", session.Player, $"{strike.Sent} → ", strike.Left.ToString(), foe.Owner, $"{foe.Size} → {OrderBox.Range(strike.Best, strike.Worst)}", strike.Seconds);
+                    else box.Tell(look, "Bombala", foe.Owner, $"{foe.Size} → ", OrderBox.Range(strike.Best, strike.Worst), -1, "", strike.Seconds);
+                    // There and back.
+                    Burn(2 * count * Balance.FuelOf(Unit.Plane) * strike.Seconds / Game.Rules.World.Hour);
                     return;
                 }
             }
@@ -331,6 +396,7 @@ namespace Game
                     valid = true;
                     look = OrderLook.Go;
                     box.Tell(look, "Üsse taşı", session.Player, count.ToString(), "", -1, "", seconds);
+                    Burn(count * Balance.FuelOf(Unit.Plane) * seconds / Game.Rules.World.Hour);
                     return;
                 }
             }
@@ -340,8 +406,13 @@ namespace Game
                 else box.Say("Düşmanı göster");
                 return;
             }
+            Refuse(result);
+        }
+
+        void Refuse(CommandResult result)
+        {
             if (result == CommandResult.AtPeace) box.Peace();
-            else box.Say(result == CommandResult.TooFar ? "Menzil dışında" : result == CommandResult.NeedsBuilding ? "Orada hava üssü yok" : "Hazır uçak yok");
+            else box.Say(result == CommandResult.NoFuel ? "Petrol yok" : result == CommandResult.TooFar ? "Menzil dışında" : result == CommandResult.NeedsBuilding ? "Orada hava üssü yok" : "Hazır uçak yok");
         }
     }
 }

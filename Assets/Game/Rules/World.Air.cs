@@ -6,7 +6,7 @@ namespace Game.Rules
     public enum FlightPhase { Out, Back, Rearming }
 
     /// <summary>
-    /// Planes that left a base together: they strike one army once, fly home and rearm.
+    /// Planes that left a base together: they strike one army or the works of one city once, fly home and rearm.
     /// Without a target they are moving to another base, which is like flying home to it.
     /// </summary>
     public sealed class Flight
@@ -24,14 +24,20 @@ namespace Game.Rules
 
         public int Owner { get; }
         public int Base { get; internal set; }
-        /// <summary>Null when they only move to another base.</summary>
+        /// <summary>The army it strikes; null when it is after the works of a city or only moves to another base.</summary>
         public Army Target { get; internal set; }
+        /// <summary>The province whose refinery or steelworks it strikes, or -1.</summary>
+        public int Works { get; internal set; } = -1;
+        /// <summary>It only moves to another base.</summary>
+        public bool Moves => Target == null && Works < 0;
         public int Count { get; internal set; }
         public FlightPhase Phase { get; internal set; }
         /// <summary>Where it strikes, struck or set out from for another base, in kilometres.</summary>
         public double X { get; internal set; }
         public double Y { get; internal set; }
         public bool Alive => alive;
+        /// <summary>It took off by itself to defend its country.</summary>
+        public bool Guards { get; internal set; }
         /// <summary>Planes that met it over its target, and how many of those it shot down; for whoever shows the strike, never saved.</summary>
         public int Met { get; internal set; }
         public int Downed { get; internal set; }
@@ -43,8 +49,8 @@ namespace Game.Rules
     public sealed partial class World
     {
         readonly List<Flight> flights = new List<Flight>();
-        int[] planes;
-        double[] planeHp, planeSince;
+        internal int[] planes;
+        internal double[] planeHp, planeSince;
 
         public event Action<Flight> FlightStarted;
         /// <summary>Flight, army it hit, own planes lost to interceptors and air defence. Raised before a destroyed army disappears.</summary>
@@ -113,7 +119,7 @@ namespace Game.Rules
             if (owner[from] != country) return CommandResult.NotYours;
             if (!AtWar(country, target.Owner)) return CommandResult.AtPeace;
             if (count > planes[from]) return CommandResult.Busy;
-            return AirDistance(from, target) > AirRangeOf(country) ? CommandResult.TooFar : CommandResult.Ok;
+            return AirDistance(from, target) > AirRangeOf(country) ? CommandResult.TooFar : Fuelled(country, Unit.Plane, count) ? CommandResult.Ok : CommandResult.NoFuel;
         }
 
         CommandResult CanTransfer(int country, int from, int to, int count)
@@ -125,7 +131,7 @@ namespace Game.Rules
             return AirDistance(from, to) > AirRangeOf(country) ? CommandResult.TooFar : CommandResult.Ok;
         }
 
-        /// <summary>Moves planes to another airbase of the same country; they rearm there before they can strike.</summary>
+        /// <summary>Moves planes to another airbase of the same country, even on the last drop of oil; they rearm there before they can strike.</summary>
         public CommandResult Transfer(int country, int from, int to, int count)
         {
             var can = CanTransfer(country, from, to, count);
@@ -143,6 +149,7 @@ namespace Game.Rules
         {
             RestPlanes(from);
             f.Count = count;
+            f.Guards = guarding;
             f.hp = planeHp[from] * count / planes[from];
             planes[from] -= count;
             planeHp[from] = planes[from] == 0 ? 0 : planeHp[from] - f.hp;
@@ -162,7 +169,11 @@ namespace Game.Rules
         {
             if (f.Phase == FlightPhase.Out)
             {
-                if (f.Target.alive)
+                if (f.Works >= 0)
+                {
+                    if (AtWar(f.Owner, owner[f.Works])) BombWorks(f);
+                }
+                else if (f.Target.alive)
                 {
                     (f.X, f.Y) = PointOf(f.Target);
                     if (AtWar(f.Owner, f.Target.Owner)) Bomb(f);
@@ -187,35 +198,42 @@ namespace Game.Rules
         {
             var target = f.Target;
             int sent = f.Count;
-            if (!target.IsFleet && (!target.OnRoad || AtSea(target) && !Afloat(target)) && planes[target.From] > 0 && AtWar(owner[target.From], f.Owner))
-            {
-                // Planes based where the army stands meet the raid first.
-                int p = target.From, before = f.Count, guards = planes[p];
-                RestPlanes(p);
-                double size = Balance.HitPoints(Unit.Plane);
-                f.hp = Math.Max(0, f.hp - guards * Balance.Fire(Unit.Plane, Unit.Plane, false));
-                planeHp[p] = Math.Max(0, planeHp[p] - before * Balance.Fire(Unit.Plane, Unit.Plane, true));
-                f.Count = Math.Min(before, (int)Math.Ceiling(f.hp / size - 1e-9));
-                planes[p] = Math.Min(guards, (int)Math.Ceiling(planeHp[p] / size - 1e-9));
-                (f.Met, f.Downed, f.LostToPlanes) = (guards, guards - planes[p], before - f.Count);
-                ProvinceChanged?.Invoke(p);
-            }
-            double flak = FlakOver(target, f.Owner);
-            if (flak > 0)
-            {
-                f.hp = Math.Max(0, f.hp - flak);
-                f.Count = Math.Min(f.Count, (int)Math.Ceiling(f.hp / Balance.HitPoints(Unit.Plane) - 1e-9));
-            }
+            if (!target.IsFleet && (!target.OnRoad || AtSea(target) && !Afloat(target)) ) Intercept(f, target.From);
+            Shoot(f, FlakOver(target, f.Owner));
             if (f.Count > 0)
             {
                 Rest(target);
                 Hit(target, BombsOn(f.Owner, target, f.Count));
             }
+            downed[f.Owner] += sent - f.Count;
             AirStruck?.Invoke(f, target, sent - f.Count);
             if (target.Size > 0) return;
             var battle = target.Battle;
             Destroy(target);
             if (battle != null) Settle(battle);
+        }
+
+        /// <summary>Planes based in the province meet the raid first.</summary>
+        void Intercept(Flight f, int p)
+        {
+            if (planes[p] == 0 || !AtWar(owner[p], f.Owner)) return;
+            int before = f.Count, guards = planes[p];
+            RestPlanes(p);
+            double size = Balance.HitPoints(Unit.Plane);
+            f.hp = Math.Max(0, f.hp - guards * Balance.Fire(Unit.Plane, Unit.Plane, false));
+            planeHp[p] = Math.Max(0, planeHp[p] - before * Balance.Fire(Unit.Plane, Unit.Plane, true));
+            f.Count = Math.Min(before, (int)Math.Ceiling(f.hp / size - 1e-9));
+            planes[p] = Math.Min(guards, (int)Math.Ceiling(planeHp[p] / size - 1e-9));
+            (f.Met, f.Downed, f.LostToPlanes) = (guards, guards - planes[p], before - f.Count);
+            downed[owner[p]] += f.Downed;
+            ProvinceChanged?.Invoke(p);
+        }
+
+        void Shoot(Flight f, double flak)
+        {
+            if (flak <= 0) return;
+            f.hp = Math.Max(0, f.hp - flak);
+            f.Count = Math.Min(f.Count, (int)Math.Ceiling(f.hp / Balance.HitPoints(Unit.Plane) - 1e-9));
         }
 
         double[] BombsOn(int raider, Army target, int count, int fort = -1)
@@ -247,23 +265,6 @@ namespace Game.Rules
         {
             f.alive = false;
             flights.Remove(f);
-        }
-
-        /// <summary>Planes on the ground are lost. Those in the air look for another base within range.</summary>
-        void LoseBase(int province)
-        {
-            planes[province] = 0;
-            planeHp[province] = 0;
-            foreach (var f in flights.ToArray())
-            {
-                if (f.Base != province) continue;
-                int next = -1;
-                if (f.Phase != FlightPhase.Rearming)
-                    for (int p = 0; p < owner.Length; p++)
-                        if (owner[p] == f.Owner && levels[p, (int)Building.Airbase] > 0 && Kilometres(p, f.X, f.Y) <= AirRangeOf(f.Owner)
-                            && (next < 0 || Kilometres(p, f.X, f.Y) < Kilometres(next, f.X, f.Y))) next = p;
-                if (next < 0) Lose(f); else f.Base = next;
-            }
         }
     }
 }

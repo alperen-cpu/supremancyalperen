@@ -251,8 +251,13 @@ Label { padding: 0; margin: 0; }
 .aim-note { margin: 0; padding: 0; font-size: 21px; }
 .aim-clock { width: 26px; height: 26px; margin-right: 7px; color: rgb(238, 196, 104); }
 .aim-time { margin: 0; padding: 0; font-size: 22px; color: rgb(238, 196, 104); }
+.aim-oil { width: 32px; height: 32px; margin: 0 4px 0 16px; }
+.aim-fuel { margin: 0; padding: 0; font-size: 22px; color: rgb(236, 234, 222); }
+.aim-fuel--short { color: rgb(255, 138, 112); }
 .aim-swords { width: 26px; height: 26px; margin: 0 12px 0 16px; color: rgb(217, 212, 196); }
 .aim-help { flex-direction: row; align-items: center; margin: 5px 13px 0 13px; padding: 6px 0 0 0; border-top-width: 1px; border-color: rgb(61, 70, 74); }
+.aim-warn { margin: 5px 0 0 0; padding: 6px 13px 0 13px; border-top-width: 1px; border-color: rgb(61, 70, 74); }
+.aim-danger { margin: 0; padding: 0; font-size: 21px; color: rgb(255, 138, 112); -unity-text-align: middle-center; }
 .aim-face { width: 42px; height: 38px; margin-right: 8px; }
 .aim-aid { margin: 0; padding: 0; font-size: 21px; color: rgb(255, 214, 104); }
 
@@ -467,6 +472,8 @@ Label { padding: 0; margin: 0; }
 .aim--docked .aim-title { margin: 0; padding: 9px 16px 10px 16px; }
 .aim--docked .aim-row { padding: 6px 12px; }
 .aim--docked .aim-help { margin: 0 12px 0 0; padding: 0; border-top-width: 0; }
+.aim--docked .aim-warn { width: 100%; margin: 0; padding: 7px 12px 9px 12px; }
+.aim--docked .aim-danger { font-size: 24px; white-space: normal; }
 .order-buttons { flex-direction: row; }
 .order-button { height: 92px; margin: 0 10px 0 0; padding: 0 14px; flex-basis: 0; font-size: 25px; color: rgb(243, 239, 226); -unity-text-align: middle-center; white-space: normal; -unity-font-definition: url("Fonts/Lato-Black.ttf"); background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .order-button:active { background-image: url("Metal/dugme_basili.png"); }
@@ -505,3 +512,169 @@ Label { padding: 0; margin: 0; }
 .cities-level { height: 26px; margin-top: -8px; font-size: 21px; color: rgb(245, 207, 74); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
 .cities-go { width: 146px; height: 84px; margin: 0 0 0 8px; padding: 0; flex-shrink: 0; font-size: 24px; color: rgb(200, 200, 190); -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .cities-go--on { color: rgb(28, 22, 10); background-image: url("Metal/sari.png"); }
+.plate { position: absolute; translate: -50% -50%; padding: 6px 12px 6px 10px; background-color: rgba(14, 19, 22, 0.93); border-width: 3px; border-color: rgb(237, 174, 51); border-radius: 6px; }
+.plate--bad { border-color: rgb(255, 118, 92); }
+.plate-row { flex-direction: row; align-items: center; }
+.plate-icon { width: 40px; height: 40px; margin-right: 8px; }
+.plate-text { margin: 0; padding: 0; font-size: 28px; color: rgb(238, 196, 104); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.plate--bad .plate-text { color: rgb(255, 118, 92); }
+.plate--calm { border-color: rgb(150, 200, 105); }
+.plate--calm .plate-text { color: rgb(183, 220, 140); }
+.plate-row .aim-clock { margin: 0 5px 0 10px; }
+.plate-time { margin: 0; padding: 0; font-size: 24px; color: rgb(238, 196, 104); -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }
+.plate-bar { height: 8px; margin-top: 5px; background-color: rgb(89, 26, 18); }
+.plate-fill { height: 8px; background-color: rgb(227, 169, 47); }
+.goals { flex-direction: row; margin: 8px -4px 8px -4px; }
+.goal { flex-grow: 1; flex-basis: 0; flex-direction: row; align-items: center; justify-content: center; height: 60px; margin: 0 4px; padding: 0; background-image: none; background-color: rgba(13, 18, 20, 0.55); border-width: 2px; border-color: rgb(92, 102, 102); border-radius: 5px; }
+.goal--on { background-color: rgba(227, 169, 47, 0.2); border-width: 3px; border-color: rgb(227, 169, 47); }
+.goal-icon { width: 44px; height: 44px; margin-right: 10px; }
+.goal-text { margin: 0; padding: 0; font-size: 26px; color: rgb(204, 206, 196); -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }
+.goal--on .goal-text { color: rgb(255, 219, 128); }
+.aim-flag--stock { width: 30px; height: 30px; margin-right: 7px; }
+.yield--hurt { color: rgb(255, 118, 92); }
+
+/* ---- Dirilen ülke ---- */
+.rise-banner { position: absolute; left: 0; right: 0; bottom: 420px; height: 250px; padding: 0 60px; flex-direction: row; align-items: center; justify-content: center; background-color: rgba(10, 14, 17, 0.9); border-top-width: 5px; border-bottom-width: 5px; border-color: rgb(243, 190, 76); }
+.rise-flag { width: 230px; height: 172px; margin-right: 34px; flex-shrink: 0; }
+.rise-words { flex-shrink: 1; }
+.rise-title { margin: 0; padding: 0; font-size: 72px; color: rgb(255, 231, 170); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.rise-text { margin: 4px 0 0 0; padding: 0; font-size: 38px; white-space: normal; color: rgb(225, 225, 215); -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }
+.wide .rise-banner { bottom: 70px; left: 25%; right: 25%; height: 190px; }
+.wide .rise-flag { width: 170px; height: 127px; }
+.wide .rise-title { font-size: 56px; }
+.wide .rise-text { font-size: 31px; }
+
+/* Harita çevrilince çıkan pusula */
+.compass { position: absolute; top: 14px; right: 8px; width: 130px; height: 130px; margin: 0; padding: 0; border-width: 0; background-color: rgba(0, 0, 0, 0); background-image: none; }
+.compass:active { opacity: 0.7; }
+.compass-north { position: absolute; width: 34px; height: 34px; margin: 0; padding: 0; border-radius: 17px; border-width: 2px; border-color: rgb(240, 190, 70); background-color: rgb(158, 28, 20); color: white; font-size: 20px; -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.turned .offers { top: 152px; }
+
+/* --- kışkırtma --- */
+.incite { flex-direction: row; align-items: center; margin-top: 12px; padding: 14px 18px; background-color: rgba(0, 0, 0, 0.36); border-radius: 12px; }
+.unrest-ring { flex-shrink: 0; width: 176px; height: 176px; margin-right: 24px; }
+.unrest-whole { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.unrest-face { position: absolute; left: 13.4%; top: -4.9%; width: 73.2%; height: 91.5%; }
+.incite-side { flex-grow: 1; }
+.incite-row { flex-direction: row; align-items: center; justify-content: space-between; height: 56px; }
+.incite-name { margin: 0; padding: 0; font-size: 31px; color: rgb(201, 198, 184); }
+.incite-guard { margin: 0; padding: 0; font-size: 28px; color: rgb(143, 208, 106); }
+.incite-times { flex-direction: row; align-items: center; }
+.incite-now { margin: 0; padding: 0; font-size: 42px; color: rgb(255, 204, 51); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.incite-now--calm { font-size: 31px; }
+.incite-then { margin: 0; padding: 0; font-size: 54px; color: rgb(255, 90, 69); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.unrest-bar { height: 30px; margin: 4px 0; background-color: rgb(12, 15, 16); border-width: 2px; border-color: rgb(0, 0, 0); border-radius: 5px; overflow: hidden; }
+.unrest-red { position: absolute; left: 0; top: 0; bottom: 0; background-color: rgb(166, 30, 14); }
+.unrest-gold { position: absolute; left: 0; top: 0; bottom: 0; background-color: rgb(240, 186, 48); border-top-width: 5px; border-top-color: rgb(255, 223, 110); }
+.actions--tall .action { height: 104px; }
+.actions--tall .action-text { font-size: 28px; }
+.incite-send { flex-grow: 1; justify-content: center; margin-right: 0; padding: 0 14px; }
+.incite-send:disabled { opacity: 1; }
+.incite-send--on { background-image: url("Metal/sari.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; }
+.incite-send--on:active { background-image: url("Metal/sari_basili.png"); }
+.incite-word { margin: 0; padding: 0; font-size: 30px; color: rgb(172, 170, 158); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.incite-send--on .incite-word { font-size: 42px; color: rgb(28, 22, 10); }
+.incite-price { flex-direction: row; align-items: center; margin-left: 24px; }
+.incite-money { width: 64px; height: 64px; margin-right: 6px; }
+.incite-cost { margin: 0; padding: 0; font-size: 34px; color: rgb(172, 170, 158); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.incite-send--on .incite-cost { color: rgb(28, 22, 10); }
+.wide .incite { margin-top: 8px; padding: 8px 14px; }
+.wide .unrest-ring { width: 116px; height: 116px; margin-right: 16px; }
+.wide .incite-row { height: 36px; }
+.wide .incite-name, .wide .incite-guard { font-size: 21px; }
+.wide .incite-now, .wide .incite-cost { font-size: 28px; }
+.wide .incite-now--calm { font-size: 22px; }
+.wide .incite-then { font-size: 34px; }
+.wide .unrest-bar { height: 20px; }
+.wide .actions--tall .action { height: 72px; }
+.wide .actions--tall .action-text, .wide .incite-word { font-size: 21px; }
+.wide .incite-send--on .incite-word { font-size: 30px; }
+.wide .incite-money { width: 46px; height: 46px; }
+
+/* --- büyük projeler --- */
+.project-share { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.project-rocket { width: 46px; height: 92px; -unity-background-scale-mode: scale-to-fit; rotate: 24deg; }
+.project-head { flex-direction: row; align-items: center; flex-shrink: 0; height: 92px; margin: 0 64px 8px 6px; }
+.project-crown { width: 84px; height: 84px; margin-right: 22px; }
+.project-aim { font-size: 27px; color: rgb(238, 196, 104); }
+.project-card { flex-direction: row; align-items: center; height: 392px; margin-bottom: 14px; padding: 10px 16px; background-color: rgba(8, 11, 12, 0.72); border-width: 3px; border-color: rgb(44, 51, 54); border-radius: 8px; }
+.projects--tall .project-card { flex-shrink: 1; }
+.project-card--on { border-color: rgb(237, 184, 70); }
+.project-picture { width: 470px; height: 380px; flex-shrink: 0; }
+.project-picture--shut .project-whole, .project-picture--shut .project-pad-rocket { -unity-background-image-tint-color: rgb(112, 116, 118); }
+.project-whole { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -unity-background-scale-mode: scale-to-fit; }
+.project-pad-rocket { position: absolute; left: 236px; top: 22px; width: 70px; height: 262px; -unity-background-scale-mode: scale-to-fit; }
+.project-side { flex-grow: 1; flex-shrink: 1; margin-left: 22px; }
+.project-row { flex-direction: row; align-items: center; }
+.project-number { margin-right: 14px; font-size: 40px; color: rgb(255, 208, 84); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.project-name { font-size: 40px; color: rgb(244, 240, 228); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.project-gain { margin: 4px 0 18px 0; font-size: 27px; color: rgb(143, 211, 106); white-space: normal; }
+.project-done { font-size: 38px; color: rgb(143, 211, 106); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.tick-icon { width: 38px; height: 38px; margin-right: 12px; color: rgb(143, 211, 106); }
+.project-bar { height: 48px; padding: 3px; justify-content: center; background-color: rgb(12, 14, 14); border-width: 2px; border-color: rgb(58, 62, 58); }
+.project-fill { position: absolute; left: 2px; top: 2px; bottom: 2px; background-color: rgb(236, 180, 62); }
+.project-left { font-size: 28px; color: white; -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); text-shadow: 0 2px 3px rgba(0, 0, 0, 0.9); }
+.project-coin { width: 48px; height: 48px; margin-right: 6px; }
+.project-cost { margin-right: 14px; font-size: 32px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.project-hours { margin-top: 6px; font-size: 28px; color: rgb(190, 190, 180); }
+.project-where { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; height: 64px; margin-bottom: 10px; }
+.project-place { min-width: 420px; font-size: 34px; color: rgb(255, 219, 128); -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.project-go { flex-shrink: 0; height: 104px; margin: 0; padding: 0 20px; font-size: 36px; color: rgb(150, 152, 144); -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); background-image: url("Metal/dugme.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.project-go--on { color: rgb(28, 22, 10); background-image: url("Metal/sari.png"); }
+.project-go--on:active { background-image: url("Metal/sari_basili.png"); }
+.wide .project-card { height: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; margin-bottom: 8px; padding: 2px 14px; }
+.wide .project-picture { width: 250px; height: 200px; }
+.wide .project-pad-rocket { left: 126px; top: 12px; width: 36px; height: 138px; }
+.wide .project-head { height: 70px; }
+.wide .project-crown { width: 62px; height: 62px; }
+.wide .project-gain { margin-bottom: 6px; }
+.wide .project-price { flex-direction: row; align-items: center; }
+.wide .project-hours { margin: 0 0 0 10px; }
+.wide .project-go { height: 78px; }
+.project-plate { align-items: stretch; width: 420px; padding: 10px 18px 14px 18px; }
+.project-plate-name { margin-bottom: 6px; font-size: 32px; color: rgb(244, 240, 228); -unity-text-align: middle-center; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+
+/* --- savunma uçuşu --- */
+.shield-icon { width: 42px; height: 48px; margin-right: 12px; }
+.plate--guard { background-color: rgba(18, 52, 26, 0.95); border-color: rgb(103, 190, 98); }
+.plate--guard .plate-text { font-size: 34px; color: rgb(244, 248, 238); }
+.plate--wait { background-color: rgba(58, 42, 12, 0.95); }
+.plate--wait .plate-text { font-size: 34px; color: rgb(255, 236, 190); }
+.plate-more { margin-left: 12px; font-size: 27px; color: rgb(178, 220, 168); -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }
+.plate--wait .plate-more { color: rgb(238, 206, 130); }
+
+/* --- uzay üssü alarmı --- */
+.rocket-band { position: absolute; left: 28px; right: 28px; height: 150px; padding: 0 28px; flex-direction: row; align-items: center; background-color: rgba(110, 18, 16, 0.96); border-width: 4px; border-color: rgb(238, 72, 54); border-radius: 8px; }
+.rocket-band--own { background-color: rgba(38, 54, 26, 0.96); border-color: rgb(237, 184, 70); }
+.rocket-flag { width: 114px; height: 86px; margin-right: 26px; flex-shrink: 0; }
+.rocket-words { flex-shrink: 1; }
+.rocket-title { font-size: 42px; color: rgb(255, 246, 236); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.rocket-text { font-size: 29px; color: rgb(255, 208, 190); white-space: normal; -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }
+.wide .rocket-band { left: 25%; right: 25%; }
+.rocket-rings { position: absolute; width: 340px; height: 340px; translate: -50% -50%; }
+.rocket-chip { flex-direction: row; align-items: center; padding: 8px 20px 8px 14px; }
+.rocket-chip .plate-text { font-size: 38px; }
+
+/* --- fırlatış --- */
+.launch { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.launch-stage { position: absolute; transform-origin: left top; }
+.launch-fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.launch-pad { position: absolute; left: 180px; width: 660px; height: 514px; }
+.launch-rocket { position: absolute; width: 120px; height: 452px; }
+.launch-words { position: absolute; left: 0; right: 0; align-items: center; }
+.launch-title { font-size: 96px; color: rgb(255, 214, 92); text-shadow: 0 5px 6px rgba(0, 0, 0, 0.85); -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.launch-row { flex-direction: row; align-items: center; margin-top: 8px; }
+.launch-flag { width: 66px; height: 50px; margin-right: 18px; }
+.launch-text { font-size: 44px; color: rgb(244, 240, 228); text-shadow: 0 3px 4px rgba(0, 0, 0, 0.85); -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }
+.launch-end { position: absolute; left: 14%; right: 14%; }
+.wide .launch-end { left: 35%; right: 35%; }
+
+/* --- düşen uçakları yenile --- */
+.renew { flex-direction: row; align-items: center; justify-content: center; height: 78px; margin: 12px 0 0 0; padding: 0 18px; font-size: 28px; color: rgb(28, 22, 10); -unity-font-definition: url("Fonts/Lato-Black.ttf"); background-image: url("Metal/sari.png"); -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; -unity-slice-scale: 1px; background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.renew:active { background-image: url("Metal/sari_basili.png"); }
+.renew:disabled { opacity: 1; color: rgb(190, 192, 178); background-image: url("Metal/dugme.png"); }
+.renew-icon { width: 52px; height: 52px; margin-right: 12px; }
+.renew-money { width: 48px; height: 48px; margin: 0 4px 0 20px; }
+.away-renew { flex-shrink: 0; margin: 0 0 4px 0; }
+.project-points { flex-shrink: 0; margin-left: auto; padding: 2px 12px 4px 12px; font-size: 26px; color: rgb(28, 22, 10); background-color: rgb(236, 180, 62); border-radius: 6px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); }
+.launch-gain { margin-top: 6px; font-size: 32px; color: rgb(255, 222, 140); text-shadow: 0 3px 4px rgba(0, 0, 0, 0.85); -unity-font-definition: url("Fonts/Lato-Bold.ttf"); }

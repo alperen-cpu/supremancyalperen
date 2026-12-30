@@ -18,19 +18,61 @@ namespace Game.Tests
         static Europe europe;
         static MatchMap map;
 
-        internal static MatchMap Map
+        internal static MatchMap Map => map ??= Load(MatchMaps.Newest, out europe);
+
+        static MatchMap Load(int number, out Europe europe)
         {
-            get
+            T Read<T>(string name) => JsonUtility.FromJson<T>(File.ReadAllText(Path.Combine(Application.dataPath, "Game/Map", name)));
+            var read = europe = Read<Europe>($"europe{MatchMaps.Ending(number)}.json");
+            T[] Of<T>(Converter<Province, T> what) => Array.ConvertAll(read.provinces, what);
+            return new MatchMap(Array.ConvertAll(europe.countries, c => c.playable), Array.ConvertAll(europe.countries, c => c.income),
+                Of(p => p.country), Of(p => p.resource), Of(p => p.capital), Of(p => p.x), Of(p => p.y), Of(p => p.neighbors),
+                Array.ConvertAll(Read<Sea>($"sea{MatchMaps.Ending(number)}.json").lanes, l => MatchMap.Lane(l.a, l.b, l.p)),
+                Array.ConvertAll(europe.countries, c => c.code), Of(p => p.name));
+        }
+
+        /// <summary>Saves of the matches that run on an old map say this number. A change in its files would end them all.</summary>
+        [TestCase(1, 453500961)]
+        public void OldMapsStayAsTheyWere(int number, int fingerprint) => Assert.AreEqual(fingerprint, Load(number, out _).NewWorld(1).Fingerprint);
+
+        [Test]
+        public void NewMapsOnlyAddAtTheEnd()
+        {
+            Load(MatchMaps.Newest, out var next);
+            for (int number = MatchMaps.Newest - 1; number > 0; number--)
             {
-                if (map != null) return map;
-                T Read<T>(string name) => JsonUtility.FromJson<T>(File.ReadAllText(Path.Combine(Application.dataPath, "Game/Map", name)));
-                europe = Read<Europe>("europe.json");
-                T[] Of<T>(Converter<Province, T> what) => Array.ConvertAll(europe.provinces, what);
-                return map = new MatchMap(Array.ConvertAll(europe.countries, c => c.playable), Array.ConvertAll(europe.countries, c => c.income),
-                    Of(p => p.country), Of(p => p.resource), Of(p => p.capital), Of(p => p.x), Of(p => p.y), Of(p => p.neighbors),
-                    Array.ConvertAll(Read<Sea>("sea.json").lanes, l => MatchMap.Lane(l.a, l.b, l.p)),
-                    Array.ConvertAll(europe.countries, c => c.code), Of(p => p.name));
+                Load(number, out var old);
+                for (int c = 0; c < old.countries.Length; c++) Assert.AreEqual(old.countries[c].code, next.countries[c].code);
+                for (int p = 0; p < old.provinces.Length; p++) Assert.AreEqual((old.provinces[p].name, old.provinces[p].country), (next.provinces[p].name, next.provinces[p].country));
             }
+        }
+
+        [Test]
+        public void MatchesGoOnOnTheirOwnMap()
+        {
+            var maps = new MatchMaps(n => Load(n, out _));
+            foreach (var scenario in new[] { Scenario.Free, Scenario.Blocs })
+                for (int number = 1; number <= MatchMaps.Newest; number++)
+                {
+                    var match = Match.New(maps[number], _ => false, true, Difficulty.Normal, 3, scenario);
+                    Run(match, 30);
+                    var save = match.Save();
+                    Assert.IsTrue(Snapshot.Check(save, out _, out _));
+                    Assert.AreEqual(number, maps.Of(save, scenario));
+                    var next = Match.Load(maps[number], save, true, scenario);
+                    Run(match, 5);
+                    Run(next, 5);
+                    CollectionAssert.AreEqual(match.Save(), next.Save());
+                }
+        }
+
+        [Test]
+        public void TheBlocsLeaveTheOthersOut()
+        {
+            var plan = Map.PlanOf(Scenario.Blocs);
+            for (int c = 0; c < plan.Seats.Length; c++) Assert.AreEqual(plan.Team[c] >= 0, plan.Seats[c]);
+            Assert.AreEqual(10, Array.FindAll(plan.Seats, s => s).Length);
+            Assert.AreEqual(11, Array.FindAll(Map.playable, s => s).Length);
         }
 
         static int Who(string code) => Array.FindIndex(europe.countries, c => c.code == code);

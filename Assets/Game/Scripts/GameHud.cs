@@ -25,6 +25,7 @@ namespace Game
         VisualElement root, screen, menuSafe, card, flag, playerFlag, logBox, occupation, coreFlag, occupationFill;
         Label clock, playerName, title, country;
         Button war, peace, alliance;
+        InciteCard incite;
         Label score, rankingTime;
         VisualElement scoreGlow, scoreIcon, mission;
         string shownMission;
@@ -44,16 +45,23 @@ namespace Game
         /// <summary>A tapped order that waits for the player's word, and the card that asks.</summary>
         OrderDrag plan;
         OrderCard orderCard;
+        WorksPlates plates;
         CitiesPage cities;
+        ProjectsPage projects;
+        RocketAlarm rockets;
         GeneralDock dock;
         GeneralChoice choice;
         GeneralBanner banner;
+        RevoltBanner risen;
+        /// <summary>Own cities the player has been told about.</summary>
+        readonly HashSet<int> restless = new();
         FirstMatch guide;
         ResearchPanel research;
         ResearchButton researchButton;
         ResearchBanner researchBanner;
         /// <summary>Only in a match with friends.</summary>
         FriendHud friends;
+        Compass compass;
         VisualElement[] sheets;
         Rect safeArea;
         float nextRefresh;
@@ -88,6 +96,11 @@ namespace Game
             war = Bind("warButton", Icon.War, DeclareWar);
             peace = Bind("peaceButton", Icon.Peace, OnPeaceButton);
             alliance = Bind("allianceButton", Icon.Alliance, () => Propose(Relation.Alliance));
+            incite = new InciteCard(card, session, map.Data, art, result =>
+            {
+                Told(result);
+                nextRefresh = 0;
+            });
             Bind("closeButton", () => Select(-1));
             var scoreButton = Bind("scoreButton", ToggleRanking);
             scoreIcon = UiParts.Picture(scoreButton, art.Of(Icon.Crown), "score-icon");
@@ -115,11 +128,22 @@ namespace Game
             }
             var aim = new OrderBox(root, art);
             researchButton = new ResearchButton(root, session, art, OpenResearch);
-            orderCard = new OrderCard(root, art, GivePlan, OpenPlanned, DropPlan);
+            orderCard = new OrderCard(root, art, GivePlan, OpenPlanned, DropPlan, Prefer);
+            plates = new WorksPlates(root, session, map, mapCamera.GetComponent<Camera>(), art);
             sheets = new[] { card, city.Box, root.Q("armyCard"), root.Q("airCard"), orderCard.Box };
             cities = new CitiesPage(root, session, map.Data, art, sound, GoTo);
+            projects = new ProjectsPage(root, session, map.Data, art, sound, p =>
+            {
+                var at = map.Data.provinces[p];
+                mapCamera.LookAt(new Vector2(at.x, at.y), 3);
+            });
+            rockets = new RocketAlarm(root, session, map, mapCamera.GetComponent<Camera>(), art);
             banner = new GeneralBanner(root, map, art);
+            risen = new RevoltBanner(root, art);
             choice = new GeneralChoice(root, session, art, sound);
+            compass = new Compass(() => { sound.PlayPanel(); mapCamera.North(); });
+            var offerBox = root.Q("offers");
+            offerBox.parent.Insert(offerBox.parent.IndexOf(offerBox), compass);
             dock = new GeneralDock(root, session, map, mapCamera, art, sound, aim) { Arriving = g => g == choice.Coming };
             choice.PlaceOf = dock.PlaceOf;
             guide = new FirstMatch(this, root, session, map, mapCamera, dock, choice, city, sound);
@@ -128,10 +152,11 @@ namespace Game
             researchBanner = new ResearchBanner(root, art);
             drag = new OrderDrag(session, map, aim)
             {
-                Taken = () => { cities.Close(); Select(-1); },
+                Taken = () => { cities.Close(); projects.Close(); Select(-1); },
                 March = (a, target, units) => { if (guide.MayMarch(a, target)) Send(a, target, units, false); },
                 Sail = (fleet, point, ships) => Steer(fleet, point, ships, false),
                 Strike = Strike,
+                Wreck = Wreck,
                 Transfer = Transfer,
                 Refused = OnRefused
             };
@@ -140,6 +165,7 @@ namespace Game
                 March = (a, target, units) => Send(a, target, units, true),
                 Sail = (fleet, point, ships) => Steer(fleet, point, ships, true),
                 Strike = Strike,
+                Wreck = Wreck,
                 Transfer = Transfer
             };
             mapCamera.Grab = at => guide.MayGrab && drag.Take(at, mapCamera.Zoom, a => a == army.Army ? (int[])army.Send.Clone() : null, p => p == air.Base ? air.Count : session.World.PlanesReady(p));
@@ -166,6 +192,17 @@ namespace Game
             session.World.OffersChanged += OnOffers;
             session.World.CountryFell += OnFell;
             session.World.AirStruck += OnStrike;
+            session.World.WorksStruck += OnWrecked;
+            session.World.PlanesFled += OnFled;
+            session.World.ProjectStarted += OnProject;
+            session.World.ProjectFinished += OnProjectDone;
+            session.World.ProjectLost += OnProjectLost;
+            session.World.BlockadeChanged += OnBlockade;
+            session.World.RevoltStarted += OnRevolt;
+            session.World.Incited += OnIncited;
+            session.World.AgentCaught += OnAgentCaught;
+            session.World.RevoltEnded += OnRevoltOver;
+            session.World.CountryRose += OnRose;
             session.World.GeneralPromoted += OnPromoted;
             session.World.GeneralWounded += OnWounded;
             session.World.ResearchFinished += OnResearched;
@@ -200,11 +237,18 @@ namespace Game
                         holder = c;
                         text = c == session.Player ? $"Zafere {GameText.Duration(w.HoldLeft(c))}" : $"{Name(c)} {GameText.Duration(w.HoldLeft(c))} sonra kazanır";
                     }
+            if (w.Winner < 0 && w.HasProjects)
+                for (int c = 0; c < w.CountryCount; c++)
+                    if (w.LaunchLeft(c) is >= 0 and var left && (holder < 0 || left < w.LaunchLeft(holder)))
+                    {
+                        holder = c;
+                        text = c == session.Player ? $"Fırlatışa {ProjectText.Left(w, c)}" : $"{Name(c)} {ProjectText.Left(w, c)} sonra uydu fırlatır";
+                    }
             UiParts.Show(mission, text.Length > 0);
             if (text == shownMission) return;
             shownMission = text;
             mission.Clear();
-            UiParts.Picture(mission, art.Of(w.Scenario == Scenario.Oil ? Icon.Oil : Icon.War), "log-icon");
+            UiParts.Picture(mission, art.Of(w.Scenario == Scenario.Oil ? Icon.Oil : w.HasProjects ? Icon.Crown : Icon.War), "log-icon");
             if (holder >= 0) UiParts.Picture(mission, art.Flag(holder), "log-flag");
             UiParts.Text(mission, text, "log-text");
             mission.EnableInClassList("mission--bad", holder >= 0 && holder != session.Player);
@@ -256,6 +300,7 @@ namespace Game
             Select(-1);
             research.Hide();
             cities.Close();
+            projects.Close();
         }
 
         void OnDisable()
@@ -286,6 +331,17 @@ namespace Game
             session.World.OffersChanged -= OnOffers;
             session.World.CountryFell -= OnFell;
             session.World.AirStruck -= OnStrike;
+            session.World.WorksStruck -= OnWrecked;
+            session.World.PlanesFled -= OnFled;
+            session.World.ProjectStarted -= OnProject;
+            session.World.ProjectFinished -= OnProjectDone;
+            session.World.ProjectLost -= OnProjectLost;
+            session.World.BlockadeChanged -= OnBlockade;
+            session.World.RevoltStarted -= OnRevolt;
+            session.World.Incited -= OnIncited;
+            session.World.AgentCaught -= OnAgentCaught;
+            session.World.RevoltEnded -= OnRevoltOver;
+            session.World.CountryRose -= OnRose;
             session.World.GeneralPromoted -= OnPromoted;
             session.World.GeneralWounded -= OnWounded;
             session.World.ResearchFinished -= OnResearched;
@@ -333,7 +389,11 @@ namespace Game
                     lastDay = true;
                     Warn(Icon.Crown, -1, ScenarioText.LastDay(session.World.Scenario));
                 }
-                if (session.Playing && !session.Paused) WatchLeaders();
+                if (session.Playing && !session.Paused)
+                {
+                    WatchLeaders();
+                    WatchPeople();
+                }
                 RefreshInfo();
             }
             for (int i = log.Count - 1; i >= 0; i--)
@@ -348,6 +408,10 @@ namespace Game
         void LateUpdate()
         {
             TickGenerals();
+            compass.Show(mapCamera.Turned);
+            root.EnableInClassList("turned", mapCamera.Turned != 0);
+            plates.Tick(mapCamera.Zoom);
+            rockets.Tick(mapCamera.Zoom, session.Playing && session.World.Winner < 0);
             friends?.Tick();
             if (plan.Active && (!session.Playing || !plan.TickPlan(mapCamera.Zoom))) ClosePlan();
             if (!drag.Active) return;
@@ -364,6 +428,7 @@ namespace Game
                 dock.Cancel();
                 researchButton.Tick(false, sheets);
                 cities.Tick(false, sheets);
+                projects.Tick(false, sheets);
                 if (!session.Playing || session.World.Winner >= 0) research.Hide();
                 // Puts the cards away when the end came while they lay open.
                 choice.Tick(false);
@@ -373,11 +438,13 @@ namespace Game
             research.Tick();
             researchButton.Tick(!guide.On && !choice.IsOpen, sheets);
             cities.Tick(!guide.On && !choice.IsOpen, sheets);
+            projects.Tick(!guide.On && !choice.IsOpen, sheets);
             researchBanner.Tick(!banner.Shown);
             choice.Tick(!research.IsOpen && !drag.Active && !dock.Dragging && !mapCamera.Busy);
             dock.Crowded = logBox.layout.height > 64;
             dock.Tick();
             banner.Tick();
+            risen.Tick();
             guide.Tick();
         }
 
@@ -394,6 +461,7 @@ namespace Game
             ClosePlan();
             dock.Cancel();
             cities.Close();
+            projects.Close();
             research.Open();
         }
 
@@ -659,6 +727,149 @@ namespace Game
             if (lost > 0) Warn(Icon.Plane, f.Owner, $"{lost} uçak düştü");
         }
 
+        void OnWrecked(Flight f, int province, int lost)
+        {
+            int victim = session.World.OwnerOf(province);
+            if (!Involved(f.Owner, victim)) return;
+            var gives = session.World.SpecialtyOf(province);
+            if (f.Count > 0 && session.World.IsSite(province)) Warn(Icon.Hammer, f.Owner, $"{Place(province)}: {ProjectText.Name((Project)session.World.ProjectIn(province)).ToLowerInvariant()} gecikti, {ProjectText.Left(session.World, victim)} kaldı");
+            else if (f.Count > 0)
+            {
+                var line = Log();
+                UiParts.Picture(line, art.Flag(f.Owner), "log-flag");
+                UiParts.Picture(line, art.Of(gives), "log-icon");
+                UiParts.Text(line, $"{Place(province)}: {GameText.Works(gives)} vuruldu, −%{session.World.DamageOf(province) * 100:0}", "log-text");
+            }
+            if (lost > 0) Warn(Icon.Plane, f.Owner, $"{lost} uçak düştü");
+        }
+
+        /// <summary>Planes got away from a base that falls, or did not.</summary>
+        void OnFled(int who, int from, int to, int away, int lost)
+        {
+            nextRefresh = 0;
+            if (who != session.Player) return;
+            Alarm(Icon.Plane, -1, to < 0 ? $"{Place(from)} düştü, {lost} uçak gitti"
+                : lost == 0 ? $"{Place(from)} düşüyor, {away} uçak {GameText.To(Place(to))} geçti"
+                : $"{Place(from)} düştü, {away} uçak {GameText.To(Place(to))} kaçtı, {lost} kayıp", to < 0);
+        }
+
+        // ---- Great works ----
+
+        void OnProject(int who, Project k, int province)
+        {
+            nextRefresh = 0;
+            if (k != Project.Space || session.World.Winner >= 0) return;
+            rockets.Tell(who, Name(who));
+            sound.PlayHorn();
+        }
+
+        void OnProjectDone(int who, Project k, int province)
+        {
+            nextRefresh = 0;
+            if (k == Project.Space && who != session.Player) Alarm(Icon.Crown, who, $"{Name(who)} uydusunu fırlattı", false);
+            // The own rocket has a scene of its own, see GameMenu.
+            if (who != session.Player || k == Project.Space) return;
+            Alarm(Icon.Crown, who, $"{ProjectText.Name(k)} tamam, gelirin %{Balance.ProjectGain * 100:0} arttı", false);
+            sound.PlayStar();
+        }
+
+        void OnProjectLost(int who, Project k, int province)
+        {
+            nextRefresh = 0;
+            if (who == session.Player) Alarm(Icon.Capture, -1, $"{Place(province)} ile {ProjectText.Name(k).ToLowerInvariant()} gitti", true);
+            else if (k == Project.Space) Alarm(Icon.Crown, who, $"{Name(who)} uzay üssünü kaybetti", false);
+        }
+
+        void OnBlockade(int province, int by)
+        {
+            int victim = session.World.OwnerOf(province);
+            if (by >= 0 ? !Involved(by, victim) : victim != session.Player) return;
+            Warn(Icon.Warship, by, by >= 0 ? $"{Place(province)} limanı kapandı, gelir yarıya indi" : $"{Place(province)} limanı açıldı");
+            if (by >= 0) sound.PlayHorn();
+        }
+
+        // ---- Revolts ----
+
+        VisualElement Unrest(string text)
+        {
+            var line = Log();
+            UiParts.Picture(line, art.City("isyan-yuz"), "log-icon");
+            UiParts.Text(line, text, "log-text");
+            return line;
+        }
+
+        void OnRevolt(int province)
+        {
+            int victim = session.World.OwnerOf(province);
+            if (victim != session.Player && !session.World.AtWar(victim, session.Player)) return;
+            var line = Unrest($"{Place(province)} ayaklandı");
+            if (victim != session.Player) return;
+            line.AddToClassList("log-line--alarm");
+            line.AddToClassList("log-line--close");
+            log[^1] = (line, Time.unscaledTime + AlarmSeconds);
+            sound.PlayHorn();
+        }
+
+        /// <summary>An agent is at work: the player hears of it in time to send troops.</summary>
+        void OnIncited(int province, int by)
+        {
+            nextRefresh = 0;
+            if (session.World.OwnerOf(province) != session.Player) return;
+            // This says it already.
+            restless.Add(province);
+            var line = Log();
+            UiParts.Picture(line, art.City("isyan-yuz"), "log-icon");
+            UiParts.Picture(line, art.Flag(by), "log-flag");
+            UiParts.Text(line, $"{GameText.Object(Place(province))} kışkırtıyor, {Balance.CalmGarrison} asker gönder", "log-text");
+            line.AddToClassList("log-line--alarm");
+            line.AddToClassList("log-line--close");
+            log[^1] = (line, Time.unscaledTime + AlarmSeconds);
+            sound.PlayHorn();
+        }
+
+        void OnAgentCaught(int province, int by)
+        {
+            nextRefresh = 0;
+            if (by == session.Player) Unrest($"{GameText.In(Place(province))} ajanın yakalandı");
+            else if (session.World.OwnerOf(province) == session.Player) Unrest($"{GameText.In(Place(province))} ajan yakalandı");
+        }
+
+        void OnRevoltOver(int province, bool won)
+        {
+            restless.Remove(province);
+            if (session.World.OwnerOf(province) == session.Player) Unrest(won ? $"{Place(province)} isyancıların eline geçti" : $"{Place(province)} isyanı bastırıldı");
+            nextRefresh = 0;
+        }
+
+        void OnRose(int country, int province)
+        {
+            string where = GameText.In(Place(province));
+            if (country == session.Player) risen.Tell(country, "Geri döndün", $"{where} halk senin için ayaklandı");
+            else if (Playable(country) || session.World.AtWar(country, session.Player)) risen.Tell(country, $"{Name(country)} geri döndü", $"{where} halk yeniden ayaklandı");
+            else return;
+            sound.PlayHorn();
+            Refresh();
+        }
+
+        /// <summary>Tells the player once that one of their cities needs troops.</summary>
+        void WatchPeople()
+        {
+            var w = session.World;
+            int first = -1, count = 0;
+            for (int p = 0; p < w.ProvinceCount; p++)
+            {
+                bool angry = w.OwnerOf(p) == session.Player && w.UnrestOf(p) >= Balance.Restless && !w.InRevolt(p) && w.RevoltLeft(p) >= 0;
+                if (!angry)
+                {
+                    if (w.UnrestOf(p) < Balance.Restless / 2) restless.Remove(p);
+                    continue;
+                }
+                if (!restless.Add(p)) continue;
+                if (count++ == 0) first = p;
+            }
+            if (count > 0) Unrest(count == 1 ? $"{Place(first)} huzursuz, {Balance.CalmGarrison} asker gönder" : $"{Place(first)} ve {count - 1} şehir daha huzursuz");
+        }
+
         void OnMerged(Army from, Army into)
         {
             if (army.Army == from) SelectArmy(into);
@@ -689,7 +900,8 @@ namespace Game
                 // One voice speaks for a whole team.
                 if (w.Plan != null && (w.Plan.Team[c] < 0 || c != Array.IndexOf(w.Plan.Team, w.Plan.Team[c]))) continue;
                 int goal = w.Plan?.Goal ?? Balance.VictoryProvinces, more = goal - Balance.VictoryProvinces;
-                int count = w.CountTeam(c), level = 0;
+                int count = w.Plan != null ? w.CountTeam(c) : w.PointsOf(c), level = 0;
+                bool land = w.Plan != null;
                 foreach (int limit in Alarms) if (count >= limit + more) level++;
                 // Some room below each limit, or a front that moves to and fro would raise it again and again.
                 while (alarmed[c] > 0 && count < Alarms[alarmed[c] - 1] + more - 3) alarmed[c]--;
@@ -698,9 +910,9 @@ namespace Game
                 int left = goal - count;
                 bool close = level == Alarms.Length, own = w.SameTeam(c, session.Player);
                 string who = w.Plan != null ? "Karşı blok" : map.Data.countries[c].name;
-                string text = own ? $"Zafere {left} eyalet kaldı"
-                    : close ? $"{who} kazanmak üzere, {left} eyaleti kaldı"
-                    : $"{who} {count} eyalete ulaştı, {goal} olursa kazanır";
+                string text = own ? $"Zafere {left} {(land ? "eyalet" : "puan")} kaldı"
+                    : close ? $"{who} kazanmak üzere, {left} {(land ? "eyaleti" : "puanı")} kaldı"
+                    : $"{who} {count} {(land ? "eyalete" : "puana")} ulaştı, {goal} olursa kazanır";
                 Alarm(Icon.Crown, w.Plan != null ? -1 : c, text, close && !own);
                 if (close && own) sound.PlayHorn();
             }
@@ -743,9 +955,23 @@ namespace Game
             bool sum = true;
             if (units != null) foreach (int n in units) sum &= n == 0;
             orderCard.Show(start, goal, u => a == null ? u == Unit.Plane ? planes : 0 : sum ? a.CountOf(u) : units[(int)u], place >= 0 ? goal : null);
+            ShowGoals();
             army.Covered = air.Covered = true;
             sound.PlayPanel();
             return true;
+        }
+
+        void ShowGoals()
+        {
+            var (foe, place, works) = plan.Choice;
+            orderCard.Choose(foe, session.World.SpecialtyOf(place), works);
+        }
+
+        /// <summary>The player chose between the army and the works of the city.</summary>
+        void Prefer(bool works)
+        {
+            if (!plan.Active || plan.Prefer(works, mapCamera.Zoom)) sound.PlayPanel(); else sound.PlayError();
+            ShowGoals();
         }
 
         string Place(int province) => map.Data.provinces[province].name;
@@ -789,7 +1015,7 @@ namespace Game
             // Above the middle on an upright screen, left of it on a wide one: the card of the city takes the rest.
             bool tall = Screen.height > Screen.width;
             float zoom = Mathf.Min(mapCamera.Zoom, tall ? 7 : 5);
-            var at = map.PointOf(province) + (tall ? new Vector2(0, -zoom * .45f) : new Vector2(zoom * .6f, 0));
+            var at = map.PointOf(province) + MapTurn.Out(tall ? new Vector2(0, -zoom * .45f) : new Vector2(zoom * .6f, 0));
             mapCamera.LookAt(at, zoom);
             Select(province);
             if (building >= 0) city.Choose((Building)building);
@@ -865,9 +1091,20 @@ namespace Game
             var result = target.Owner == session.Player ? CommandResult.Invalid : session.Order(Command.Strike(session.Player, from, target, planes));
             if (Sent(result)) return;
             if (result == CommandResult.TooFar) Warn(Icon.Plane, -1, "Menzil dışında");
+            else if (result == CommandResult.NoFuel) Warn(Icon.Oil, -1, "Petrol yok, uçaklar kalkamıyor");
             else if (result == CommandResult.AtPeace) Warn(Icon.Peace, target.Owner, "Önce savaş ilan et");
             else if (session.World.PlanesReady(from) == 0) Warn(Icon.Plane, -1, "Hazır uçak yok");
             else Warn(Icon.Plane, -1, "Düşman orduya dokun");
+        }
+
+        void Wreck(int from, int province, int planes)
+        {
+            var result = session.Order(Command.Wreck(session.Player, from, province, planes));
+            if (Sent(result)) return;
+            if (result == CommandResult.TooFar) Warn(Icon.Plane, -1, "Menzil dışında");
+            else if (result == CommandResult.NoFuel) Warn(Icon.Oil, -1, "Petrol yok, uçaklar kalkamıyor");
+            else if (result == CommandResult.AtPeace) Warn(Icon.Peace, session.World.OwnerOf(province), "Önce savaş ilan et");
+            else Warn(Icon.Plane, -1, "Hazır uçak yok");
         }
 
         void Recall(Flight flight)
@@ -950,6 +1187,7 @@ namespace Game
             moved ??= fleet;
             if (result == CommandResult.Ok) sound.PlayHorn(); else sound.PlayError();
             if (result == CommandResult.Ok) SelectArmy(open ? moved : null);
+            else if (result == CommandResult.NoFuel) Warn(Icon.Oil, -1, "Petrol yok, gemiler açılamıyor");
             else if (result == CommandResult.NoPath) Warn(Icon.Warship, -1, "Oraya deniz yolu yok");
             else if (result == CommandResult.Invalid) Warn(Icon.Warship, -1, "Gidecek gemi seç");
             map.RefreshArmies();
@@ -982,7 +1220,11 @@ namespace Game
         public void SelectArmy(Army next)
         {
             if (plan.Active) ClosePlan();
-            if (next != null) cities.Close();
+            if (next != null)
+            {
+                cities.Close();
+                projects.Close();
+            }
             if (next != null && (selected >= 0 || air.Open)) Select(-1);
             if (next != null && army.Army == null) sound.PlayPanel();
             army.Select(next);
@@ -992,7 +1234,11 @@ namespace Game
         public void Select(int province)
         {
             if (plan.Active) ClosePlan();
-            if (province >= 0) cities.Close();
+            if (province >= 0)
+            {
+                cities.Close();
+                projects.Close();
+            }
             if (army.Army != null) SelectArmy(null);
             if (air.Open) SelectAir(-1);
             if (province >= 0 && selected < 0) sound.PlayPanel();
@@ -1033,11 +1279,13 @@ namespace Game
         {
             if (selected < 0) return;
             var w = session.World;
+            incite.Show(selected);
             for (int i = 0; i < yields.Length; i++)
             {
                 double amount = w.YieldOf(selected, (Rules.Resource)i);
                 UiParts.Show(yields[i].parent, amount > 0);
                 yields[i].text = "+" + GameText.Number(amount);
+                yields[i].EnableInClassList("yield--hurt", w.BlockaderOf(selected) >= 0 || w.DamageOf(selected) > 0 && w.SpecialtyOf(selected) == (Rules.Resource)i);
             }
             UiParts.Show(occupation, w.IsOccupied(selected));
             if (!w.IsOccupied(selected)) return;

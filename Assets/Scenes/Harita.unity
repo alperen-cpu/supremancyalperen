@@ -150,6 +150,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.MapView
   mapJson: {fileID: 4900000, guid: 8f923bc8ca2676cc2a9c9b362bdac9d4, type: 3}
   seaJson: {fileID: 4900000, guid: 4fd122e589ba622888fdb7f2e58c076f, type: 3}
+  olderMaps:
+  - {fileID: 4900000, guid: c025d46474974d5b9b37686ebb1db706, type: 3}
+  olderSeas:
+  - {fileID: 4900000, guid: aebc7d28774f42ad85186c584fe0f8b8, type: 3}
   fillShader: {fileID: 4800000, guid: 8456974c5915f48c3a5170b647bef097, type: 3}
   lineShader: {fileID: 4800000, guid: 83293567e96a224c4bb19d790361b819, type: 3}
   wireShader: {fileID: 4800000, guid: 889c2c74fc26f6cca9ca5ccae10deb3c, type: 3}

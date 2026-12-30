@@ -44,9 +44,9 @@ namespace Game
             await Account.Resume();
             if (!session || session.WithFriends || Account.Now != Account.State.SignedIn) return;
             session.Save();
-            stale = false;
             await Account.Sync(this);
-            if (stale && session) reload();
+            // Another call may still be at it; that one loads the scene when it is through.
+            if (stale && session && !Account.Busy) reload();
         }
 
         byte[] Account.ISaves.Read(int slot)
@@ -178,13 +178,13 @@ namespace Game
 
         void Choice(string where, byte[] save, System.Action pick)
         {
-            var world = session.Preview(save, out int country, out _);
+            var world = session.Preview(save, out int country, out _, out _);
             var row = UiParts.Box(body, "pick");
             row.pickingMode = PickingMode.Position;
             UiParts.Picture(row, art.Flag(country), "pick-flag");
             var names = UiParts.Box(row, "names");
             UiParts.Text(names, where, "pick-where");
-            UiParts.Text(names, $"{data.countries[country].name} · {session.DayText(world.Time)} · {world.CountProvinces(country)} eyalet", "pick-info");
+            UiParts.Text(names, $"{data.countries[country].name} · {session.ClockText(world.Time)} · {world.CountProvinces(country)} eyalet", "pick-info");
             bool sure = false;
             Button button = null;
             button = new Button(() =>

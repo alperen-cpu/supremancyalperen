@@ -50,7 +50,7 @@ namespace Game.Tests
             int province = r.Next(w.ProvinceCount), other = r.Next(w.CountryCount);
             for (int i = 0; i < 20 && w.OwnerOf(province) != me; i++) province = r.Next(w.ProvinceCount);
             var army = Some();
-            switch (r.Next(12))
+            switch (r.Next(14))
             {
                 case 0: return Command.Build(me, province, (Building)r.Next(Balance.BuildingCount));
                 case 1: return Command.Train(me, province, (Unit)r.Next(Balance.UnitCount));
@@ -63,6 +63,8 @@ namespace Game.Tests
                 case 8: return Command.Answer(me, other, r.Next(3) > 0);
                 case 9: if (r.Next(6) == 0) return Command.Break(me, other); break;
                 case 10: if (w.Armies.Count > 0) return Command.Strike(me, province, w.Armies[r.Next(w.Armies.Count)], 1); break;
+                case 12: return Command.Wreck(me, province, other * 7 % w.ProvinceCount, 1);
+                case 13: return Command.Incite(me, province * 5 % w.ProvinceCount);
                 case 11: if (army != null) return Command.Recall(me, army.Id); break;
             }
             return army == null ? Command.War(me, other) : Command.Move(me, army, r.Next(w.ProvinceCount), null);
@@ -78,7 +80,7 @@ namespace Game.Tests
             int Odd() => new[] { -1, int.MinValue, int.MaxValue, 99999, -7 }[random.Next(5)];
             for (int i = 0; i < 3000; i++)
             {
-                var c = new Command { kind = random.Next(-2, 17), country = random.Next(4) == 0 ? Odd() : 0, a = Odd(), b = Odd(), c = Odd(), units = random.Next(2) == 0 ? null : new[] { Odd(), Odd() } };
+                var c = new Command { kind = random.Next(-2, 18), country = random.Next(4) == 0 ? Odd() : 0, a = Odd(), b = Odd(), c = Odd(), units = random.Next(2) == 0 ? null : new[] { Odd(), Odd() } };
                 Assert.AreNotEqual(CommandResult.Ok, w.Do(c));
             }
             CollectionAssert.AreEqual(before, State(w, bots));

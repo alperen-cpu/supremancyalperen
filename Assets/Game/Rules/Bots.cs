@@ -55,6 +55,9 @@ namespace Game.Rules
             world.OfferMade += offer => bots.Find(b => b.Country == offer.to)?.Hear();
             world.ProvinceCaptured += (_, from, to) => { foreach (var b in bots) b.Note(from, to); };
             world.AirStruck += (flight, target, lost) => { foreach (var b in bots) b.Note(flight, target, lost); };
+            world.WorksStruck += (flight, province, lost) => { foreach (var b in bots) b.Note(flight, province, lost); };
+            world.CountryRose += (country, _) => bots.Find(b => b.Country == country)?.Rise();
+            world.ProjectStarted += (country, what, _) => { if (what == Project.Space) foreach (var b in bots) b.HearOfRocket(country); };
             world.RelationChanged += (a, b, next) => { foreach (var x in bots) x.Note(a, b, next); };
         }
 

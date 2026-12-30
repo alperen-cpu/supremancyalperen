@@ -85,6 +85,12 @@ namespace Game
             }
         }
 
+        /// <summary>The map has been turned.</summary>
+        public void Turn(Spin spin)
+        {
+            foreach (var m in flying) (m.at, m.angle) = (spin.Of(m.at), m.angle + spin.Angle);
+        }
+
         public void Clear()
         {
             foreach (var m in flying) Object.Destroy(m.body.gameObject);

@@ -56,6 +56,7 @@ namespace Game.Rules
         {
             Schedule(new Scheduled { at = Time + Hour, job = Job.Barrage });
             NoteArmies();
+            CountTroops();
             var shots = new List<(Army guns, Army target, double[] damage)>();
             foreach (var guns in armies)
             {

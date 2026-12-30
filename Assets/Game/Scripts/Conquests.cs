@@ -104,8 +104,9 @@ namespace Game
             if (Of(province) is { } running) End(running);
             bool mine = from == Viewer || to == Viewer;
             float zoom = cam.orthographicSize;
-            Vector2 eye = cam.transform.position, half = new(zoom * cam.aspect, zoom);
-            bool seen = zoom < FarthestZoom && Mathf.Abs(bounds.center.x - eye.x) < half.x + bounds.extents.x && Mathf.Abs(bounds.center.y - eye.y) < half.y + bounds.extents.y;
+            Vector2 eye = MapTurn.In(cam.transform.position), middle = MapTurn.In(bounds.center), size = bounds.extents, half = new(zoom * cam.aspect, zoom);
+            if (MapTurn.Turned) size = Vector2.one * size.magnitude;
+            bool seen = zoom < FarthestZoom && Mathf.Abs(middle.x - eye.x) < half.x + size.x && Mathf.Abs(middle.y - eye.y) < half.y + size.y;
             if (!seen || Active.Count >= (mine ? MostOwn : Most))
             {
                 Taken?.Invoke(from, to);
@@ -114,11 +115,11 @@ namespace Game
             if (Active.Count >= Most) End(Active[0]);
 
             var p = data.provinces[province];
-            var city = new Vector2(p.x, p.y);
+            Vector2 city = new(p.x, p.y), stands = MapTurn.In(city);
             var c = new Conquest { Province = province, From = from, To = to, City = city, Started = Time.unscaledTime };
             foreach (var ring in p.rings)
                 for (int i = 0; i < ring.p.Length; i += 2) c.Far = Mathf.Max(c.Far, (new Vector2(ring.p[i], ring.p[i + 1]) - city).magnitude);
-            c.Flag = mine && stages.Near && Mathf.Abs(city.x - eye.x) < half.x && Mathf.Abs(city.y - eye.y) < half.y;
+            c.Flag = mine && stages.Near && Mathf.Abs(stands.x - eye.x) < half.x && Mathf.Abs(stands.y - eye.y) < half.y;
 
             Color rim = to == Viewer ? Gold : from == Viewer ? Red : Color.Lerp(color, Color.white, .3f);
             Color core = to == Viewer ? GoldCore : from == Viewer ? RedCore : Color.Lerp(color, Color.white, .7f);
@@ -144,7 +145,7 @@ namespace Game
             }
             if (c.Flag)
             {
-                c.pole = new FlagPole(stages.Root, art, city, from, to);
+                c.pole = new FlagPole(stages.Root, art, stands, from, to);
                 labels.SetBare(province, true);
             }
             else Taken?.Invoke(from, to);
@@ -198,11 +199,13 @@ namespace Game
         void Hoist(Conquest c)
         {
             float t = c.Age;
+            var city = MapTurn.In(c.City);
+            c.pole.Place(city);
             c.pole.Tick(t);
             if (!c.raised && t > Conquest.RaiseAt)
             {
                 c.raised = true;
-                if (stages.Near) stages.Effects.Dust(c.City, 10, 44);
+                if (stages.Near) stages.Effects.Dust(city, 10, 44);
                 Taken?.Invoke(c.From, c.To);
             }
             if (c.top || t <= Conquest.TopAt) return;
@@ -255,6 +258,8 @@ namespace Game
     /// <summary>The old flag comes down, the new one goes up. Lengths are in points, 178 to the pole.</summary>
     class FlagPole
     {
+        /// <summary>Seconds after which the cloth looks the same again, and a moment at which it flies from the top.</summary>
+        public const float Loop = 2 * Mathf.PI / 7.5f, Flying = 3;
         const float Point = .00644f, Height = 178, Width = 104, Tall = Width * .68f, Way = Height - Tall - 14;
         const int Parts = 24, Order = BattleEffects.Above + 50;
 
@@ -272,7 +277,13 @@ namespace Game
         readonly Color[] shades = new Color[Parts * 2 + 2];
         int shown = -1;
 
-        public readonly Vector2 Top;
+        public Vector2 Top { get; private set; }
+
+        public void Place(Vector2 city)
+        {
+            root.localPosition = city + new Vector2(0, -8 * Point);
+            Top = (Vector2)root.localPosition + new Vector2(0, Height * Point);
+        }
 
         public FlagPole(Transform parent, GameArt art, Vector2 city, int from, int to)
         {
@@ -287,8 +298,7 @@ namespace Game
             if (!cloth) cloth = art.SpriteMaterial(art.Flag(0).texture);
             root = new GameObject("Bayrak direği").transform;
             root.SetParent(parent, false);
-            root.localPosition = city + new Vector2(0, -8 * Point);
-            Top = (Vector2)root.localPosition + new Vector2(0, Height * Point);
+            Place(city);
 
             Piece(disc, 15, -3, 58, 13, 0, new Color(0, 0, 0, .3f));
             Piece(metal, 0, Height / 2, 6.4f, Height, 1, Color.white);

@@ -20,6 +20,8 @@ namespace Game
         readonly int order;
         readonly Dictionary<Battle, Effect> effects = new();
         readonly List<Battle> done = new();
+        /// <summary>What stays where it is until it has blown away.</summary>
+        readonly List<Transform> loose = new();
 
         public BattleSmoke(Transform parent, GameArt art, int order)
         {
@@ -39,6 +41,7 @@ namespace Game
             foreach (var b in done)
             {
                 foreach (var s in effects[b].systems) s.Stop();
+                loose.Add(effects[b].root);
                 Object.Destroy(effects[b].root.gameObject, 3);
                 effects.Remove(b);
             }
@@ -59,7 +62,15 @@ namespace Game
             e.root.localPosition = at + new Vector2(0, (MapArmies.Bottom + 2.5f) * scale);
             e.root.localScale = Vector3.one * (scale * 1.25f);
             foreach (var s in e.systems) s.Stop();
+            loose.Add(e.root);
             Object.Destroy(e.root.gameObject, 3);
+        }
+
+        /// <summary>The map has been turned.</summary>
+        public void Turn(Spin spin)
+        {
+            loose.RemoveAll(x => !x);
+            foreach (var x in loose) x.localPosition = spin.Of(x.localPosition);
         }
 
         Effect Make()

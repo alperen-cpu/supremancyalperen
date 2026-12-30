@@ -19,7 +19,8 @@ namespace Game.Rules
     internal enum Happened
     {
         Relation, Captured, Integrated, Changed, Built, Trained, BattleStarted, BattleEnded, Merged, Destroyed, TookOff, Struck, Shelled,
-        Chosen, Moved, Promoted, Wounded, Studying, Learned, Offered, Answered, Fell, Won, Wave, Oil
+        Chosen, Moved, Promoted, Wounded, Studying, Learned, Offered, Answered, Fell, Won, Wave, Oil,
+        Wrecked, Blockade, Revolt, Calmed, Rose, Incited, Caught, Fled, Began, Finished, Razed
     }
 
     /// <summary>Writes down what happens in a match, once for everybody who watches it.</summary>
@@ -87,7 +88,7 @@ namespace Game.Rules
             }
 
             Put(Part.Match, 0, s => world.ShowMatch(s, viewer));
-            for (int p = 0; p < world.ProvinceCount; p++) { int id = p; Put(Part.Province, id, s => world.ShowProvince(s, id, world.OwnerOf(id) == viewer)); }
+            for (int p = 0; p < world.ProvinceCount; p++) { int id = p; Put(Part.Province, id, s => world.ShowProvince(s, id, world.OwnerOf(id) == viewer, world.Knows(viewer, world.OwnerOf(id)))); }
             for (int c = 0; c < world.CountryCount; c++) { int id = c; Put(Part.Country, id, s => world.ShowCountry(s, id, id == viewer, world.Knows(viewer, id))); }
             foreach (var f in world.Flights) if (Sees(f) && f.Target != null && f.Target.alive) extra.Add(f.Target);
             foreach (var a in world.Forces) if (world.Sees(viewer, a) || extra.Contains(a)) Put(Part.Force, a.Id, s => world.ShowForce(s, a));
@@ -147,7 +148,7 @@ namespace Game.Rules
             return false;
         }
 
-        bool Sees(Flight f) => world.Knows(viewer, f.Owner) || f.Target?.Owner == viewer;
+        bool Sees(Flight f) => world.Knows(viewer, f.Owner) || f.Target?.Owner == viewer || f.Works >= 0 && world.OwnerOf(f.Works) == viewer;
 
         /// <summary>The generals of others are seen with the army they lead.</summary>
         bool Sees(General g) => g.Owner == viewer || g.Army != null && world.Sees(viewer, g.Army);
@@ -164,8 +165,12 @@ namespace Game.Rules
                 {
                     Happened.Changed => (world.OwnerOf(e.a) == viewer || Stands(e.a)) && changed.Add(e.a),
                     Happened.Built or Happened.Trained => world.OwnerOf(e.a) == viewer,
-                    Happened.TookOff or Happened.Struck => Sees((Flight)e.who),
+                    Happened.Blockade or Happened.Revolt => world.Knows(viewer, world.OwnerOf(e.a)),
+                    Happened.TookOff or Happened.Struck or Happened.Wrecked => Sees((Flight)e.who),
                     Happened.Shelled => world.Knows(viewer, ((Army)e.who).Owner) || e.other.Owner == viewer,
+                    Happened.Incited or Happened.Caught => e.b == viewer || world.Knows(viewer, world.OwnerOf(e.a)),
+                    Happened.Began or Happened.Finished or Happened.Razed => world.KnowsProject(viewer, e.a, (Project)e.b),
+                    Happened.Fled => world.Knows(viewer, e.c),
                     Happened.Studying or Happened.Learned => e.a == viewer,
                     Happened.Offered or Happened.Answered => e.a == viewer || e.b == viewer,
                     _ => true // The others are public, or name something this player must have been shown.

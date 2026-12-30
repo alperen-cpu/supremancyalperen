@@ -1,11 +1,76 @@
 """Birliklerin hareketli karelerini icons.py'deki modellerden çeker; livepack.py bunları oyuna dizer.
-Kullanım: blender -b --factory-startup --python live.py -- <klasör> <tank|asker|gemi|top|kamyon|fuze|cikarma> [her n. yön]"""
+Kullanım: blender -b --factory-startup --python live.py -- <klasör> <tank|asker|gemi|top|kamyon|fuze|cikarma> [her n. yön] [kıyafet] [maske] [az]
+Kıyafet uniform.py'dendir: gri, kask, bere ya da ülke kodu. maske: renk yerine hangi parçanın boyanacağını çizer; az: livepack.py'nin ülke rengini ölçtüğü birkaç kare."""
 import sys, os, math
-A = sys.argv[sys.argv.index("--")+1:]; DIR, KIND, STEP = A[0], A[1], int(A[2]) if len(A) > 2 else 1
+A = sys.argv[sys.argv.index("--")+1:]; DIR, KIND, STEP = A[0], A[1], int(A[2]) if len(A) > 2 else 1; WEAR, MASKED = A[3] if len(A) > 3 else "gri", "maske" in A[4:]; FEW = "az" in A[4:]
 sys.argv = ["x", "--", "-", "-", "yok"]
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons.py")).read(), "icons", "exec"))
+sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import uniform as U
+def camo(name, tones, scale, cell=0, **kw):   # dört tonlu kamuflaj; cell: dijital karenin boyu
+    m = mat(name, tones[:3], scale=scale, **kw); t = m.node_tree; r = next(n for n in t.nodes if n.type == "VALTORGB" and n.color_ramp.interpolation == "CONSTANT")
+    if len(tones) > 3: r.color_ramp.elements.new(.4).color = lin(tones[3])
+    if cell:
+        n1 = r.inputs[0].links[0].from_node; s = t.nodes.new("ShaderNodeVectorMath"); s.operation = "SNAP"; s.inputs[1].default_value = (cell,)*3
+        l = n1.inputs["Vector"].links[0]; pos = l.from_socket; t.links.remove(l); t.links.new(pos, s.inputs[0]); t.links.new(s.outputs[0], n1.inputs["Vector"]); n1.inputs["Detail"].default_value = 3
+    return m
+def checked():   # kefiyenin kırmızı-beyaz karesi
+    m = mat("Kefiye", [(214, 206, 196), (200, 190, 180)], rough=1, bump=.4, grain=90, wear=0); t = m.node_tree; N = t.nodes
+    c = N.new("ShaderNodeTexChecker"); c.inputs["Scale"].default_value = 24; c.inputs[1].default_value = lin((206, 196, 186)); c.inputs[2].default_value = lin((134, 34, 32)); g = N.new("ShaderNodeNewGeometry"); t.links.new(g.outputs["Position"], c.inputs[0])
+    r = next(n for n in N if n.type == "VALTORGB")
+    for l in list(r.outputs[0].links): s = l.to_socket; t.links.remove(l); t.links.new(c.outputs[0], s)
+    return m
+def soft(c): return tuple(int(.2*(.3*c[0]+.59*c[1]+.11*c[2])+.8*v) for v in c)
+def dark(c, k): return tuple(int(v*k) for v in c)
+PAINT = WEAR in U.OUTFITS; HEAD, DIG, TONES, VESTC, BOOTC, EXTRA, TANKC = U.OUTFITS[WEAR] if PAINT else (WEAR, 0, [U.GREY]*4, U.GREY, U.GREY, U.GREY, [U.GREY]*3)
+if FEW: DIG = 0; HEAD = "bere" if HEAD == "bere" else "kask"   # yalnız renk ölçmek için
+CLOTH = camo("Elbise", [soft(c) for c in TONES], 7 if FEW else 24 if WEAR == "DEU" else 9 if DIG else 7, .04 if DIG else 0, rough=.95, bump=.5, grain=60, wear=0)
+VEST = mat("Yük", [VESTC, dark(VESTC, .78)], rough=.95, bump=.5, grain=90, wear=.12); BOOT = mat("Ayak", [BOOTC, dark(BOOTC, .8)], rough=.9, wear=.2)
+TCAMO = camo("AraçKamuflajı", [soft(c) for c in TANKC], 2.1, rough=.88, wear=.22, bump=.3, mud=.62); TOLIVE = OLIVE = mat("AraçBoyası", [TANKC[0], dark(TANKC[0], .8)], rough=.88, wear=.25, mud=.5)
+EXTRA = EXTRA or U.GREY; BERET = mat("Bere", [EXTRA, dark(EXTRA, .85)], rough=1, bump=.35, grain=110, wear=0, dirt=.5); SHEM = checked(); HAIR = mat("Saç", [(44, 36, 30), (34, 28, 24)], rough=.9, wear=0)
+BLUE = mat("MaviBant", [(36, 92, 176), (30, 80, 158)], rough=.9, wear=0); GOLDB = mat("SarıBant", [(232, 192, 44), (214, 174, 36)], rough=.9, wear=0)
+def visage(hx, hz):
+    for s in (-1, 1): ball(DARK, hx+.088, s*.03, hz+.018, .011, (.6, 1.2, .8)); box(HAIR, hx+.09, s*.031, hz+.034, .012, .036, .008, .002); ball(SKIN, hx-.005, s*.078, hz-.005, .024, (.8, .5, 1.3))
+    loft(SKIN, [(hz-.022, .016, .015, hx+.093, 0), (hz+.02, .007, .008, hx+.09, 0)], n=12, axis="z")
+def dressed(hx, hz):
+    if HEAD == "kask":
+        loft(CLOTH, [(hz+.03, .125, .108, hx-.012, 0), (hz+.06, .13, .112, hx-.01, 0), (hz+.1, .118, .102, hx-.01, 0), (hz+.14, .085, .075, hx-.012, 0), (hz+.16, .03, .03, hx-.012, 0)], axis="z")
+        box(CLOTH, hx-.055, 0, hz-.05, .12, .2, .1, .03); box(DARK, hx+.118, 0, hz+.075, .035, .04, .04, .006)
+        for s in (-1, 1): box(DARK, hx, s*.1, hz-.045, .06, .03, .08, .012); rod(VEST, (hx, s*.09, hz-.03), (hx+.05, s*.03, hz-.1), .007)
+        if WEAR == "RUS" and not FEW: ball(BERET, hx+.008, 0, hz-.012, .096, (1.03, .85, 1.12)); box(GLASS, hx+.082, 0, hz-.008, .045, .145, .055, .016); box(DARK, hx+.076, 0, hz-.014, .04, .155, .068, .016)
+        else: visage(hx, hz); box(DARK, hx+.1, 0, hz+.062, .045, .15, .05, .015); box(GLASS, hx+.112, 0, hz+.068, .035, .13, .036, .012)
+    elif HEAD == "bere":
+        visage(hx, hz); loft(HAIR, [(hz-.02, .07, .08, hx-.028, 0), (hz+.045, .088, .083, hx-.006, 0)], axis="z"); loft(DARK, [(hz+.04, .095, .086, hx-.002, 0), (hz+.062, .097, .088, hx-.002, 0)], axis="z")
+        o = loft(BERET, [(0, .097, .088, 0, 0), (.03, .118, .113, -.006, -.012), (.055, .125, .122, -.012, -.028), (.078, .112, .108, -.014, -.036), (.09, .06, .06, -.014, -.036), (.092, .01, .01, -.014, -.036)], n=36, axis="z")
+        o.location = (hx-.002, 0, hz+.055); o.rotation_euler = (.2, -.03, 0); ball(GOLD, hx+.098, .035, hz+.098, .017, (.5, 1, 1.2))
+    else:
+        visage(hx, hz); loft(SHEM, [(hz-.2, .15, .17, hx-.075, 0), (hz-.12, .12, .14, hx-.055, 0), (hz-.02, .1, .115, hx-.035, 0), (hz+.05, .108, .104, hx-.012, 0), (hz+.1, .095, .09, hx-.012, 0), (hz+.13, .055, .055, hx-.014, 0), (hz+.138, .01, .01, hx-.014, 0)], n=36, axis="z")
+        loft(SHEM, [(hz-.17, .11, .13, hx-.01, 0), (hz-.115, .115, .115, hx-.005, 0), (hz-.08, .085, .09, hx-.005, 0)], n=30, axis="z")
+        for d in (.066, .086): ring(DARK, hx-.012, 0, hz+d, .108, .011)
+if KIND == "asker":
+    if WEAR == "gri": HEAD = "kask"
+    head = dressed; bare = limb
+    def limb(m, pts, rs):
+        bare(m, pts, rs)
+        if WEAR == "UKR" and not FEW and m == CLOTH and len(pts) == 3 and rs[0] == .07:   # iki kolda mavi-sarı bant
+            p, q = Vector(pts[0]), Vector(pts[1])
+            for u, v, c in ((.36, .56, BLUE), (.56, .76, GOLDB)): rod(c, tuple(p.lerp(q, u)), tuple(p.lerp(q, v)), .073, .07)
+def zones():   # her malzeme, boya resmindeki kendi rengiyle ışır
+    man_ = KIND == "asker"; codes = {VEST: U.SOLID if man_ else U.VESTED, TOLIVE: U.SOLID, BERET: U.HEADGEAR if man_ else None, BOOT: U.FOOT if man_ else U.DARKC}
+    ramps = {CLOTH: [U.T1, U.T2, U.T3, U.T4] if man_ else [U.LIGHTC, U.DARKC, U.LIGHTC, U.LIGHTC], TCAMO: [U.T1, U.T2, U.T3]}
+    for m in bpy.data.materials:
+        if not m.use_nodes: continue
+        t = m.node_tree; e = t.nodes.new("ShaderNodeEmission"); c = codes.get(m) or (0, 0, 0); e.inputs[0].default_value = (*c, 1); out = next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL")
+        if m in ramps:
+            r = next(n for n in t.nodes if n.type == "VALTORGB" and n.color_ramp.interpolation == "CONSTANT"); E = r.color_ramp.elements
+            for el in E: k = 0 if el.position < .3 else 3 if el.position < .45 else 1 if el.position < .5 else 2; el.color = (*ramps[m][k], 1)
+            t.links.new(r.outputs[0], e.inputs[0])
+        t.links.new(e.outputs[0], out.inputs["Surface"])
+    scene.cycles.samples = 12; scene.cycles.use_denoising = False; scene.cycles.max_bounces = 0; scene.view_settings.view_transform = "Raw"; scene.view_settings.look = "None"; scene.view_settings.exposure = 0
 YAW = math.atan2(.75, 1); D = Vector((.75, -1, .82)).normalized(); Q = (-D).to_track_quat("-Z", "Y"); cam.rotation_euler = Q.to_euler(); UPZ = math.sqrt(1-D.z**2)
-scene.cycles.samples = 20; scene.render.use_persistent_data = True; print("cihaz", scene.cycles.device, [(d.name, d.type, d.use) for d in bpy.context.preferences.addons["cycles"].preferences.devices])
+scene.cycles.samples = 20
+if MASKED: zones()
+scene.render.use_persistent_data = True; print("cihaz", scene.cycles.device, [(d.name, d.type, d.use) for d in bpy.context.preferences.addons["cycles"].preferences.devices])
 try: scene.cycles.denoising_use_gpu = True
 except Exception as e: print(e)
 ground = None
@@ -20,7 +85,7 @@ def root(objs, name):
 def floor():
     global ground
     c = bpy.data.collections.new("Z"); scene.collection.children.link(c)
-    global col; k = col; col = c; ground = put(obj("Zemin", [(-6, -6, 0), (6, -6, 0), (6, 6, 0), (-6, 6, 0)], [(0, 1, 2, 3)]), EARTH); ground.is_shadow_catcher = True; col = k
+    global col; k = col; col = c; ground = put(obj("Zemin", [(-6, -6, 0), (6, -6, 0), (6, 6, 0), (-6, 6, 0)], [(0, 1, 2, 3)]), EARTH); ground.is_shadow_catcher = True; ground.location.z = -90 if MASKED else 0; col = k
 def pin(ref):   # desen birlikle birlikte dönsün
     for m in bpy.data.materials:
         if not m.use_nodes or m.name.startswith("Toprak"): continue
@@ -31,6 +96,7 @@ def pin(ref):   # desen birlikle birlikte dönsün
                 if l.from_node.type == "NEW_GEOMETRY" and l.from_socket.name == "Position": s = l.to_socket; t.links.remove(l); t.links.new(tc.outputs["Object"], s)
         tc.object = ref
 def shot(name, units, ppu, h):
+    if FEW and name.split("_")[0] not in ("govde", "kule0", "ayak0"): return
     cd.ortho_scale = units; scene.render.resolution_x = scene.render.resolution_y = round(units*ppu*2); cam.location = Vector((0, 0, h))+D*12; cd.clip_end = 60
     scene.render.filepath = os.path.join(DIR, f"{name}@{ppu}_{h}.png"); bpy.ops.render.render(write_still=True)
 def face(e, k, n): e.rotation_euler.z = YAW+k*2*pi/n

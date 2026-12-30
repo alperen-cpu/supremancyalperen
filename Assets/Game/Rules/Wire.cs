@@ -9,7 +9,7 @@ namespace Game.Rules
     public static class Wire
     {
         /// <summary>Raise it whenever rules, map or messages change: both sides must mean the same match.</summary>
-        public const int Version = 3;
+        public const int Version = 4;
         public const int Everybody = -2, Allies = -1;
         /// <summary>Real seconds between two signs of life of the game, and after which the server gives it up.</summary>
         public const int BeatEvery = 8, Silence = 26;
@@ -19,8 +19,10 @@ namespace Game.Rules
 
         // From the game
         public const string Hello = "merhaba", List = "liste", Create = "kur", Join = "katil", Enter = "gir", Pick = "sec", Start = "baslat", Leave = "ayril", Open = "ac", Close = "kapat", Order = "emir", Say = "soyle", Beat = "atim", Lobbies = "lobiler", Wait = "lobi", Ready = "hazir", Block = "engelle", Report = "sikayet";
+        /// <summary>A <see cref="MatchReport"/>. Said without telling who one is, and answered by <see cref="Kept"/>.</summary>
+        public const string Summary = "ozet";
         // From the server
-        public const string Welcome = "hosgeldin", Rooms = "odalar", Lobby = "oda", Opened = "acildi", Run = "yuru", Refused = "olmaz", Chat = "satir", Seats = "koltuklar", Error = "hata", LobbyList = "lobiler", Known = "hesapli";
+        public const string Welcome = "hosgeldin", Rooms = "odalar", Lobby = "oda", Opened = "acildi", Run = "yuru", Refused = "olmaz", Chat = "satir", Seats = "koltuklar", Error = "hata", LobbyList = "lobiler", Known = "hesapli", Kept = "ozetalindi";
 
         /// <summary>Real seconds from the second player in a lobby to the start, and once everybody is ready.</summary>
         public const int Countdown = 120, ShortCountdown = 5;
@@ -32,7 +34,7 @@ namespace Game.Rules
     public enum Trouble { Version, NoRoom, Started, Taken, Full, TooMany, NotReady, NoSave, Crowded, BadName, Account, Waiting, Twice, Banned, Quiet }
     /// <summary>What somebody is reported for.</summary>
     public enum Reason { Name, Behaviour, Cheating }
-    public enum NewsKind { Taken, Lost, Researched, Raid, StandIn, Fell }
+    public enum NewsKind { Taken, Lost, Researched, Raid, StandIn, Fell, Wrecked, Blockade, Revolt, Rose, Incited, Stopped, Downed, Fled, Project, Razed }
 
     [Serializable] public class HelloData
     {
@@ -63,6 +65,8 @@ namespace Game.Rules
     public class CardData
     {
         public int room, state, country = -1, provinces, winner = -1, unread, scenario;
+        /// <summary>Which of <see cref="MatchMaps"/> it is played on.</summary>
+        public int map = MatchMaps.Newest;
         public string code;
         public bool quick;
         public string[] others;
@@ -90,7 +94,8 @@ namespace Game.Rules
     [Serializable] public class BlockData { public int id; public bool on; }
     [Serializable] public class ReportData { public int id, reason; }
 
-    [Serializable] public class NewsData { public int kind, province = -1, country = -1, what; public double seconds; }
+    /// <summary><c>more</c> is what is left of an army whose size was <c>what</c>, or where planes have fled to.</summary>
+    [Serializable] public class NewsData { public int kind, province = -1, country = -1, what, more; public double seconds; }
     /// <summary>What happened while the player was gone.</summary>
     [Serializable] public class AwayData { public double seconds, money; public int before, now; public NewsData[] news; }
 
@@ -98,6 +103,8 @@ namespace Game.Rules
     public class OpenedData
     {
         public int room, country, scenario;
+        /// <summary>Which of <see cref="MatchMaps"/> it is played on.</summary>
+        public int map = MatchMaps.Newest;
         /// <summary>In an open match strangers meet: only picture orders, no words.</summary>
         public bool quick, open;
         public SeatData[] seats;
