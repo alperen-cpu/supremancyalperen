@@ -1,9 +1,10 @@
 """Kıyı eyaletleri arasındaki deniz yollarını çıkarır: su ızgarasında en kısa yol, sonra düz parçalara indirgeme.
-Kullanım: python3 sea.py <europe.json> <çıktı sea.json> [önizleme.png]"""
+Kullanım: python3 sea.py <europe.json> <çıktı sea.json> [önizleme.png|-] [dunya]"""
 import sys, json, math, heapq
 from multiprocessing import Pool
 S = .1            # ızgara adımı; 1 birim = 100 km
-FAR = 2500        # km, bundan uzun yol tutulmaz
+WORLD = sys.argv[4:] == ["dunya"]
+FAR = 2800 if WORLD else 2500   # km, bundan uzun yol tutulmaz (dünyada Atlas Okyanusu geçilebilsin)
 J = json.load(open(sys.argv[1])); P = J["provinces"]
 name = {p["name"]: i for i, p in enumerate(P)}
 xs = [v for p in P for v in p["verts"][0::2]]; ys = [v for p in P for v in p["verts"][1::2]]
@@ -29,6 +30,11 @@ STRAITS = [[(29.2, 41.4), (29.08, 41.12), (28.97, 40.95), (28.7, 40.8)], [(27.4,
     [(32.32, 31.5), (32.31, 30.9), (32.35, 30.3), (32.55, 29.9), (32.65, 29.5)], [(15.7, 38.4), (15.63, 38.22), (15.55, 38.0), (15.5, 37.7)],
     [(12.6, 56.3), (12.65, 56.0), (12.75, 55.7), (12.7, 55.4), (12.8, 55.1)], [(10.9, 56.1), (11.0, 55.6), (10.95, 55.3), (11.0, 54.9), (11.3, 54.5)],
     [(36.6, 44.9), (36.6, 45.2), (36.7, 45.5)], [(-6.3, 35.95), (-5.6, 35.95), (-4.8, 36.0)], [(56.0, 26.2), (56.5, 26.5), (56.9, 26.0)], [(43.1, 13.2), (43.3, 12.7), (43.6, 12.3)]]
+if WORLD:
+    from dunya import proj
+    STRAITS = STRAITS[:2]+[STRAITS[2]+[(33.2, 28.6), (34.0, 27.6), (34.8, 26.6)], [(8.5, 57.5), (10.8, 57.9), (11.3, 56.8), (12.65, 56.0), (12.7, 55.3), (13.2, 54.9), (14.5, 55.1)], [(36.6, 44.6), (36.6, 45.2), (36.8, 45.7)],
+        [(-6.8, 35.95), (-5.6, 35.95), (-4.3, 36.0)], [(55.5, 26.3), (56.5, 26.5), (57.2, 25.6)], [(42.7, 13.9), (43.3, 12.6), (44.0, 12.1)], [(0.2, 50.4), (1.4, 51.0), (2.2, 51.6)],
+        [(98.5, 5.8), (100.3, 3.6), (101.8, 2.4), (103.4, 1.15), (104.5, 1.4)], [(-80.0, 9.8), (-79.9, 9.3), (-79.6, 9.0), (-79.4, 8.4)], [(104.7, -6.2), (105.8, -5.9), (106.4, -5.3)], [(139.5, 41.3), (140.6, 41.4), (141.6, 41.4)]]
 forced = set()
 for s in STRAITS:
     q = [proj(*c) for c in s]
@@ -108,7 +114,7 @@ if __name__ == "__main__":
     km = {(l["a"], l["b"]): sum(math.dist(l["p"][k:k+2], l["p"][k+2:k+4]) for k in range(0, len(l["p"])-2, 2))*100 for l in L}
     for a, b in (("Londra", "Paris"), ("İstanbul", "Atina"), ("İzmir", "Kahire"), ("Londra", "İstanbul"), ("Samsun", "Odessa"), ("Kahire", "Cidde")):
         if a in name and b in name: i, j = sorted((name[a], name[b])); print(a, b, round(km.get((i, j), -1)))
-    if len(sys.argv) > 3:
+    if len(sys.argv) > 3 and sys.argv[3] != "-":
         from PIL import Image, ImageDraw
         im = Image.new("RGB", (W, H)); im.putdata([(24, 48, 70) if water[i] else (70, 74, 70) if land[i] == -2 else (110+land[i]*37 % 60, 110+land[i]*53 % 50, 90) for i in range(W*H)]); im = im.resize((W*2, H*2)); dr = ImageDraw.Draw(im)
         for l in L:

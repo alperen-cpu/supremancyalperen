@@ -2,7 +2,7 @@
 
 ![Ana menü](Docs/menu.jpg)
 
-Gerçek zamanlı, uzun soluklu bir strateji oyunu. Ülkeni seç, şehirlerini kur, ordularını haritada yürüt, komşularınla savaş ya da barış yap. Avrupa ve Ortadoğu, bugünün silahlarıyla.
+Gerçek zamanlı, uzun soluklu bir strateji oyunu. Ülkeni seç, şehirlerini kur, ordularını haritada yürüt, komşularınla savaş ya da barış yap. Avrupa ve Ortadoğu ya da bütün dünya, bugünün silahlarıyla.
 
 Unity ile yapılan bir hobi projesi. Önce iPhone ve iPad, sonra Android. Geliştirme sürüyor.
 

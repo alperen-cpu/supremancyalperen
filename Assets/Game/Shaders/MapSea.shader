@@ -13,6 +13,7 @@ Shader "Game/MapSea"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Night.hlsl"
+            float4 _MapSquare;   // resimlerin haritada kapladığı yer: sol alt köşe, en ve boy
             TEXTURE2D(_SeaShore); SAMPLER(sampler_SeaShore); // kıyıya uzaklık
             TEXTURE2D(_SeaWave); SAMPLER(sampler_SeaWave);   // gürültü, eğimi, dört katlı gürültü
             struct V { float4 pos : SV_POSITION; float2 w : TEXCOORD0; };
@@ -38,7 +39,7 @@ Shader "Game/MapSea"
             {
                 float t = _Time.y, size = unity_OrthoParams.y, pixel = 2 * size / _ScreenParams.y;
                 float close = 1 - smoothstep(3.5, 11, size);
-                float d = SAMPLE_TEXTURE2D(_SeaShore, sampler_SeaShore, (i.w - float2(-33, -48)) / 78).r;
+                float d = SAMPLE_TEXTURE2D(_SeaShore, sampler_SeaShore, (i.w - _MapSquare.xy) / _MapSquare.zw).r;
                 d = .6 * d / (1 - d);
 
                 float big = soft(i.w * .33 + 3), mid = soft(i.w * 1.3);

@@ -178,13 +178,13 @@ namespace Game
 
         void Choice(string where, byte[] save, System.Action pick)
         {
-            var world = session.Preview(save, out int country, out _, out _);
+            var world = session.Preview(save, out int country, out _, out var on);
             var row = UiParts.Box(body, "pick");
             row.pickingMode = PickingMode.Position;
             UiParts.Picture(row, art.Flag(country), "pick-flag");
             var names = UiParts.Box(row, "names");
             UiParts.Text(names, where, "pick-where");
-            UiParts.Text(names, $"{data.countries[country].name} · {session.ClockText(world.Time)} · {world.CountProvinces(country)} eyalet", "pick-info");
+            UiParts.Text(names, $"{on.countries[country].name} · {session.ClockText(world.Time)} · {world.CountProvinces(country)} eyalet", "pick-info");
             bool sure = false;
             Button button = null;
             button = new Button(() =>

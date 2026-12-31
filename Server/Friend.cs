@@ -71,7 +71,7 @@ sealed class Friend(MatchMaps maps, string name, Uri server)
         await Send(Wire.Hello, new HelloData { token = token, name = name, version = Wire.Version, pass = Pass });
     }
 
-    public Task Host(bool quick, int level = 1) => Send(Wire.Create, new CreateData { quick = quick, level = level });
+    public Task Host(bool quick, int level = 1, int map = MatchMaps.Newest) => Send(Wire.Create, new CreateData { quick = quick, level = level, map = map });
     public Task Host(Scenario scenario) => Send(Wire.Create, new CreateData { scenario = (int)scenario, level = 1 });
     public Task Wait(Scenario scenario) => Send(Wire.Wait, new WaitData { scenario = (int)scenario });
     public Task Ready() => Send(Wire.Ready, new WaitData { ready = true });
@@ -140,7 +140,7 @@ sealed class Friend(MatchMaps maps, string name, Uri server)
         }
         if (Array.Find(data.seats, s => s.id == me).country >= 0) return;
         var free = new List<int>();
-        var seats = maps.New.PlanOf((Scenario)data.scenario)?.Seats ?? maps.New.playable;
+        var seats = maps[data.map].PlanOf((Scenario)data.scenario)?.Seats ?? maps[data.map].playable;
         for (int c = 0; c < seats.Length; c++) if (seats[c] && !Array.Exists(data.seats, s => s.country == c)) free.Add(c);
         await Task.Delay(first && !Quiet ? 1200 : 0);
         await Send(Wire.Pick, new RoomData { country = free[random.Next(free.Count)] });
@@ -157,7 +157,7 @@ sealed class Friend(MatchMaps maps, string name, Uri server)
         Seats = data.seats;
         var view = Unpack(data.view);
         if (data.goesOn && world != null) world.Show(view);
-        else world = maps[data.map].Mirror(view, (Scenario)data.scenario);
+        else world = maps[data.map].Mirror(view, (Scenario)data.scenario, (Difficulty)data.level);
         Note($"savaşta, {(data.quick ? "hızlı" : "uzun")}");
     }
 

@@ -9,6 +9,7 @@ namespace Game.Rules
 
         public readonly bool[] playable;
         public readonly ProvinceSpec[] provinces;
+        readonly ProvinceSpec[] easy;
         public readonly SeaLane[] lanes;
 
         readonly double[] share;
@@ -21,13 +22,17 @@ namespace Game.Rules
         readonly Plan[] plans = new Plan[Enum.GetValues(typeof(Scenario)).Length];
 
         /// <param name="share">Starting income of every country as a multiple of the usual one.</param>
+        /// <param name="easy">The same against easy computers, who mostly play until the clock runs out; null when it makes no difference.</param>
+        /// <param name="guard">Extra infantry in every province of a country then: neutral land without rivals around would all fall to one.</param>
         /// <param name="x">Places in map units.</param>
         /// <param name="codes">Codes of the countries and names of the provinces, by which scenarios find theirs.</param>
-        public MatchMap(bool[] playable, double[] share, int[] country, int[] resource, bool[] capital, float[] x, float[] y, int[][] neighbors, SeaLane[] lanes, string[] codes, string[] names)
+        public MatchMap(bool[] playable, double[] share, int[] country, int[] resource, bool[] capital, float[] x, float[] y, int[][] neighbors, SeaLane[] lanes, string[] codes, string[] names, double[] easy = null, int[] guard = null)
         {
             (this.playable, this.share, this.country, this.resource, this.capital, this.x, this.y, this.neighbors, this.lanes, this.codes, this.names) =
                 (playable, share, country, resource, capital, x, y, neighbors, lanes, codes, names);
             provinces = Provinces(country, playable, share, Balance.StartingArmy);
+            this.easy = easy == null ? provinces : Provinces(country, playable, easy, Balance.StartingArmy);
+            if (easy != null && guard != null) for (int p = 0; p < country.Length; p++) this.easy[p].infantry += guard[country[p]];
         }
 
         ProvinceSpec[] Provinces(int[] owner, bool[] active, double[] share, Func<bool, bool, (int infantry, int tanks)> army)
@@ -47,19 +52,20 @@ namespace Game.Rules
 
         public static SeaLane Lane(int a, int b, float[] points) => new SeaLane(a, b, Array.ConvertAll(points, v => v * KilometresPerUnit));
 
-        public World NewWorld(int seed, Scenario scenario = Scenario.Free)
+        /// <param name="difficulty">Not saved with the provinces: a match goes on with the one it was begun with.</param>
+        public World NewWorld(int seed, Scenario scenario = Scenario.Free, Difficulty difficulty = Difficulty.Normal)
         {
             var plan = PlanOf(scenario);
-            return new World(playable.Length, plan?.Provinces ?? provinces, lanes, seed, plan);
+            return new World(playable.Length, plan?.Provinces ?? (difficulty == Difficulty.Easy ? easy : provinces), lanes, seed, plan);
         }
 
         /// <summary>Whether a checked save was played on this map.</summary>
         public bool Fits(byte[] save, Scenario scenario = Scenario.Free) => Snapshot.Fits(save, fingerprints[(int)scenario] ??= NewWorld(0, scenario).Fingerprint);
 
         /// <summary>A match on a server as one player sees it, from the first view the server sent. Throws when that is damaged.</summary>
-        public World Mirror(byte[] view, Scenario scenario)
+        public World Mirror(byte[] view, Scenario scenario, Difficulty difficulty = Difficulty.Normal)
         {
-            var world = NewWorld(0, scenario);
+            var world = NewWorld(0, scenario, difficulty);
             world.Friends = true;
             world.BecomeMirror();
             world.Show(view);

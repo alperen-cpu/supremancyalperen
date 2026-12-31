@@ -38,6 +38,11 @@ namespace Game
         public float income;
         /// <summary>Through decimal, so that 1.3 is exactly that and the same on every device.</summary>
         public double Share => (double)(decimal)income;
+        /// <summary>The same against easy computers; 0 when it is no other.</summary>
+        public float easy;
+        /// <summary>Extra infantry in each of its provinces against easy computers.</summary>
+        public int guard;
+        public double ShareAt(Rules.Difficulty level) => level == Rules.Difficulty.Easy && easy > 0 ? (double)(decimal)easy : Share;
         public float x, y, size;
     }
 

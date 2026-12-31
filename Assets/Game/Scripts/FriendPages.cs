@@ -13,6 +13,7 @@ namespace Game
         static readonly string[] Levels = { "Kolay botlar", "Orta botlar", "Zor botlar" };
 
         readonly GameSession session;
+        /// <summary>Europe; rooms may be on another map.</summary>
         readonly MapData data;
         readonly GameArt art;
         readonly GameAudio sound;
@@ -36,12 +37,16 @@ namespace Game
         readonly Button[] kinds = new Button[2];
         readonly Button level, make;
         readonly Button[] stories = new Button[ScenarioText.Last + 1];
-        readonly OwnerMap quickMap;
+        readonly VisualElement grounds, both;
+        OwnerMap quickMap;
+        /// <summary>The map chosen for the new room, and the one its pictures show.</summary>
+        int ground = MatchMaps.Newest, pictured;
         Scenario scenario;
         bool quick;
         int bots = 1;
         // The room
-        readonly OwnerMap map;
+        readonly VisualElement land, benches;
+        OwnerMap map;
         readonly Label roomCode, roomCount, roomKind, roomNote;
         readonly Button start, leave;
         readonly ChatBox chat;
@@ -95,12 +100,16 @@ namespace Game
             // ---- Making a room ----
             Making = Page("menuMaking");
             Head(Making, "ODA KUR", () => Turn(Matches));
-            var both = UiParts.Box(Making, "kinds");
-            var line = UiParts.Box(null, "stories");
-            Making.Insert(1, line);
+            grounds = UiParts.Box(Making, "maps");
+            GameMenu.FillMaps(grounds, session.DataOf, number =>
+            {
+                ground = number;
+                if (!MatchMaps.Offers(ground, scenario)) scenario = Scenario.Free;
+                ShowMaking();
+            });
+            var line = UiParts.Box(Making, "stories");
             for (int i = 0; i < stories.Length; i++) Story(line, (Scenario)i);
-            Kind(both, 0, "UZUN SAVAŞ", "5 gün", "Telefon kapalıyken de sürer.\nGünde birkaç kez girip emir verirsin.");
-            quickMap = Kind(both, 1, "HIZLI SAVAŞ", "2 saat", QuickText);
+            both = UiParts.Box(Making, "kinds");
             row = UiParts.Box(Making, "make-row");
             level = new Button(() =>
             {
@@ -111,7 +120,7 @@ namespace Game
             UiParts.Text(level, "Boş ülkeler", "make-label");
             UiParts.Text(level, "", "make-value");
             row.Add(level);
-            make = Main("ODAYI KUR", () => Online.Create(quick || scenario != Scenario.Free, (Difficulty)bots, scenario));
+            make = Main("ODAYI KUR", () => Online.Create(quick || scenario != Scenario.Free, (Difficulty)bots, scenario, ground));
             make.name = "makeButton";
             row.Add(make);
             ShowMaking();
@@ -120,9 +129,10 @@ namespace Game
             Room = new VisualElement { name = "menuRoom" };
             Room.AddToClassList("menu-page");
             Room.AddToClassList("room");
-            map = new OwnerMap(data) { pickingMode = PickingMode.Position, Tapped = p => Take(Plan?.Provinces[p].owner ?? data.provinces[p].country) };
-            map.AddToClassList("room-map");
-            Room.Add(map);
+            // The part of the map that is shown depends on how the phone is held.
+            Room.RegisterCallback<GeometryChangedEvent>(_ => { if (open == Room && Online.Lobby != null && !Online.Lobby.open) ShowRoom(); });
+            land = UiParts.Box(Room, "room-map");
+            benches = UiParts.Box(land, "room-seats");
             var back = Back(() =>
             {
                 Online.Close();
@@ -172,6 +182,8 @@ namespace Game
         const string QuickText = "Herkes aynı anda başında.\nBir akşamda başlar, biter.";
 
         Plan Plan => Online.Lobby == null ? null : session.PlanOf((Scenario)Online.Lobby.scenario);
+        /// <summary>The map of the room one sits in.</summary>
+        MapData There => session.DataOf(Online.Lobby?.map ?? MatchMaps.Newest);
 
         // ---- Parts ----
 
@@ -352,9 +364,10 @@ namespace Game
             card.EnableInClassList("card-match--raid", raid);
             card.EnableInClassList("card-match--over", over);
             var on = session.DataOf(c.map);
-            var home = Home(c.country);
-            var at = raid ? Middle(c.raidAt) : home;
-            var picture = new OwnerMap(on).Look(at, waiting ? 40 : 13);
+            var home = Home(on, c.country);
+            var at = raid ? Middle(on, c.raidAt) : home;
+            var picture = new OwnerMap(on);
+            if (waiting && c.map == MatchMaps.World) picture.Look(WholeWorld, 70); else picture.Look(at, waiting ? 40 : 13);
             picture.AddToClassList("card-map");
             if (c.owners != null && c.owners.Length == on.provinces.Length) picture.Own(p => c.owners[p]);
             if (raid && c.raidBy >= 0) picture.Pin(Troops(c.raidBy, c.raidSize), at);
@@ -362,7 +375,7 @@ namespace Game
             card.Add(picture);
             var plan = session.PlanOf((Scenario)c.scenario, c.map);
             bool won = c.winner >= 0 && (c.winner == c.country || plan != null && plan.Team[c.country] >= 0 && plan.Team[c.country] == plan.Team[c.winner]);
-            string ribbon = over ? won ? "Kazandın" : $"{data.countries[Mathf.Max(0, c.winner)].name} kazandı"
+            string ribbon = over ? won ? "Kazandın" : $"{on.countries[Mathf.Max(0, c.winner)].name} kazandı"
                 : waiting ? $"Oda {c.code}" : raid ? $"Saldırı var! {GameText.Duration(c.raid)}" : "Sakin";
             UiParts.Text(card, ribbon, "card-ribbon").EnableInClassList("card-ribbon--raid", raid);
             if (c.unread > 0) UiParts.Text(card, c.unread.ToString(), "badge").AddToClassList("card-badge");
@@ -372,7 +385,7 @@ namespace Game
             var who = UiParts.Text(texts, c.others == null || c.others.Length == 0 ? "Arkadaş bekleniyor" : string.Join(", ", c.others), "card-who");
             who.enableRichText = false;
             var story = ScenarioText.Of((Scenario)c.scenario);
-            string info = story != null ? $"{story.Title} · {(waiting ? story.Time : session.DayText(c.time))}{(plan.Goal > 0 && !waiting ? $" · {c.provinces}/{plan.Goal}" : "")}" : waiting ? c.quick ? "Hızlı savaş · 2 saat" : "Uzun savaş · 5 gün" : $"{session.DayText(c.time)} · {c.provinces}/{Balance.VictoryProvinces} puan";
+            string info = story != null ? $"{story.Title} · {(waiting ? story.Time : session.DayText(c.time))}{(plan.Goal > 0 && !waiting ? $" · {c.provinces}/{plan.Goal}" : "")}" : waiting ? (c.map == MatchMaps.World ? "Dünya · " : "") + (c.quick ? "Hızlı savaş · 2 saat" : "Uzun savaş · 5 gün") : $"{session.DayText(c.time)} · {c.provinces}/{Balance.VictoryProvinces} puan";
             UiParts.Text(texts, info, "card-info");
             return card;
         }
@@ -388,11 +401,14 @@ namespace Game
             return plate;
         }
 
-        Vector2 Middle(int province) => province < 0 ? Vector2.zero : new Vector2(data.provinces[province].x, data.provinces[province].y);
+        /// <summary>Middle of all land that counts.</summary>
+        static readonly Vector2 WholeWorld = new Vector2(2, 8);
 
-        Vector2 Home(int country)
+        static Vector2 Middle(MapData on, int province) => province < 0 ? Vector2.zero : new Vector2(on.provinces[province].x, on.provinces[province].y);
+
+        static Vector2 Home(MapData on, int country)
         {
-            if (country >= 0) foreach (var p in data.provinces) if (p.capital && p.country == country) return new Vector2(p.x, p.y);
+            if (country >= 0) foreach (var p in on.provinces) if (p.capital && p.country == country) return new Vector2(p.x, p.y);
             return new Vector2(5, -8);
         }
 
@@ -403,6 +419,7 @@ namespace Game
             var button = new Button(() =>
             {
                 scenario = which;
+                if (!MatchMaps.Offers(ground, scenario)) ground = MatchMaps.Newest;
                 ShowMaking();
             }) { name = "story" + (int)which };
             button.AddToClassList("story");
@@ -422,7 +439,9 @@ namespace Game
                 ShowMaking();
             }) { name = index == 0 ? "kindLong" : "kindQuick" };
             button.AddToClassList("kind");
-            var picture = new OwnerMap(data).Look(index == 0 ? new Vector2(5, -7) : new Vector2(4, -7), index == 0 ? 36 : 15);
+            var picture = new OwnerMap(session.DataOf(ground));
+            if (ground == MatchMaps.World) picture.Look(index == 0 ? new Vector2(6, 11) : HomeWaters, index == 0 ? 52 : 20);
+            else picture.Look(index == 0 ? new Vector2(5, -7) : new Vector2(4, -7), index == 0 ? 36 : 15);
             picture.AddToClassList("kind-map");
             button.Add(picture);
             if (index == 0)
@@ -442,8 +461,19 @@ namespace Game
             return picture;
         }
 
+        /// <summary>Around Türkiye on the map of the world.</summary>
+        static readonly Vector2 HomeWaters = new Vector2(8, 18);
+
         void ShowMaking()
         {
+            GameMenu.MarkMap(grounds, ground);
+            if (pictured != ground)
+            {
+                pictured = ground;
+                both.Clear();
+                Kind(both, 0, "UZUN SAVAŞ", "5 gün", "Telefon kapalıyken de sürer.\nGünde birkaç kez girip emir verirsin.");
+                quickMap = Kind(both, 1, "HIZLI SAVAŞ", "2 saat", QuickText);
+            }
             var text = ScenarioText.Of(scenario);
             for (int i = 0; i < stories.Length; i++) stories[i].EnableInClassList("story--on", i == (int)scenario);
             for (int i = 0; i < kinds.Length; i++) kinds[i].EnableInClassList("kind--on", (quick || text != null) == (i == 1));
@@ -453,8 +483,15 @@ namespace Game
             kinds[1].Q<Label>(className: "kind-time").text = text?.Time ?? "2 saat";
             kinds[1].Q<Label>(className: "kind-text").text = text?.Goal ?? QuickText;
             quickMap.ClearPins();
-            ScenarioText.Paint(quickMap, data, art, session.PlanOf(scenario), true);
+            ScenarioText.Paint(quickMap, session.DataOf(ground), art, session.PlanOf(scenario), true);
             if (text != null) quickMap.Look(text.Small, text.Small.z);
+            else if (ground == MatchMaps.World)
+            {
+                int usa = Array.FindIndex(session.DataOf(ground).countries, c => c.code == "USA"), home = Array.FindIndex(data.countries, c => c.code == "TUR");
+                quickMap.Pin(Troops(usa, 9), HomeWaters + new Vector2(-10, 2));
+                quickMap.Pin(Troops(home, 8), HomeWaters + new Vector2(2.2f, -1.6f));
+                quickMap.Pin(UiParts.Picture(null, art.Of(Icon.Plane), "kind-plane"), HomeWaters + new Vector2(8, 5));
+            }
             else
             {
                 int germany = Array.FindIndex(data.countries, c => c.code == "DEU"), home = Array.FindIndex(data.countries, c => c.code == "TUR");
@@ -472,7 +509,7 @@ namespace Game
 
         void Take(int country)
         {
-            if (Online.Lobby == null || !(Plan?.Seats[country] ?? data.countries[country].playable)) return;
+            if (Online.Lobby == null || !(Plan?.Seats[country] ?? There.countries[country].playable)) return;
             var there = Array.Find(Online.Seats, s => s.country == country);
             if (there != null && there.id != Online.Id)
             {
@@ -495,30 +532,48 @@ namespace Game
             Online.Quit();
         }
 
+        /// <summary>Of a country below the map of the world, with the space to the next.</summary>
+        const float BenchHeight = 66;
+
         /// <summary>The map with the countries that can be taken in this room.</summary>
         void Build(LobbyData room)
         {
             built = room.room;
-            map.ClearPins();
+            var on = There;
+            map?.RemoveFromHierarchy();
+            map = new OwnerMap(on) { pickingMode = PickingMode.Position, Tapped = p => Take(Plan?.Provinces[p].owner ?? on.provinces[p].country) };
+            map.AddToClassList("room-land");
+            land.Insert(0, map);
+            benches.Clear();
+            // Seen whole, the world is too small for flags one could tap: its countries stand below it.
+            bool world = room.map == MatchMaps.World;
+            benches.style.display = world ? DisplayStyle.Flex : DisplayStyle.None;
+            chat.Data = on;
             pins.Clear();
-            ScenarioText.Paint(map, data, art, Plan, false);
-            for (int c = 0; c < data.countries.Length; c++)
+            ScenarioText.Paint(map, on, art, Plan, false);
+            for (int c = 0; c < on.countries.Length; c++)
             {
-                if (!(Plan?.Seats[c] ?? data.countries[c].playable)) continue;
+                if (!(Plan?.Seats[c] ?? on.countries[c].playable)) continue;
                 int country = c;
                 var pin = new Button(() => Take(country));
                 pin.AddToClassList("seat-pin");
                 pins[c] = pin;
-                map.Pin(pin, new Vector2(data.countries[c].x, data.countries[c].y));
+                if (world)
+                {
+                    pin.AddToClassList("seat-pin--bench");
+                    benches.Add(pin);
+                }
+                else map.Pin(pin, new Vector2(on.countries[c].x, on.countries[c].y));
             }
         }
 
         /// <summary>A flag on the map and who sits there.</summary>
         /// <param name="lobby">Among strangers: free seats say so, and the tick stands for being ready.</param>
-        internal void ShowSeat(Button pin, int country, SeatData seat, bool lobby)
+        /// <param name="free">What a free seat is called, or null for the usual.</param>
+        internal void ShowSeat(Button pin, int country, SeatData seat, bool lobby, string free = null)
         {
             bool own = seat != null && seat.id == Online.Id;
-            string text = seat == null ? "Boş" : own ? "Sen" : seat.name;
+            string text = seat == null ? free ?? "Boş" : own ? "Sen" : seat.name;
             string state = seat == null ? "-" : $"{seat.id}|{text}|{seat.online}|{seat.ready}|{seat.medals}", before = (string)pin.userData;
             if (before == state) return;
             pin.userData = state;
@@ -528,7 +583,7 @@ namespace Game
             pin.EnableInClassList("seat-pin--free", seat == null && lobby);
             pin.EnableInClassList("seat-pin--gone", seat != null && !seat.online);
             UiParts.Picture(pin, art.Flag(country), "seat-flag");
-            if (seat != null || lobby) UiParts.Text(pin, text, "seat-name").enableRichText = false;
+            if (seat != null || lobby || free != null) UiParts.Text(pin, text, "seat-name").enableRichText = false;
             if (seat == null) return;
             MedalText.Row(pin, art, seat.medals, 3);
             if (!lobby || seat.ready) pin.Add(new Glyph(Glyph.Kind.Tick));
@@ -544,21 +599,32 @@ namespace Game
             bool wide = Screen.width > Screen.height;
             if (built != room.room) Build(room);
             var story = ScenarioText.Of((Scenario)room.scenario);
-            if (story == null) map.Look(wide ? new Vector2(5, -8.5f) : new Vector2(6, -9), !wide ? 58 : Screen.width < Screen.height * 1.6f ? 56 : 50);
-            else
+            float unit = 1000f / Mathf.Min(Screen.width, Screen.height), width = Screen.width * unit, height = Screen.height * unit;
+            if (room.map == MatchMaps.World)
             {
-                float unit = 1000f / Mathf.Min(Screen.width, Screen.height), width = Screen.width * unit, height = Screen.height * unit;
-                ScenarioText.Look(map, story.Large, wide ? width - 560 : width, wide ? height : height * .46f);
+                // From America to Japan across the page; taller pages show more sea.
+                float across = wide ? width - 560 : width, high = wide ? height : height * .46f;
+                int columns = across > 1300 ? 5 : high < 750 ? 4 : 3;
+                foreach (var bench in benches.Children()) bench.style.width = Length.Percent(100f / columns - 1);
+                high -= Mathf.Ceil(pins.Count / (float)columns) * BenchHeight + 20;
+                map.Look(WholeWorld, Mathf.Min(across, high) * Mathf.Max(136 / across, 58 / high));
             }
+            else if (story == null) map.Look(wide ? new Vector2(5, -8.5f) : new Vector2(6, -9), !wide ? 58 : Screen.width < Screen.height * 1.6f ? 56 : 50);
+            else ScenarioText.Look(map, story.Large, wide ? width - 560 : width, wide ? height : height * .46f);
             roomCode.text = room.code;
-            roomKind.text = story != null ? $"{story.Title} · {story.Time}" : room.quick ? "Hızlı · 2 saat" : "Uzun · 5 gün";
+            roomKind.text = story != null ? $"{story.Title} · {story.Time}" : (room.map == MatchMaps.World ? "Dünya · " : "") + (room.quick ? "Hızlı · 2 saat" : "Uzun · 5 gün");
             roomCount.text = $"{room.seats.Length} oyuncu · {pins.Count - room.seats.Length} bot";
             if (!sure)
             {
                 leave.text = "ODADAN AYRIL";
                 leave.RemoveFromClassList("menu-item--warn");
             }
-            foreach (var (country, pin) in pins) ShowSeat(pin, country, Array.Find(room.seats, s => s.country == country), false);
+            foreach (var (country, pin) in pins) ShowSeat(pin, country, Array.Find(room.seats, s => s.country == country), false, room.map == MatchMaps.World ? There.countries[country].name : null);
+            if (room.map == MatchMaps.World)
+            {
+                map.ClearPins();
+                foreach (var s in room.seats) if (s.country >= 0) map.Pin(UiParts.Picture(null, art.Flag(s.country), "land-pin"), new Vector2(There.countries[s.country].x, There.countries[s.country].y));
+            }
             bool host = Mine != null && Mine.host, ready = room.seats.Length > 1 && Array.TrueForAll(room.seats, s => s.country >= 0);
             start.SetEnabled(host && ready && !Online.Asking);
             var maker = Array.Find(room.seats, s => s.host);
@@ -580,7 +646,8 @@ namespace Game
             var close = UiParts.Cross(new Button(CloseInvite));
             close.AddToClassList("chat-close");
             head.Add(close);
-            var picture = new OwnerMap(data).Look(new Vector2(6, -6), 24);
+            var picture = new OwnerMap(There);
+            if (Online.Lobby.map == MatchMaps.World) picture.Look(new Vector2(6, 14), 40); else picture.Look(new Vector2(6, -6), 24);
             picture.AddToClassList("invite-map");
             box.Add(picture);
             var shade = UiParts.Box(picture, "invite-shade");

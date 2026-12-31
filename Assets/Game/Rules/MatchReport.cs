@@ -131,7 +131,7 @@ namespace Game.Rules
                 foreach (int v in row) if (!In(v, 0, most)) return false;
                 return true;
             }
-            if (form != Form || !In(balance, 1, 10000) || !In(map, 1, MatchMaps.Newest) || !Enum.IsDefined(typeof(Scenario), scenario) || !Enum.IsDefined(typeof(Difficulty), level) || !Enum.IsDefined(typeof(ReportSource), source)) return false;
+            if (form != Form || !In(balance, 1, 10000) || !In(map, 1, MatchMaps.Count) || !Enum.IsDefined(typeof(Scenario), scenario) || !Enum.IsDefined(typeof(Difficulty), level) || !Enum.IsDefined(typeof(ReportSource), source)) return false;
             if (app == null || app.Length > 16 || !In(hours, 0, MostHours) || !In(winner, -1, 255) || over != winner >= 0) return false;
             foreach (char sign in app) if (sign != '.' && (sign < '0' || sign > '9')) return false;
             if (countries == null || !In(countries.Length, 2, 64)) return false;

@@ -11,7 +11,6 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
 {
     readonly object gate = new();
     /// <summary>The one new matches are played on.</summary>
-    readonly MatchMap map = maps.New;
     readonly PersonsFile persons = store.LoadPersons();
     readonly List<Room> rooms = [];
     readonly List<Line> lines = [];
@@ -447,7 +446,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
     {
         foreach (var l in lines)
             if (l.Lobby == room)
-                l.Send(Wire.Lobby, new LobbyData { room = room.File.id, you = l.Person.id, code = room.File.code, quick = room.File.quick, open = room.File.open, scenario = room.File.scenario, starts = room.StartsIn, level = room.File.level, seats = SeatsOf(room, l.Person), lines = room.LinesFor(l.Person) });
+                l.Send(Wire.Lobby, new LobbyData { room = room.File.id, you = l.Person.id, code = room.File.code, quick = room.File.quick, open = room.File.open, scenario = room.File.scenario, map = room.Map, starts = room.StartsIn, level = room.File.level, seats = SeatsOf(room, l.Person), lines = room.LinesFor(l.Person) });
     }
 
     void Create(Line line, CreateData wish)
@@ -458,18 +457,19 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
             return;
         }
         int scenario = Enum.IsDefined((Scenario)wish.scenario) ? wish.scenario : 0;
-        var room = Make(wish.quick || scenario != 0, wish.level, scenario, false);
+        int map = MatchMaps.Offers(wish.map, (Scenario)scenario) ? wish.map : MatchMaps.Newest;
+        var room = Make(wish.quick || scenario != 0, wish.level, scenario, map, false);
         room.File.seats.Add(new Seat { id = line.Person.id });
         Sit(line, room);
     }
 
-    Room Make(bool quick, int level, int scenario, bool open)
+    Room Make(bool quick, int level, int scenario, int map, bool open)
     {
         string code;
         do code = RandomNumberGenerator.GetString(Wire.CodeSigns, Wire.CodeLength); while (rooms.Exists(r => r.File.code == code));
         int id = 1;
         foreach (var r in rooms) id = Math.Max(id, r.File.id + 1);
-        var room = new Room(new RoomFile { id = id, code = code, quick = quick, level = Math.Clamp(level, 0, 2), scenario = scenario, open = open, made = DateTime.UtcNow }, limits);
+        var room = new Room(new RoomFile { id = id, code = code, quick = quick, level = Math.Clamp(level, 0, 2), scenario = scenario, map = map, open = open, made = DateTime.UtcNow }, limits);
         Keep(room);
         return room;
     }
@@ -524,7 +524,9 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
     void Pick(Line line, int country)
     {
         var room = line.Lobby;
-        if (room == null || room.File.state != RoomState.Waiting || country < -1 || country >= map.playable.Length || country >= 0 && !room.SeatsOn(map)[country] || country < 0 && room.File.open) return;
+        if (room == null || room.File.state != RoomState.Waiting || country < 0 && room.File.open) return;
+        var seats = room.SeatsOn(maps[room.Map]);
+        if (country < -1 || country >= seats.Length || country >= 0 && !seats[country]) return;
         if (country >= 0 && room.File.seats.Exists(s => s.country == country && s.id != line.Person.id))
         {
             Fail(line, Trouble.Taken);
@@ -563,7 +565,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
 
     void Begin(Room room)
     {
-        room.Begin(map, RandomNumberGenerator.GetInt32(1, int.MaxValue / 2));
+        room.Begin(maps[room.Map], RandomNumberGenerator.GetInt32(1, int.MaxValue / 2));
         store.SaveMatch(room);
         store.SaveRoom(room);
         foreach (var s in room.File.seats) if (PersonOf(s.id) is { } person) person.played = personsDirty = true;
@@ -573,13 +575,13 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
     // ---- Open rooms ----
 
     static bool Unwritten(Room room) => room.File.open && room.File.state == RoomState.Waiting;
-    int Places(Room room) => Array.FindAll(room.SeatsOn(map), s => s).Length;
+    int Places(Room room) => Array.FindAll(room.SeatsOn(maps[room.Map]), s => s).Length;
 
     /// <summary>There is always one room to walk into for every scenario.</summary>
     void OpenLobbies()
     {
         foreach (var scenario in Enum.GetValues<Scenario>())
-            if (scenario != Scenario.Free && !rooms.Exists(r => Unwritten(r) && r.Scenario == scenario) && rooms.Count < limits.Rooms) Make(true, (int)Difficulty.Normal, (int)scenario, true);
+            if (scenario != Scenario.Free && !rooms.Exists(r => Unwritten(r) && r.Scenario == scenario) && rooms.Count < limits.Rooms) Make(true, (int)Difficulty.Normal, (int)scenario, MatchMaps.Newest, true);
     }
 
     LobbiesData ListLobbies()
@@ -615,7 +617,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
     /// <summary>A free country for a newcomer, in the team with fewer people.</summary>
     int Offer(Room room)
     {
-        var plan = map.PlanOf(room.Scenario);
+        var plan = maps[room.Map].PlanOf(room.Scenario);
         bool Taken(int c) => room.File.seats.Exists(s => s.country == c);
         int People(int c) => plan.Team[c] < 0 ? 0 : room.File.seats.FindAll(s => s.country >= 0 && plan.Team[s.country] == plan.Team[c]).Count;
         var free = new List<int>();
@@ -685,7 +687,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
         line.Lens = room.Look(seat.country, out string view);
         line.Send(Wire.Opened, new OpenedData
         {
-            room = room.File.id, country = seat.country, quick = room.File.quick, open = room.File.open, scenario = room.File.scenario, map = room.Map, seats = SeatsOf(room, line.Person), lines = room.LinesFor(line.Person), unread = unread,
+            room = room.File.id, country = seat.country, quick = room.File.quick, open = room.File.open, scenario = room.File.scenario, map = room.Map, level = (int)room.Match.Difficulty, seats = SeatsOf(room, line.Person), lines = room.LinesFor(line.Person), unread = unread,
             view = view, goesOn = wish.goesOn, wasAway = away != null, away = away
         });
     }

@@ -37,7 +37,7 @@ static class Findings
         int edition = all.Max(m => m.balance);
         var now = all.FindAll(m => m.balance == edition);
         text.AppendLine($"MAÇ RAPORU · denge sürümü {edition} · {now.Count} maç" + (all.Count > now.Count ? $" (eski dengeden {all.Count - now.Count} maç sayılmadı)" : "") + (broken > 0 ? $" · okunamayan {broken}" : ""));
-        foreach (var group in now.GroupBy(m => (m.scenario, m.source)).OrderBy(g => g.Key)) About(text, [.. group], names(MatchMaps.Newest));
+        foreach (var group in now.GroupBy(m => (m.scenario, m.source, world: m.map == MatchMaps.World)).OrderBy(g => g.Key)) About(text, [.. group], names(group.Key.world ? MatchMaps.World : MatchMaps.Newest));
         return text.ToString();
     }
 
@@ -48,7 +48,7 @@ static class Findings
     static void About(StringBuilder text, List<MatchReport> matches, string[] names)
     {
         var over = matches.FindAll(m => m.over);
-        text.AppendLine().AppendLine($"== {Name(Scenarios, matches[0].scenario)} · {Name(Sources, matches[0].source)}: {matches.Count} maç, biten {over.Count}" + (over.Count < Enough ? "  (az veri, oranlara güvenme)" : ""));
+        text.AppendLine().AppendLine($"== {Name(Scenarios, matches[0].scenario)} · {Name(Sources, matches[0].source)}{(matches[0].map == MatchMaps.World ? " · Dünya" : "")}: {matches.Count} maç, biten {over.Count}" + (over.Count < Enough ? "  (az veri, oranlara güvenme)" : ""));
         if (over.Count > 0) text.AppendLine($"Süre (ortanca): {Middle(over.ConvertAll(m => m.hours / 24.0)):0.0} oyun günü");
 
         text.AppendLine($"{"Ülke",-18}{"kazanma",9}{"insanla",14}{"botla",9}{"elenme",9}{"son şehir",11}");

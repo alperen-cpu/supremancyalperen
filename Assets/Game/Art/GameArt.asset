@@ -53,6 +53,9 @@ MonoBehaviour:
     scar: {fileID: 2800000, guid: 614a0697fce5d7f9e93228b09c183308, type: 3}
     shore: {fileID: 2800000, guid: 8b5dec0c9a96198b2bd88b08fc358474, type: 3}
     wave: {fileID: 2800000, guid: 23e085c1b8bdbf6abaab6cd03916b3c1, type: 3}
+    worldTerrain: {fileID: 2800000, guid: d229d8600b80480789427f28f40d43bf, type: 3}
+    worldCover: {fileID: 2800000, guid: 23a3b9a0bc1f442c87993eff0a021cae, type: 3}
+    worldShore: {fileID: 2800000, guid: 436986c534d7463aaf0b49e1ca938ef7, type: 3}
   live:
   - {fileID: 2800000, guid: b77efa6ba95c49d58ccffd2b733349ac, type: 3}
   - {fileID: 2800000, guid: 0904fda7a7134cb59ebd4b176531a29e, type: 3}

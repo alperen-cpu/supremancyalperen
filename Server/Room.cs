@@ -31,6 +31,8 @@ sealed class Spoken
 sealed class RoomFile
 {
     public int id, level, winner = -1, scenario;
+    /// <summary>Which of <see cref="MatchMaps"/>; files from before there was a choice do not say.</summary>
+    public int map = MatchMaps.Newest;
     public string code;
     /// <summary>Open rooms are for everybody and start by themselves.</summary>
     public bool quick, open;
@@ -50,8 +52,8 @@ sealed class Room(RoomFile file, Limits limits)
 
     public readonly RoomFile File = file;
     public Match Match { get; private set; }
-    /// <summary>Number of the map the match is played on; one that has not begun gets the newest.</summary>
-    public int Map { get; private set; } = MatchMaps.Newest;
+    /// <summary>Number of the map the match is or will be played on.</summary>
+    public int Map => File.map;
     /// <summary>The file no longer says what is true; the match has moved since it was saved.</summary>
     public bool Dirty = true, MatchDirty;
 
@@ -80,7 +82,7 @@ sealed class Room(RoomFile file, Limits limits)
     public void Begin(MatchMap map, int seed)
     {
         File.state = RoomState.Running;
-        Take(Match.New(map, c => File.seats.Exists(s => s.country == c), File.quick, (Difficulty)File.level, seed, Scenario));
+        Take(Match.New(map, c => File.seats.Exists(s => s.country == c), File.quick, (Difficulty)File.level, seed, Scenario), Map);
         foreach (var s in File.seats)
         {
             s.left = DateTime.UtcNow;
@@ -89,9 +91,9 @@ sealed class Room(RoomFile file, Limits limits)
         Dirty = MatchDirty = true;
     }
 
-    public void Take(Match match, int map = MatchMaps.Newest)
+    public void Take(Match match, int map)
     {
-        (Match, Map) = (match, map);
+        (Match, File.map) = (match, map);
         var w = match.World;
         witness = new Witness(w);
         w.ProvinceCaptured += (p, from, to) =>

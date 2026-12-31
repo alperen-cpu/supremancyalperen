@@ -9,6 +9,7 @@ namespace Game
     {
         [SerializeField] TextAsset mapJson, seaJson;
         [SerializeField, Tooltip("Süren maçların eski haritaları, ilkinden başlayarak")] TextAsset[] olderMaps, olderSeas;
+        [SerializeField, Tooltip("MatchMaps.World")] TextAsset worldJson, worldSeaJson;
         [SerializeField] Shader fillShader;
         [SerializeField] Shader lineShader;
         [SerializeField] Shader wireShader;
@@ -58,7 +59,7 @@ namespace Game
         /// <summary>Null until a match is on the map.</summary>
         public MapTrades Trades { get; private set; }
 
-        static readonly MapData[] maps = new MapData[MatchMaps.Newest];
+        static readonly MapData[] maps = new MapData[MatchMaps.Count];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Forget() => System.Array.Clear(maps, 0, maps.Length);
@@ -69,8 +70,9 @@ namespace Game
         public MapData Data => DataOf(Number);
         public MapData Newest => DataOf(MatchMaps.Newest);
 
-        public MapData DataOf(int number) => maps[number - 1] ??= MapData.Load(number == MatchMaps.Newest ? mapJson : olderMaps[number - 1]);
-        public LaneData[] LanesOf(int number) => JsonUtility.FromJson<SeaData>((number == MatchMaps.Newest ? seaJson : olderSeas[number - 1]).text).lanes;
+        public MapData DataOf(int number) => maps[number - 1] ??= MapData.Load(FileOf(number, mapJson, worldJson, olderMaps));
+        public LaneData[] LanesOf(int number) => JsonUtility.FromJson<SeaData>(FileOf(number, seaJson, worldSeaJson, olderSeas).text).lanes;
+        static TextAsset FileOf(int number, TextAsset newest, TextAsset world, TextAsset[] older) => number switch { MatchMaps.Newest => newest, MatchMaps.World => world, _ => older[number - 1] };
         public Rect Area { get; private set; }
 
         void Awake()
@@ -82,7 +84,7 @@ namespace Game
             cam.backgroundColor = sea;
             // The colour along the borders is gathered in the alpha of the picture, which an HDR one does not have.
             cam.allowHDR = false;
-            art.Terrain.Load();
+            art.Terrain.Load(Number == MatchMaps.World);
             BuildLand();
             borders = new MapBorders(Data, draw, wireShader, art.Terrain, colors);
             roads = new Roads(Data, draw, landMask);
@@ -90,7 +92,7 @@ namespace Game
             selectFill = draw.Add("Seçim", null, selectMaterial, MapDraw.OrderSelect);
             selectLine = draw.Add("Seçim çizgisi", null, draw.Line(new Color(1f, .92f, .6f), .015f, 2.2f), MapDraw.OrderSelect + 1);
             labels = new MapLabels(Data, upright, draw, art, CityLabelZoom, CapitalLabelZoom);
-            night = new Night(cam, art, Data, draw, transform, upright);
+            night = new Night(cam, art, Data, Number == MatchMaps.World, draw, transform, upright);
             armies = new MapArmies(Data, draw, art, upright, night, at => landMask.IsLand(MapTurn.Out(at)), moods);
             armies.Signs = labels.OwnSigns;
             armies.Tidied += () => labels.Cover(armies.Covered);

@@ -34,7 +34,7 @@ namespace Game.Rules
 
         public static Match New(MatchMap map, Func<int, bool> human, bool quick, Difficulty difficulty, int seed, Scenario scenario = Scenario.Free)
         {
-            var world = map.NewWorld(seed, scenario);
+            var world = map.NewWorld(seed, scenario, difficulty);
             world.Friends = true;
             return new Match(world, Bots.Among(world, world.Active ?? map.playable, human, difficulty, seed), quick, difficulty);
         }
@@ -42,8 +42,9 @@ namespace Game.Rules
         /// <summary>Null when the bytes are damaged or belong to another map or version.</summary>
         public static Match Load(MatchMap map, byte[] save, bool quick, Scenario scenario = Scenario.Free)
         {
-            var world = map.NewWorld(Any, scenario);
-            if (!Snapshot.Check(save, out _, out var difficulty) || !Snapshot.Fits(save, world)) return null;
+            if (!Snapshot.Check(save, out _, out var difficulty)) return null;
+            var world = map.NewWorld(Any, scenario, difficulty);
+            if (!Snapshot.Fits(save, world)) return null;
             world.Friends = true;
             var bots = Bots.Among(world, world.Active ?? map.playable, _ => false, difficulty, Any);
             Snapshot.Load(save, world, bots);

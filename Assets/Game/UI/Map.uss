@@ -145,10 +145,20 @@ Label { padding: 0; margin: 0; }
 .detail-flags { flex-direction: row; flex-shrink: 1; align-items: center; }
 .detail-flag { width: 44px; height: 33px; margin-right: 6px; }
 .detail-none { font-size: 20px; }
+.maps { flex-direction: row; margin-bottom: 10px; flex-shrink: 0; }
+.map-tile { width: 49%; height: 150px; margin: 0 1% 0 0; padding: 0; justify-content: flex-end; overflow: hidden; background-image: none; background-color: rgb(12, 24, 33); border-width: 3px; border-radius: 0; border-color: rgb(42, 52, 60); }
+.wide .map-tile { height: 118px; }
+.map-tile--on { border-color: rgb(227, 169, 47); }
+.map-tile-picture { position: absolute; left: 0; right: 0; top: 0; bottom: 0; opacity: 0.75; }
+.map-tile--on .map-tile-picture { opacity: 1; }
+.map-tile-texts { flex-direction: row; align-items: center; justify-content: space-between; padding: 4px 12px; background-color: rgba(10, 15, 19, 0.86); }
+.map-tile-name { font-size: 26px; -unity-font-definition: url("Fonts/Lato-Black.ttf"); color: rgb(236, 234, 222); }
+.map-tile--on .map-tile-name { color: rgb(238, 196, 104); }
+.map-tile-info { font-size: 19px; color: rgb(190, 192, 180); }
 .country-list { flex-direction: row; flex-wrap: wrap; }
 .wide .country-list { width: 640px; align-content: flex-start; }
 .country { flex-direction: row; align-items: center; width: 49%; height: 88px; margin: 0 1% 8px 0; padding: 0 12px; background-image: none; background-color: rgba(16, 23, 29, 0.96); border-width: 0; border-radius: 0; border-left-width: 5px; border-color: rgba(0, 0, 0, 0); }
-.wide .country { height: 112px; }
+.wide .country { height: 84px; }
 .country--on { background-color: rgb(227, 169, 47); }
 .country--on Label { color: rgb(21, 17, 10); }
 .country-flag { width: 72px; height: 54px; margin-right: 12px; }
@@ -233,7 +243,9 @@ Label { padding: 0; margin: 0; }
 .wide.tablet .menu-page--wide { width: 100%; }
 .wide.tablet .country-list { width: 49%; }
 .wide.tablet .detail { width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
-.tablet .detail-map { height: 250px; }
+.tablet .detail-map { height: 200px; }
+.tablet .map-tile { height: 104px; }
+.tablet .country { height: 70px; }
 .wide.tablet .detail-map { height: 400px; }
 .tablet .help-list { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 .tablet .help { width: 48%; }

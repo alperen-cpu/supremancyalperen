@@ -31,6 +31,7 @@ Shader "Game/MapLand"
                 float4 _Color; float4 _Stripe; float _StripeAmount; float _Known; float _Ref; float4 _Wave;
             CBUFFER_END
             // Renkler ekrandaki değerleriyle saklanır ve öyle karışır.
+            float4 _MapSquare;   // resimlerin haritada kapladığı yer: sol alt köşe, en ve boy
             TEXTURE2D(_Terrain); SAMPLER(sampler_Terrain);   // renk; saydamlıkta yamaçların gölgesi
             TEXTURE2D(_Cover); SAMPLER(sampler_Cover);       // orman, tarla, kum
             TEXTURE2D(_Grain); SAMPLER(sampler_Grain);       // pütür, sırt, ağaç, iri leke
@@ -58,13 +59,13 @@ Shader "Game/MapLand"
                 clip(waveEdge(i.w, _Wave) * _Wave.w);
             #endif
                 half near = i.view.x;
-                float2 s = (i.w + float2(33, 48)) / 78;
+                float2 s = (i.w - _MapSquare.xy) / _MapSquare.zw;
                 half4 grain = 0;
                 [branch] if (near > 0)
                 {
                     grain = SAMPLE_TEXTURE2D_LOD(_Grain, sampler_Grain, i.w * .25, i.view.z);
                     // Resmin iri kareleri yakında görünmesin.
-                    s += (half2(SAMPLE_TEXTURE2D_LOD(_Grain, sampler_Grain, i.w * .05, 0).r, SAMPLE_TEXTURE2D_LOD(_Grain, sampler_Grain, i.w * .05 + .37, 0).r) - .5) * (.075 / 78 * near);
+                    s += (half2(SAMPLE_TEXTURE2D_LOD(_Grain, sampler_Grain, i.w * .05, 0).r, SAMPLE_TEXTURE2D_LOD(_Grain, sampler_Grain, i.w * .05 + .37, 0).r) - .5) * (.075 / _MapSquare.zw * near);
                 }
                 half4 t = SAMPLE_TEXTURE2D(_Terrain, sampler_Terrain, s);
                 half3 z = t.rgb;

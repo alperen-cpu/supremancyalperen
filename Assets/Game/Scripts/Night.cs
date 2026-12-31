@@ -49,7 +49,7 @@ namespace Game
         float hour, strength;
         bool lit;
 
-        public Night(Camera cam, GameArt art, MapData data, MapDraw draw, Transform parent, Transform upright)
+        public Night(Camera cam, GameArt art, MapData data, bool world, MapDraw draw, Transform parent, Transform upright)
         {
             this.cam = cam;
             this.art = art;
@@ -57,10 +57,10 @@ namespace Game
             lampMaterial = art.LampMaterial();
             // After the wire of the same order, below every name and army.
             lampMaterial.renderQueue++;
-            lamps = draw.Add("Şehir ışıkları", CityLights.Build(data, false), lampMaterial, MapDraw.OrderWire, parent).GetComponent<MeshRenderer>();
+            lamps = draw.Add("Şehir ışıkları", CityLights.Build(data, world, false), lampMaterial, MapDraw.OrderWire, parent).GetComponent<MeshRenderer>();
             lamps.enabled = false;
             // From close up the towns are drawn with their own lights.
-            townLamps = draw.Add("Kent merkezleri", CityLights.Build(data, true), lampMaterial, MapDraw.OrderWire, parent).GetComponent<MeshRenderer>();
+            townLamps = draw.Add("Kent merkezleri", CityLights.Build(data, world, true), lampMaterial, MapDraw.OrderWire, parent).GetComponent<MeshRenderer>();
             townLamps.enabled = false;
             cities = System.Array.ConvertAll(data.provinces, p => new Vector2(p.x, p.y));
             lightMaterial = art.GlowMaterial(Warm());
@@ -286,10 +286,11 @@ namespace Game
     /// <summary>Where lights burn at night: thick around the cities, strung along the ways between them, thin over the land.</summary>
     static class CityLights
     {
-        const float RuralArea = 1500, RoadStep = .075f;
+        const float RuralArea = 1500, RoadStep = .075f, Settled = 1.7f, Lonely = .05f;
 
+        /// <param name="world">The map is <see cref="Rules.MatchMaps.World"/>.</param>
         /// <param name="towns">Only the lights in the towns, or only those outside.</param>
-        public static Mesh Build(MapData data, bool towns)
+        public static Mesh Build(MapData data, bool world, bool towns)
         {
             var dice = new System.Random(5);
             float Next(float a, float b) => a + (float)dice.NextDouble() * (b - a);
@@ -329,9 +330,11 @@ namespace Game
                         y0 = Mathf.Min(y0, ring.p[i + 1]);
                         y1 = Mathf.Max(y1, ring.p[i + 1]);
                     }
-                for (int i = (int)(p.area / RuralArea); i > 0; i--)
+                for (int i = (int)(p.area / (world ? 2 * RuralArea : RuralArea)); i > 0; i--)
                 {
                     float x = Next(x0, x1), y = Next(y0, y1);
+                    // The provinces of the world are so wide that people live around the city, not in the woods and on the ice behind it.
+                    if (world && Next(0, 1) > Lonely + Mathf.Exp(-((x - p.x) * (x - p.x) + (y - p.y) * (y - p.y)) / (Settled * Settled))) continue;
                     if (Inside(p, x, y)) Dot(x, y, Next(3.4f, 8), Next(.35f, .85f));
                 }
                 foreach (int m in p.neighbors)

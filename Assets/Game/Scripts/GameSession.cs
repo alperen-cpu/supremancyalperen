@@ -53,7 +53,8 @@ namespace Game
             maps = new MatchMaps(LoadMap);
             player = Mathf.Max(0, System.Array.FindIndex(map.Newest.countries, c => c.code == playerCode));
             if (LoadOnline()) return;
-            World = NewWorld();
+            if (GameMenu.Starting) map.Number = GameMenu.NextMap;
+            World = NewWorld(map.Number, GameMenu.Level);
             if (GameMenu.Starting) return;
             Slot = SaveFile.Slot;
             var save = SaveFile.Read(Slot);
@@ -63,7 +64,7 @@ namespace Game
             try
             {
                 map.Number = number;
-                World = NewWorld();
+                World = NewWorld(number, difficulty);
                 var brains = MakeBots(World, number, country, difficulty);
                 Snapshot.Load(save, World, brains);
                 bots = brains;
@@ -88,7 +89,8 @@ namespace Game
                 System.Array.ConvertAll(data.countries, c => c.Share),
                 Of(p => p.country), Of(p => p.resource), Of(p => p.capital), Of(p => p.x), Of(p => p.y), Of(p => p.neighbors),
                 System.Array.ConvertAll(map.LanesOf(number), l => MatchMap.Lane(l.a, l.b, l.p)),
-                System.Array.ConvertAll(data.countries, c => c.code), Of(p => p.name));
+                System.Array.ConvertAll(data.countries, c => c.code), Of(p => p.name),
+                System.Array.ConvertAll(data.countries, c => c.ShareAt(Difficulty.Easy)), System.Array.ConvertAll(data.countries, c => c.guard));
         }
 
         /// <summary>The match the server has just sent, if there is one.</summary>
@@ -98,7 +100,7 @@ namespace Game
             if (view == null) return false;
             try
             {
-                World = maps[Online.Match.map].Mirror(view, (Scenario)Online.Match.scenario);
+                World = maps[Online.Match.map].Mirror(view, (Scenario)Online.Match.scenario, (Difficulty)Online.Match.level);
                 map.Number = Online.Match.map;
             }
             catch (System.Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException)
@@ -177,8 +179,8 @@ namespace Game
         /// <summary>What a scenario changes, or null for a free match.</summary>
         public Plan PlanOf(Scenario scenario, int map = MatchMaps.Newest) => maps[map].PlanOf(scenario);
 
-        World NewWorld() => NewWorld(map.Number);
-        World NewWorld(int number) => maps[number].NewWorld(Random.Range(1, int.MaxValue / 2));
+        World NewWorld() => NewWorld(map.Number, Difficulty.Normal);
+        World NewWorld(int number, Difficulty difficulty) => maps[number].NewWorld(Random.Range(1, int.MaxValue / 2), Scenario.Free, difficulty);
         public MapData DataOf(int number) => map.DataOf(number);
 
         /// <summary>The player takes a country and computers take all the others.</summary>
@@ -206,7 +208,7 @@ namespace Game
         /// <summary>A match against computers is over, given up or lost: worth a <see cref="MatchReport"/>.</summary>
         public void Tell(World world, int country, Difficulty difficulty)
         {
-            for (int number = MatchMaps.Newest; number > 0; number--)
+            for (int number = MatchMaps.Count; number > 0; number--)
             {
                 if (maps[number].provinces.Length != world.ProvinceCount) continue;
                 MatchReports.Add(MatchReport.Of(world, maps[number], number, c => c == country, difficulty, ReportSource.Device, false, Application.version));
@@ -232,7 +234,7 @@ namespace Game
             Snapshot.Check(save, out country, out difficulty);
             int number = maps.Of(save);
             data = map.DataOf(number);
-            var world = NewWorld(number);
+            var world = NewWorld(number, difficulty);
             Snapshot.Load(save, world, MakeBots(world, number, country, difficulty));
             return world;
         }

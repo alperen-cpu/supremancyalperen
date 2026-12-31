@@ -169,6 +169,7 @@
                     <ui:Label text="ÜLKENİ SEÇ" class="page-title" />
                     <ui:VisualElement name="levels" class="levels" />
                 </ui:VisualElement>
+                <ui:VisualElement name="maps" class="maps" />
                 <ui:VisualElement class="choice">
                     <ui:VisualElement name="detail" class="detail">
                         <ui:VisualElement name="detailMap" class="detail-map" />

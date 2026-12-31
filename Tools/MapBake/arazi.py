@@ -1,10 +1,15 @@
 """Haritanın arazi resimleri (Assets/Game/Art/Arazi). Kaynak: Natural Earth "Natural Earth II with Shaded Relief" 1:50m (NE2_50M_SR), kamu malı.
 Kullanım: python3 arazi.py yer <NE2_50M_SR.zip> <ara klasör>          (Pillow ister: haritanın izdüşümüne çevirir)
           <numpy'li python> arazi.py boya <ara klasör> <çıktı klasörü>  (Blender'ın python'unda numpy var)
-Haritanın x -33..45, y -48..30 karesini kaplar; 1 birim = 100 km."""
+Haritanın x -33..45, y -48..30 karesini kaplar; 1 birim = 100 km. Sona "dunya" eklenirse bütün dünyayı (dunya.py, KARE) çizer ve
+yalnız ona ait iki resmi yazar: arazi-3.png, ortu-3.png."""
 import sys, os, math, json, zlib, struct
-X0, Y1, U, N = -33, 30, 78, 2048
-HERE = os.path.dirname(os.path.abspath(__file__))
+X0, Y1, U, N = -33, 30, 78, 2048   # sol, üst, en (birim), en (nokta)
+HERE = os.path.dirname(os.path.abspath(__file__)); H = N
+WORLD = sys.argv[-1] == 'dunya'
+if WORLD:
+    sys.argv.pop(); sys.path.insert(0, HERE); import dunya
+    X0, Y1, U, N = dunya.KARE[0], dunya.KARE[1]+dunya.KARE[3], dunya.KARE[2], 4096; H = N*dunya.KARE[3]//dunya.KARE[2]
 
 def yer(pack, tmp):
     import zipfile, shutil
@@ -18,18 +23,21 @@ def yer(pack, tmp):
     os.makedirs(tmp, exist_ok=True); tif = os.path.join(tmp, 'ne2.tif')
     with zipfile.ZipFile(pack) as z, z.open('NE2_50M_SR/NE2_50M_SR.tif') as a, open(tif, 'wb') as b: shutil.copyfileobj(a, b)
     ox, oy = (180-60)*30, 5*30
-    with Image.open(tif) as im: s = im.crop((ox, oy, (180+110)*30, 88*30)).convert('RGB')
+    with Image.open(tif) as im:
+        if WORLD:   # sağ uçta tarih değiştirme çizgisinin ötesi
+            inv = dunya.inv; ox = oy = 0; s = Image.new('RGB', (im.width+600, im.height)); s.paste(im.convert('RGB'), (0, 0)); s.paste(s.crop((0, 0, 600, im.height)), (im.width, 0))
+        else: s = im.crop((ox, oy, (180+110)*30, 88*30)).convert('RGB')
     os.remove(tif)
     def src(px, py):
         lo, la = inv(X0+px*U/N, Y1-py*U/N); return (lo+180)*30-ox, (90-la)*30-oy
     C = 32; M = []
-    for y in range(0, N, C):
+    for y in range(0, H, C):
         for x in range(0, N, C): M.append(((x, y, x+C, y+C), sum((src(*q) for q in ((x, y), (x, y+C), (x+C, y+C), (x+C, y))), ())))
-    s.transform((N, N), Image.MESH, M, Image.BICUBIC).save(os.path.join(tmp, 'yer.ppm'))
+    s.transform((N, H), Image.MESH, M, Image.BICUBIC).save(os.path.join(tmp, 'yer.ppm'))
     # Şehirlere yakınlık: tarlalar oralarda.
-    d = json.load(open(os.path.join(HERE, '../../Assets/Game/Map/europe.json'))); m = Image.new('L', (1024, 1024)); g = ImageDraw.Draw(m)
+    d = json.load(open(os.path.join(HERE, '../../Assets/Game/Map/europe-3.json' if WORLD else '../../Assets/Game/Map/europe.json'))); m = Image.new('L', (N//2, H//2)); k = N/2/U; g = ImageDraw.Draw(m)
     for p in d['provinces']:
-        x, y = (p['x']-X0)*1024/U, (Y1-p['y'])*1024/U; g.ellipse((x-13, y-13, x+13, y+13), fill=255)
+        x, y = (p['x']-X0)*k, (Y1-p['y'])*k; g.ellipse((x-13, y-13, x+13, y+13), fill=255)
     m.save(os.path.join(tmp, 'sehir.pgm'))
 
 def boya(tmp, out):
@@ -63,12 +71,17 @@ def boya(tmp, out):
 
     # 1) Uzaktan görünen arazi: renk, saydamlık kanalında dağların gölgesi
     t = pnm('yer.ppm'); L = lum(t); kab = L-blur(L, 11)
-    x, y = np.meshgrid(X0+(np.arange(N, dtype=np.float32)+.5)*U/N+100, Y1-(np.arange(N, dtype=np.float32)+.5)*U/N+100)
+    x, y = np.meshgrid(X0+(np.arange(N, dtype=np.float32)+.5)*U/N+100, Y1-(np.arange(H, dtype=np.float32)+.5)*U/N+100)
     gr = t[..., 1]-t[..., 0]; green = ss(-.045, .075, gr); sand = ss(-.02, -.085, gr)*ss(.6, .8, L); snow = ss(.02, 0, abs(t[..., 0]-t[..., 2]))*ss(.80, .9, L)
     e = lambda a: a[..., None]
     z = mix(mix(V(.425, .425, .255), V(.72, .60, .41), e(sand)), V(.20, .31, .15), e(green))
     wood = green*ss(.38, .62, f4(x*1.1, y*1.1)+green*.18)
     z = mix(z, V(.13, .215, .11), e(wood*.75)); z = mix(z, V(.86, .88, .9), e(snow*.8)); z = z*e(.93+.22*f4(x*2.6, y*2.6))
+    if WORLD:   # kaynakta Grönland'ın buzulu yok
+        cx, cy = dunya.proj(-41, 73); wx, wy = x-100, y-100; gx, gy = wx-cx+(f4(x*.8, y*.8)-.5)*2.2, wy-cy+(f4(x*.8+40, y*.8+40)-.5)*2.2
+        ice = ss(1, .72, np.hypot(gx/5.6, gy/5.2)); z = mix(z, V(.84, .87, .90)*e(.93+.14*f4(x*1.7, y*1.7)), e(ice*.95)); snow = np.maximum(snow, ice); wood = wood*(1-ice); sand = sand*(1-ice)
+        png('arazi-3.png', np.concatenate([z, e(.5+kab*2)], 2)); half = lambda a: (a[::2, ::2]+a[1::2, ::2]+a[::2, 1::2]+a[1::2, 1::2])/4
+        return png('ortu-3.png', np.stack([half(wood), blur(pnm('sehir.pgm')[..., 0], 5)*(1-half(snow)), half(sand)], 2))
     # Fas'ın ucu resmin batısından taşar ve orada son sütun uzar: kenara doğru pütür erir, leke olmaz.
     W = 24; k = ss(W, 0, np.arange(W, dtype=np.float32)); col = z[:, :W].mean(1); col = np.stack([np.convolve(np.pad(col[:, i], 40, 'edge'), np.ones(81)/81, 'valid') for i in range(3)], 1)
     z[:, :W] = mix(z[:, :W], col[:, None], k[None, :, None]); kab[:, :W] *= 1-k

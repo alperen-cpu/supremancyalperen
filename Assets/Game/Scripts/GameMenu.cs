@@ -18,6 +18,8 @@ namespace Game
         static bool straight, toSaves;
         /// <summary>A new match is about to begin, so the saved one is not wanted.</summary>
         public static bool Starting => next >= 0;
+        /// <summary>The map that match is played on; one of <see cref="MatchMaps"/>.</summary>
+        public static int NextMap { get; private set; } = MatchMaps.Newest;
         const int MainPage = 0, AccountPageIndex = 5;
         static readonly string[] Levels = { "Kolay", "Normal", "Zor" };
 
@@ -130,6 +132,15 @@ namespace Game
             Volume(root.Q<Slider>("effectSlider"), sound.Effects, v => sound.Effects = v);
             FillVisuals(root.Q("visuals"));
             MatchReports.Send();
+            var mapBox = root.Q("maps");
+            FillMaps(mapBox, map.DataOf, number =>
+            {
+                if (ground == number) return;
+                ground = number;
+                MarkMap(mapBox, ground);
+                FillCountries(root.Q("countryList"));
+            });
+            MarkMap(mapBox, ground);
             FillCountries(root.Q("countryList"));
             FillLevels(root.Q("levels"));
             root.Q<Button>("resultMap").clicked += Continue;
@@ -323,7 +334,7 @@ namespace Game
                 if (p.capital && p.country == session.Player) mapCamera.LookAt(new Vector2(p.x, p.y), 7);
         }
 
-        static Difficulty Level
+        public static Difficulty Level
         {
             get => (Difficulty)PlayerPrefs.GetInt("zorluk", (int)Difficulty.Normal);
             set => PlayerPrefs.SetInt("zorluk", (int)value);
@@ -341,6 +352,8 @@ namespace Game
                 {
                     Level = level;
                     foreach (var other in box.Children()) other.EnableInClassList("level--on", other == button);
+                    // Easy matches may start with another income.
+                    Choose(choice);
                 };
                 box.Add(button);
             }
@@ -398,15 +411,46 @@ namespace Game
             }
         }
 
+        /// <summary>The map the next match is played on.</summary>
+        int ground = MatchMaps.Newest;
+        MapData Ground => map.DataOf(ground);
+
+        /// <summary>Two pictures to choose from: Europe, or the whole world. <see cref="MarkMap"/> says which one is chosen.</summary>
+        internal static void FillMaps(VisualElement box, System.Func<int, MapData> dataOf, System.Action<int> choose)
+        {
+            foreach (var (number, title, middle, span) in new[] { (MatchMaps.Newest, "AVRUPA", new Vector2(3, -7), 44f), (MatchMaps.World, "DÜNYA", new Vector2(0, 9), 52f) })
+            {
+                var tile = new Button(() => choose(number)) { name = "map" + number };
+                tile.AddToClassList("map-tile");
+                var data = dataOf(number);
+                var picture = new OwnerMap(data).Look(middle, span);
+                picture.AddToClassList("map-tile-picture");
+                tile.Add(picture);
+                var texts = UiParts.Box(tile, "map-tile-texts");
+                UiParts.Text(texts, title, "map-tile-name");
+                UiParts.Text(texts, $"{System.Array.FindAll(data.countries, c => c.playable).Length} ülke · {data.provinces.Length} eyalet", "map-tile-info");
+                box.Add(tile);
+            }
+        }
+
+        internal static void MarkMap(VisualElement box, int number)
+        {
+            foreach (var tile in box.Children()) tile.EnableInClassList("map-tile--on", tile.name == "map" + number);
+        }
+
         void FillCountries(VisualElement list)
         {
-            var countries = map.Newest.countries;
+            list.Clear();
+            var countries = Ground.countries;
+            // Countries of the other map may not be on this one.
+            int first = choice >= 0 ? choice : session.Player;
+            if (first >= countries.Length || !countries[first].playable) first = System.Array.FindIndex(countries, c => c.playable);
             for (int i = 0; i < countries.Length; i++)
             {
                 if (!countries[i].playable) continue;
                 int country = i, provinces = 0;
                 string capital = "";
-                foreach (var p in map.Newest.provinces)
+                foreach (var p in Ground.provinces)
                 {
                     if (p.country != i) continue;
                     provinces++;
@@ -423,18 +467,19 @@ namespace Game
                     foreach (var other in list.Children()) other.EnableInClassList("country--on", other == tile);
                     Choose(country);
                 };
-                tile.EnableInClassList("country--on", i == session.Player);
+                tile.EnableInClassList("country--on", i == first);
                 list.Add(tile);
             }
-            countryMap = new CountryMap(map.Newest);
+            countryMap?.RemoveFromHierarchy();
+            countryMap = new CountryMap(Ground);
             root.Q("detailMap").Add(countryMap);
-            Choose(session.Player);
+            Choose(first);
         }
 
         void Choose(int country)
         {
             choice = country;
-            var data = map.Newest;
+            var data = Ground;
             countryMap.Show(country);
             UiParts.SetPicture(root.Q("detailFlag"), art.Flag(country));
             root.Q<Label>("detailName").text = data.countries[country].name;
@@ -463,7 +508,7 @@ namespace Game
             var resources = root.Q("detailResources");
             resources.Clear();
             UiParts.Picture(resources, art.Of(Rules.Resource.Money), "yield-icon");
-            UiParts.Text(resources, "+" + GameText.Number(Balance.CountryIncome(Rules.Resource.Money) * data.countries[country].Share), "yield-text");
+            UiParts.Text(resources, "+" + GameText.Number(Balance.CountryIncome(Rules.Resource.Money) * data.countries[country].ShareAt(Level)), "yield-text");
             for (int i = 0; i < kinds.Length; i++)
             {
                 if (kinds[i] == 0) continue;
@@ -586,7 +631,7 @@ namespace Game
             for (int i = 0; i < SaveFile.Slots; i++) if (SaveFile.Exists(i)) kept++;
             root.Q("match").EnableInClassList("match--none", !on);
             root.Q<Label>("resumeText").text = on ? "DEVAM ET" : "SAVAŞA BAŞLA";
-            root.Q<Label>("newInfo").text = SaveFile.Free() < 0 ? "Kayıt yeri dolu" : $"{System.Array.FindAll(map.Newest.countries, c => c.playable).Length} ülke";
+            root.Q<Label>("newInfo").text = SaveFile.Free() < 0 ? "Kayıt yeri dolu" : "Avrupa · Dünya";
             root.Q<Label>("savesInfo").text = kept == 0 ? "Boş" : $"{kept} / {SaveFile.Slots} dolu";
             var world = session.World;
             var generals = on ? world.GeneralsOf(player) : new List<General>();
@@ -641,7 +686,7 @@ namespace Game
             // The match on the screen stays in its own save.
             session.Save();
             session.Drop();
-            (next, nextSlot) = (country, slot);
+            (next, nextSlot, NextMap) = (country, slot, ground);
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
     }

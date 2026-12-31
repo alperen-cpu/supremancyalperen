@@ -9,3 +9,4 @@
 - `tarla.png`: 4 birimde döşenir
 - `iz.png`: savaşın yaktığı toprak
 - `deniz.png`: kıyıya uzaklık, `arazi.png` ile aynı kare; `dalga.png`: döşenen dalga. İkisini `Tools/MapBake/deniz.py` haritadan ve hesapla çizer, kaynakları yok.
+- `arazi-3.png`, `ortu-3.png`, `deniz-3.png`: aynı resimlerin bütün dünya için olanı (`dunya` seçeneği, Patterson izdüşümü, `Tools/MapBake/dunya.py`). Aynı kaynaktan, 2026-12-31'de indirildi. x -73..73, y -27..46; Grönland'ın buzulu kaynakta yoktur, hesapla çizildi.

@@ -406,8 +406,9 @@ namespace Game
             Name = name.Trim();
             Send(Wire.Hello, Me());
         }
-        public static void Create(bool quick, Difficulty level, Scenario scenario = Scenario.Free) =>
-            Asking = Send(Wire.Create, new CreateData { quick = quick, level = (int)level, scenario = (int)scenario });
+        /// <param name="map">Which of <see cref="MatchMaps"/>.</param>
+        public static void Create(bool quick, Difficulty level, Scenario scenario = Scenario.Free, int map = MatchMaps.Newest) =>
+            Asking = Send(Wire.Create, new CreateData { quick = quick, level = (int)level, scenario = (int)scenario, map = map });
         /// <summary>No more lines or name of somebody in the same room, or again.</summary>
         public static void Block(int person, bool on) => Send(Wire.Block, new BlockData { id = person, on = on });
         public static bool Report(int person, Reason reason) => Send(Wire.Report, new ReportData { id = person, reason = (int)reason });

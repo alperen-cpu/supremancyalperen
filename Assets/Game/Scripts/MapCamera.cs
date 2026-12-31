@@ -213,7 +213,8 @@ namespace Game
         }
 
         bool OverUI(Vector2 screen) => IsOverUI != null && IsOverUI(screen);
-        float ClampZoom(float value) => Mathf.Clamp(value, minZoom, maxZoom);
+        /// <summary>A wide map may be seen from further away.</summary>
+        float ClampZoom(float value) => Mathf.Clamp(value, minZoom, maxZoom * Mathf.Max(1, map.Area.width / 95));
 
         void ZoomAt(Vector2 screen, float zoom)
         {

@@ -11,13 +11,15 @@ namespace Game
     {
         static readonly (Sign sign, string text)[] Signs = { (Sign.Attack, "Saldır"), (Sign.Defend, "Savun"), (Sign.Help, "Yardım"), (Sign.Peace, "Barış") };
 
-        readonly MapData data;
+        MapData data;
         readonly GameArt art;
         readonly World world;
         readonly VisualElement tabs;
         readonly ScrollView list;
         readonly TextField input;
         string shown;
+        /// <summary>The map places and colours are taken from; a waiting room may be for another one than the last.</summary>
+        public MapData Data { set => data = value; }
 
         /// <summary>To whom: a country or one of the two of <see cref="Wire"/>.</summary>
         public int To { get; private set; } = Wire.Everybody;

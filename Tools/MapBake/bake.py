@@ -1,11 +1,13 @@
 """Natural Earth admin-1 verisinden oyun haritasını üretir.
-Kullanım: python3 bake.py <shp klasörü> <çıktı.json>"""
+Kullanım: python3 bake.py <shp klasörü> <çıktı.json> [dunya]   (dunya: bütün dünya, bkz. dunya.py)"""
 import sys, math, json, collections
 from shp import dbf, shp
 from provinces import C, MERGE, CENTROID, OIL, STEEL
+WORLD = sys.argv[3:] == ["dunya"]
 # Başlangıç gelirinin katı: konumu zor ülke daha çok kazanır (botlu maçlarla ölçüldü)
 INCOME = {"TUR": 1.6, "RUS": 1.225, "UKR": 0.795, "DEU": 0.853, "FRA": 0.94, "GBR": 0.975, "ITA": 0.82, "EGY": 1.55, "IRN": 1.475, "SAU": 1.855, "DZA": 1.035}
 src, out = sys.argv[1], sys.argv[2]
+if WORLD: from dunya import C, MERGE, OIL, STEEL, INCOME, EASY, GUARD, INLAND, proj as world, inv; CENTROID = set()
 R = math.radians
 # Lambert konformal konik; 1 birim = 100 km
 p1, p2, l0, f0 = R(36), R(62), R(22), R(50)
@@ -14,13 +16,14 @@ n = math.log(math.cos(p1)/math.cos(p2))/math.log(t(p2)/t(p1)); F = math.cos(p1)*
 def proj(lon, lat):
     r = 63.71*F/t(R(lat))**n; a = n*(R(lon)-l0)
     return r*math.sin(a), 63.71*r0-r*math.cos(a)
+if WORLD: proj = world
 def area(P): return sum(a[0]*b[1]-b[0]*a[1] for a, b in zip(P, P[1:]+P[:1]))/2
 
 provs = []; byc = {}
 for ci, c in enumerate(C):
     byc[c[0]] = []
     for k, (nm, lo, la, *seed) in enumerate(c[7]):
-        byc[c[0]].append(len(provs)); provs.append(dict(name=nm, country=ci, capital=k == 0, city=proj(lo, la), seed=proj(*(seed or (lo, la)))))
+        byc[c[0]].append(len(provs)); provs.append(dict(name=nm, country=ci, capital=k == 0, city=proj(lo, la), seed=proj(*(seed or (lo, la))), ll=seed or (lo, la)))
 NP = len(provs); back = {}
 base = src+"/ne_10m_admin_1_states_provinces"
 edge = {}; used = collections.Counter()
@@ -35,10 +38,15 @@ def cut(g):
     return out
 for rec, rings in zip(dbf(base+".dbf"), shp(base+".shp")):
     if not rings: continue
-    keep = []
+    keep = []; a3 = rec["adm0_a3"]
+    if WORLD:
+        if a3 == "ATA": continue
+        # Tarih değiştirme çizgisinin ötesi haritanın sağ ucuna gelir; Aleutların ucu ve kutbun ötesi atılır.
+        far = lambda g: sum(p[0] for p in g)/len(g) < -169.5
+        rings = [g if not far(g) else [(x+360, y) for x, y in g] for g in rings if not (a3 == "USA" and (far(g) or sum(p[0] for p in g)/len(g) > 0)) and max(p[1] for p in g) < 83.8]
     for g in rings:
         xs = [p[0] for p in g]; ys = [p[1] for p in g]
-        if (max(xs) < -12 and max(ys) < 45) or max(xs) < -26 or min(xs) > 80 or max(ys) < 4 or min(ys) > 71.3 or (min(ys) > 70 and min(xs) > 45): continue
+        if not WORLD and ((max(xs) < -12 and max(ys) < 45) or max(xs) < -26 or min(xs) > 80 or max(ys) < 4 or min(ys) > 71.3 or (min(ys) > 70 and min(xs) > 45)): continue
         keep.append(g)
     if not keep: continue
     big = max(keep, key=lambda g: abs(area(g)))
@@ -48,9 +56,13 @@ for rec, rings in zip(dbf(base+".dbf"), shp(base+".shp")):
         q = big[:-1]; w = [a[0]*b[1]-b[0]*a[1] for a, b in zip(q, q[1:]+q[:1])]; W = 3*sum(w)
         lo = sum((a[0]+b[0])*k for a, b, k in zip(q, q[1:]+q[:1], w))/W; la = sum((a[1]+b[1])*k for a, b, k in zip(q, q[1:]+q[:1], w))/W
     if a3 == "RUS" and 32 < lo < 36.7 and 44 < la < 46.3: a3 = "UKR"
-    ok = a3 in byc and not (a3 in ("ESP", "PRT") and la < 35.9) and not (a3 == "RUS" and lo > 60.5)
+    if WORLD and a3 == "FRA" and lo < -20: a3 = "GUY" if lo > -55 else "XX"
+    if WORLD and (a3 == "FRA" and lo > 20 or a3 == "USA" and lo < -154 and la < 25): a3 = "XX"
+    if a3 == "KAB": lo, la = 65, 44.5
+    ok = a3 in byc if WORLD else a3 in byc and not (a3 in ("ESP", "PRT") and la < 35.9) and not (a3 == "RUS" and lo > 60.5)
     if ok:
-        c = proj(lo, la); rid = min(byc[a3], key=lambda i: math.dist(provs[i]["seed"], c)); used[rid] += 1
+        c = proj(lo, la); near = (lambda i: math.hypot((provs[i]["ll"][0]-lo)*math.cos(R(la)), provs[i]["ll"][1]-la)) if WORLD else lambda i: math.dist(provs[i]["seed"], c)
+        rid = min(byc[a3], key=near); used[rid] += 1
     else:
         rid = -(2+back.setdefault(a3, len(back)))
     for g in keep:
@@ -76,7 +88,7 @@ for (a, b), r in bd.items():
 def key(a, b): return (min(a, b), max(a, b))
 node = {v for v, s in adj.items() if len(s) != 2 or len({pair[key(v, w)] for w in s}) != 1}
 P = {v: proj(*v) for v in adj}
-TOL = .035; kept = set(node); arcs = []
+TOL = .028 if WORLD else .035; kept = set(node); arcs = []
 def dp(ch):
     st = [(0, len(ch)-1)]; ks = {0, len(ch)-1}
     while st:
@@ -89,6 +101,18 @@ def dp(ch):
             if d > m: m, mi = d, q
         if m > TOL: ks.add(mi); st += [(i, mi), (mi, j)]
     return [ch[i] for i in sorted(ks)]
+def blunt(s):
+    """Dünyada dar koy ve fiyortlar yakından kördüğüm olur: sivri ve ufak köşeleri en küçüğünden başlayarak siler."""
+    s = list(s); least = 5 if s[0] == s[-1] else 2
+    while len(s) > least:
+        best = None
+        for i in range(1, len(s)-1):
+            (ax, ay), (bx, by), (cx, cy) = P[s[i-1]], P[s[i]], P[s[i+1]]; ux, uy, vx, vy = ax-bx, ay-by, cx-bx, cy-by
+            big = abs(ux*vy-uy*vx)/2; turn = abs(math.degrees(math.atan2(ux*vy-uy*vx, ux*vx+uy*vy)))
+            if (big < .0035 or turn < 48 and big < .12) and (best is None or big < best[0]): best = big, i
+        if not best: break
+        s.pop(best[1])
+    return s
 seen = set()
 def walk(a, b):
     ch = [a, b]; seen.add(key(a, b))
@@ -105,6 +129,7 @@ def add(ch):
             q = max(1, m//2); s = [ch[0], ch[q], ch[m], ch[0]]
     else: s = dp(ch)
     if bd.get((ch[0], ch[1])) != pr[0]: s = s[::-1]   # a bölgesi hep yolun sağında
+    if WORLD and SEA in pr: s = blunt(s)
     kept.update(s); arcs.append((pr, s))
 for v in node:
     for w in list(adj[v]):
@@ -183,12 +208,17 @@ def mesh(rs, minA):
         T += [x+len(V) for x in tr]; V += g
     got = sum(-cr(V[a], V[b], V[c])/2 for a, b, c in zip(T[::3], T[1::3], T[2::3]))
     return V, T, outer, holes, tot, got
+def real(tot, ring):
+    """Gerçek km²: düzlem kutuplara doğru büyütür."""
+    from dunya import BOY
+    y = sum(p[1] for p in ring)/len(ring); la = inv(0, y)[1]; tall = (proj(0, la+.5)[1]-proj(0, la-.5)[1])/BOY
+    return tot/BOY**2*111.2**2*math.cos(R(la))/tall
 fl = lambda pts: [round(c, 3) for p in pts for c in p]
 nb = collections.defaultdict(set); coast = set()
 for (a, b), _ in arcs:
     if b >= 0: nb[a].add(b); nb[b].add(a)
     if a >= 0 and b == SEA or b >= 0 and a == SEA: coast.add(max(a, b))
-MINA = .012; J = dict(countries=[], provinces=[], borders=[], backVerts=[], backTris=[]); worst = 0; dropped = set()
+MINA = .03 if WORLD else .012; J = dict(countries=[], provinces=[], borders=[], backVerts=[], backTris=[]); worst = 0; dropped = set()
 for i, p in enumerate(provs):
     rs = rings_of(i)
     if not rs: continue
@@ -198,15 +228,25 @@ for i, p in enumerate(provs):
         if area([P[v] for v in r]) < 0 and [P[v] for v in r] not in O: dropped.update(r)
     city = p["city"]
     if not any(inside(city, o) for o in O):
-        q = min(O[0], key=lambda q: math.dist(q, city)); cx = sum(v[0] for v in O[0])/len(O[0]); cy = sum(v[1] for v in O[0])/len(O[0])
+        ring = min((o for o in O if -area(o) > .3 or o is O[0]), key=lambda o: min(math.dist(q, city) for q in o)) if WORLD else O[0]
+        q = min(ring, key=lambda q: math.dist(q, city)); cx = sum(v[0] for v in ring)/len(ring); cy = sum(v[1] for v in ring)/len(ring)
         print("şehir dışarıda:", p["name"], round(math.dist(q, city)*100), "km")
         for k in range(1, 40):
             c2 = (q[0]+(cx-q[0])*k/40, q[1]+(cy-q[1])*k/40)
-            if inside(c2, O[0]) and min(math.dist(c2, w) for w in O[0]) > .08: city = c2; break
-    J["provinces"].append(dict(name=p["name"], country=p["country"], capital=p["capital"], coast=i in coast, resource=2 if p["name"] in OIL else 1 if p["name"] in STEEL else 3, x=round(city[0], 3), y=round(city[1], 3),
-        area=round(tot*10000), verts=fl(V), tris=T, rings=[dict(p=fl(o)) for o in O], neighbors=sorted(nb[i])))
+            if inside(c2, ring) and min(math.dist(c2, w) for w in ring) > .08: city = c2; break
+    J["provinces"].append(dict(name=p["name"], country=p["country"], capital=p["capital"], coast=i in coast and not (WORLD and p["name"] in INLAND), resource=2 if p["name"] in OIL else 1 if p["name"] in STEEL else 3, x=round(city[0], 3), y=round(city[1], 3),
+        area=round(real(tot, O[0]) if WORLD else tot*10000), verts=fl(V), tris=T, rings=[dict(p=fl(o)) for o in O], neighbors=sorted(nb[i])))
+sums = collections.defaultdict(lambda: [0, 0, 0])
+if WORLD:
+    for p in J["provinces"]:
+        v = max(p["rings"], key=lambda r: len(r["p"]))["p"]; q = list(zip(v[::2], v[1::2])); w = abs(area(q)); s = sums[p["country"]]
+        s[0] += w; s[1] += w*sum(a for a, _ in q)/len(q); s[2] += w*sum(b for _, b in q)/len(q)
 for c in C:
-    x, y = proj(c[4], c[5]); J["countries"].append(dict(code=c[0], name=c[1], label=c[1].replace('i','İ').replace('ı','I').upper(), color=c[2], playable=bool(c[3]), income=INCOME.get(c[0], 1), x=round(x, 3), y=round(y, 3), size=c[6]))
+    x, y = proj(c[4], c[5])
+    if WORLD and c[7]:
+        w, sx, sy = sums[C.index(c)]; c = c[:6]+(round(min(3, max(.2, .17*w**.5)), 2),)+c[7:]
+        if (c[4], c[5]) == (0, 0): x, y = sx/w, sy/w
+    J["countries"].append(dict(code=c[0], name=c[1], label=c[1].replace('i','İ').replace('ı','I').upper(), color=c[2], playable=bool(c[3]), income=INCOME.get(c[0], 1), x=round(x, 3), y=round(y, 3), size=c[6], **({} if not WORLD else dict(easy=EASY[c[0]]) if c[3] else dict(guard=GUARD[c[0]]) if c[0] in GUARD else {})))
 for r in list(nxt):
     if r <= -2:
         V, T, *_ = mesh(rings_of(r), .05); o = len(J["backVerts"])//2; J["backVerts"] += fl(V); J["backTris"] += [t+o for t in T]

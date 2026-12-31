@@ -12,17 +12,22 @@ namespace Game
         [SerializeField] Shader land, edge, tint, sea;
         [SerializeField] Texture2D terrain, cover, grain, fields, scar;
         [SerializeField, Tooltip("Tools/MapBake/deniz.py çıktısı")] Texture2D shore, wave;
+        [SerializeField, Tooltip("Bütün dünyanın resimleri; aynı araçlar \"dunya\" ile çizer")] Texture2D worldTerrain, worldCover, worldShore;
 
         [NonSerialized] Sprite scarSprite;
 
+        /// <summary>What the pictures cover: the lower left corner and the size, as in Tools/MapBake.</summary>
+        static readonly Vector4 Europe = new(-33, -48, 78, 78), World = new(-73, -27, 146, 73);
+
         /// <summary>All countries share the same pictures.</summary>
-        public void Load()
+        public void Load(bool world)
         {
-            Shader.SetGlobalTexture("_Terrain", terrain);
-            Shader.SetGlobalTexture("_Cover", cover);
+            Shader.SetGlobalTexture("_Terrain", world ? worldTerrain : terrain);
+            Shader.SetGlobalTexture("_Cover", world ? worldCover : cover);
             Shader.SetGlobalTexture("_Grain", grain);
             Shader.SetGlobalTexture("_Fields", fields);
-            Shader.SetGlobalTexture("_SeaShore", shore);
+            Shader.SetGlobalTexture("_SeaShore", world ? worldShore : shore);
+            Shader.SetGlobalVector("_MapSquare", world ? World : Europe);
             Shader.SetGlobalTexture("_SeaWave", wave);
         }
 

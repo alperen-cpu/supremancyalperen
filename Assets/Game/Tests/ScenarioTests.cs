@@ -10,7 +10,7 @@ namespace Game.Tests
     public class ScenarioTests
     {
         [Serializable] class Europe { public Country[] countries; public Province[] provinces; }
-        [Serializable] class Country { public string code; public bool playable; public double income; }
+        [Serializable] class Country { public string code; public bool playable; public double income, easy; public int guard; }
         [Serializable] class Province { public string name; public int country, resource; public bool capital; public float x, y; public int[] neighbors; }
         [Serializable] class Sea { public Lane[] lanes; }
         [Serializable] class Lane { public int a, b; public float[] p; }
@@ -28,7 +28,7 @@ namespace Game.Tests
             return new MatchMap(Array.ConvertAll(europe.countries, c => c.playable), Array.ConvertAll(europe.countries, c => c.income),
                 Of(p => p.country), Of(p => p.resource), Of(p => p.capital), Of(p => p.x), Of(p => p.y), Of(p => p.neighbors),
                 Array.ConvertAll(Read<Sea>($"sea{MatchMaps.Ending(number)}.json").lanes, l => MatchMap.Lane(l.a, l.b, l.p)),
-                Array.ConvertAll(europe.countries, c => c.code), Of(p => p.name));
+                Array.ConvertAll(europe.countries, c => c.code), Of(p => p.name), Array.ConvertAll(europe.countries, c => c.easy > 0 ? c.easy : c.income), Array.ConvertAll(europe.countries, c => c.guard));
         }
 
         /// <summary>Saves of the matches that run on an old map say this number. A change in its files would end them all.</summary>
@@ -48,12 +48,97 @@ namespace Game.Tests
         }
 
         [Test]
+        public void TheWorldKeepsTheNumbersOfTheCountries()
+        {
+            Load(MatchMaps.Newest, out var near);
+            var map = Load(MatchMaps.World, out var world);
+            for (int c = 0; c < near.countries.Length; c++) Assert.AreEqual(near.countries[c].code, world.countries[c].code);
+            Assert.AreEqual(14, Array.FindAll(map.playable, p => p).Length);
+            var names = new System.Collections.Generic.HashSet<string>();
+            foreach (var p in world.provinces) Assert.IsTrue(names.Add(p.name), p.name);
+            for (int c = 0; c < world.countries.Length; c++)
+            {
+                var own = Array.FindAll(world.provinces, p => p.country == c);
+                if (own.Length == 0) { Assert.IsFalse(map.playable[c]); continue; }
+                Assert.AreEqual(1, Array.FindAll(own, p => p.capital).Length, world.countries[c].code);
+                // Money comes from everywhere; steel, oil and people only from provinces of that kind.
+                if (map.playable[c]) for (int r = 1; r < Balance.ResourceCount; r++) Assert.IsTrue(Array.Exists(own, p => p.resource == r), world.countries[c].code + r);
+            }
+        }
+
+        [Test]
+        public void EasyMatchesStartWithTheirOwnIncome()
+        {
+            var map = Load(MatchMaps.World, out var world);
+            var easy = map.NewWorld(1, Scenario.Free, Difficulty.Easy);
+            for (int c = 0; c < world.countries.Length; c++)
+                if (map.playable[c]) Assert.AreEqual(Balance.CountryIncome(Resource.Money) * world.countries[c].easy, IncomeOf(easy, c), 1e-6);
+            // A save says how hard it is, not how much every province yields, and both fit the same map.
+            Assert.AreEqual(map.NewWorld(1).Fingerprint, easy.Fingerprint);
+            // Europe knows no difference.
+            World one = Map.NewWorld(1), other = Map.NewWorld(1, Scenario.Free, Difficulty.Easy);
+            for (int c = 0; c < Map.playable.Length; c++) Assert.AreEqual(IncomeOf(one, c), IncomeOf(other, c));
+        }
+
+        /// <summary>Two friends on the map of the world, as the server plays it and as one of them sees it.</summary>
+        [Test]
+        public void FriendsCanPlayOnTheWorld([Values] Difficulty level)
+        {
+            var map = Load(MatchMaps.World, out var world);
+            int one = Array.FindIndex(world.countries, c => c.code == "TUR"), two = Array.FindIndex(world.countries, c => c.code == "JPN");
+            var match = Match.New(map, c => c == one || c == two, false, level, 7);
+            var shown = map.Mirror(new Lens(match.World, one).Look(), Scenario.Free, level);
+            Assert.AreEqual(match.World.IncomeOf(one, Resource.Money), shown.IncomeOf(one, Resource.Money), 1e-6);
+            for (int i = 0; i < 2000; i++) match.Run();
+            // The server starts anew and goes on where it was, with the same incomes.
+            var again = Match.Load(map, match.Save(), false);
+            Assert.AreEqual(level, again.Difficulty);
+            for (int c = 0; c < world.countries.Length; c++) Assert.AreEqual(match.World.IncomeOf(c, Resource.Money), again.World.IncomeOf(c, Resource.Money), 1e-6);
+            for (int i = 0; i < 500; i++) { match.Run(); again.Run(); }
+            Assert.AreEqual(match.Save(), again.Save());
+        }
+
+        [Test]
+        public void SavesFindTheirMap()
+        {
+            var maps = new MatchMaps(number => Load(number, out _));
+            foreach (int number in new[] { MatchMaps.Newest, MatchMaps.World }) Assert.AreEqual(number, maps.Of(Match.New(maps[number], _ => false, true, Difficulty.Normal, 3).Save()));
+            foreach (Scenario s in Enum.GetValues(typeof(Scenario)))
+            {
+                Assert.AreEqual(s == Scenario.Free, MatchMaps.Offers(MatchMaps.World, s));
+                Assert.IsTrue(MatchMaps.Offers(MatchMaps.Newest, s));
+                if (s != Scenario.Free) Assert.AreEqual(MatchMaps.Newest, maps.Of(Match.New(maps.New, _ => false, true, Difficulty.Normal, 3, s).Save(), s));
+            }
+            foreach (int number in new[] { -1, 0, 1, 4 }) Assert.IsFalse(MatchMaps.Offers(number, Scenario.Free));
+        }
+
+        static double IncomeOf(World w, int country) => w.IncomeOf(country, Resource.Money) + w.UpkeepOf(country);
+
+        [Test]
+        public void EveryPartOfTheWorldCanBeReached()
+        {
+            var map = Load(MatchMaps.World, out _);
+            var met = new System.Collections.Generic.HashSet<int> { 0 };
+            var next = new System.Collections.Generic.Queue<int>(met);
+            while (next.Count > 0)
+            {
+                int p = next.Dequeue();
+                foreach (int n in map.provinces[p].neighbors) if (met.Add(n)) next.Enqueue(n);
+                foreach (var lane in map.lanes)
+                    if ((lane.a == p || lane.b == p) && met.Add(lane.a == p ? lane.b : lane.a)) next.Enqueue(lane.a == p ? lane.b : lane.a);
+            }
+            Assert.AreEqual(map.provinces.Length, met.Count);
+        }
+
+        [Test]
         public void MatchesGoOnOnTheirOwnMap()
         {
             var maps = new MatchMaps(n => Load(n, out _));
             foreach (var scenario in new[] { Scenario.Free, Scenario.Blocs })
-                for (int number = 1; number <= MatchMaps.Newest; number++)
+                for (int number = 1; number <= MatchMaps.Count; number++)
                 {
+                    // The scenarios are only told on the map of Europe.
+                    if (number == MatchMaps.World && scenario != Scenario.Free) continue;
                     var match = Match.New(maps[number], _ => false, true, Difficulty.Normal, 3, scenario);
                     Run(match, 30);
                     var save = match.Save();
