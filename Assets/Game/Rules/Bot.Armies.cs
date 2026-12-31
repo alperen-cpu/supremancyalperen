@@ -22,7 +22,7 @@ namespace Game.Rules
                 {
                     double more = (part == null ? a.CountOf((Unit)u) : part[u]) * Balance.HitPoints((Unit)u) * health;
                     if (more <= 0) continue;
-                    Put(world, a.Owner, u, more, u == (int)Unit.Tank ? 1 + World.TalentOf(a, GeneralKind.Celik) : 1);
+                    Put(world, a.Owner, u, more, (u == (int)Unit.Tank ? 1 + World.TalentOf(a, GeneralKind.Celik) : 1) * (1 + Balance.RankForce(a.Rank)));
                     sheltered += more * World.TalentOf(a, GeneralKind.Kaya);
                 }
                 return this;

@@ -128,4 +128,50 @@ namespace Game.Rules
             return Convert.ToBase64String(hash.ComputeHash(data));
         }
     }
+
+    /// <summary>
+    /// Brings the medals here and in the cloud in line. Nobody has to choose: of every medal the higher count stays on both sides,
+    /// so nothing is lost and nothing counted twice.
+    /// </summary>
+    public sealed class MedalSync
+    {
+        readonly ICloudFile file;
+        /// <summary>The file and the medals when they were last equal, since the game was started.</summary>
+        string mark, synced;
+
+        public MedalSync(ICloudFile file) => this.file = file;
+
+        /// <summary>Another account may follow.</summary>
+        public void Forget() => mark = synced = null;
+
+        /// <returns>True when the cloud knew more than this device.</returns>
+        public async Task<bool> Run(Medals mine)
+        {
+            bool learnt = false;
+            for (int round = 0; round < 3; round++)
+            {
+                string seen = await file.Look();
+                if (seen != null && seen == mark && mine.ToString() == synced) return learnt;
+                string cloud = seen == null ? "" : System.Text.Encoding.ASCII.GetString(await file.Load());
+                string before = mine.ToString();
+                mine.Join(Medals.Of(cloud));
+                string now = mine.ToString();
+                learnt |= now != before;
+                // A newer game may know more medals; those stay as they are.
+                var parts = cloud.Split(',');
+                string text = parts.Length > Medals.Count ? now + "," + string.Join(",", parts, Medals.Count, parts.Length - Medals.Count) : now;
+                if (seen != null && text == cloud || seen == null && mine.IsEmpty)
+                {
+                    (mark, synced) = (seen, now);
+                    return learnt;
+                }
+                string written = await file.Save(System.Text.Encoding.ASCII.GetBytes(text), seen);
+                // Null when another device wrote in between.
+                if (written == null) continue;
+                (mark, synced) = (written, now);
+                return learnt;
+            }
+            throw new InvalidOperationException("Buluttaki madalyalar sürekli değişiyor");
+        }
+    }
 }

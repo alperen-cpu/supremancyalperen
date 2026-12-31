@@ -53,6 +53,7 @@ namespace Game.Rules
                 if (!human(c)) bots.Add(new Bot(world, c, playable, Skill.Of(difficulty), own));
             }
             world.OfferMade += offer => bots.Find(b => b.Country == offer.to)?.Hear();
+            world.BidMade += bid => bots.Find(b => b.Country == bid.to)?.Hear(bid);
             world.ProvinceCaptured += (_, from, to) => { foreach (var b in bots) b.Note(from, to); };
             world.AirStruck += (flight, target, lost) => { foreach (var b in bots) b.Note(flight, target, lost); };
             world.WorksStruck += (flight, province, lost) => { foreach (var b in bots) b.Note(flight, province, lost); };

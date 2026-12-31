@@ -217,7 +217,7 @@ namespace Game.Rules
         /// <summary>A copy to reckon with, rested for some more hours if it rests now.</summary>
         Army Copy(Army a, double hours)
         {
-            var copy = new Army(-1, a.Owner, a.From) { Origin = a.Origin, since = Time, General = a.General?.Copy() };
+            var copy = new Army(-1, a.Owner, a.From) { Origin = a.Origin, since = Time, General = a.General?.Copy(), wins = a.wins };
             bool resting = hours > 0 && !a.OnRoad && a.Battle == null && owner[a.From] == a.Owner;
             for (int u = 0; u < Balance.UnitCount; u++)
             {

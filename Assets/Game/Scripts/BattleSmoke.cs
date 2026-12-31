@@ -66,6 +66,14 @@ namespace Game
             Object.Destroy(e.root.gameObject, 3);
         }
 
+        /// <summary>A fire that goes on until it is destroyed; its place and size are up to the caller.</summary>
+        public Transform Burn()
+        {
+            var root = Make().root;
+            root.name = "Yangın";
+            return root;
+        }
+
         /// <summary>The map has been turned.</summary>
         public void Turn(Spin spin)
         {

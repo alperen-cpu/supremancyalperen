@@ -54,7 +54,7 @@ namespace Game.Tests
         static Bots All(World w, Difficulty d, int seed) => new Bots(w, Playable, _ => false, d, seed);
 
         [Test]
-        public void NobodyStormsWithACrowd([Range(1, 4)] int seed)
+        public void NobodyStormsWithACrowd([Values(1, 3, 4, 5)] int seed) // 2. haritada büyük saldırı olmuyor
         {
             // 0. ülkenin her eyaletinde 40 fazladan tank var: hepsini bir şehre yığabilirdi.
             var w = New(seed, 40);

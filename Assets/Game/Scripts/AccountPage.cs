@@ -117,7 +117,7 @@ namespace Game
 
         void Guest()
         {
-            Text("Giriş yaparsan kayıtların buluta da yedeklenir. Telefonun değişse ya da oyun silinse bile kaldığın yerden sürdürürsün.");
+            Text("Giriş yaparsan kayıtların ve madalyaların buluta da yedeklenir. Telefonun değişse ya da oyun silinse bile kaldığın yerden sürdürürsün.");
             if (Account.Problem != null) Text(Account.Problem, "account-problem");
             if (!AppleSignIn.Available)
             {
@@ -134,7 +134,7 @@ namespace Game
 
         void SignedIn()
         {
-            Text(Account.Safe is { } at ? $"Kayıtların bulutta. Son yedek {at:HH:mm}." : "Hesabın açık.");
+            Text(Account.Safe is { } at ? $"Kayıtların ve madalyaların bulutta. Son yedek {at:HH:mm}." : "Hesabın açık.");
             if (Account.Problem != null) Text(Account.Problem, "account-problem");
             Text("Oyun birkaç dakikada bir ve menüye her dönüşünde kendiliğinden yedekler.", "account-note");
             var row = UiParts.Box(body, "account-row");

@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Game
 {
     /// <summary>
-    /// The player's account and the copies of their matches in the cloud. Guests have none: until someone signs in no save leaves the device. Summaries of matches are another matter, see <see cref="MatchReports"/>.
+    /// The player's account and the copies of their matches and medals in the cloud. Guests have none: until someone signs in no save leaves the device. Summaries of matches are another matter, see <see cref="MatchReports"/>.
     /// </summary>
     public static class Account
     {
@@ -42,7 +42,7 @@ namespace Game
         sealed class PlayerFile : ICloudFile
         {
             readonly string Key;
-            public PlayerFile(int slot) => Key = Numbered("mac", slot);
+            public PlayerFile(string key) => Key = key;
 
             public async Task<string> Look()
             {
@@ -75,6 +75,8 @@ namespace Game
         static readonly Notes[] notes = new Notes[SaveFile.Slots];
         static readonly PlayerFile[] files = new PlayerFile[SaveFile.Slots];
         static readonly CloudSync[] syncs = new CloudSync[SaveFile.Slots];
+        static PlayerFile medalFile;
+        static MedalSync medals;
         const int MostRounds = 3;
         static bool busy;
         /// <summary>Asked for while one was running, which may have looked before the other device wrote.</summary>
@@ -108,8 +110,9 @@ namespace Game
             Safe = null;
             Other = null;
             busy = again = false;
+            medals = new MedalSync(medalFile = new PlayerFile("madalya"));
             for (int i = 0; i < SaveFile.Slots; i++)
-                syncs[i] = new CloudSync(files[i] = new PlayerFile(i), notes[i] = new Notes(i), data => CanRead(data));
+                syncs[i] = new CloudSync(files[i] = new PlayerFile(Numbered("mac", i)), notes[i] = new Notes(i), data => CanRead(data));
         }
 
         /// <summary>Goes on with the account of the last time, if there was one.</summary>
@@ -201,6 +204,8 @@ namespace Game
                             break;
                     }
                 }
+                // Also while the player has to choose between two matches.
+                if (await medals.Run(MedalBox.Mine)) MedalBox.Keep(false);
                 Problem = problem;
                 if (problem == null && Other == null) Safe = DateTime.Now;
             }
@@ -256,7 +261,7 @@ namespace Game
             Forget();
         }
 
-        /// <summary>Removes the account and everything the cloud knows about the player. The match on this device stays.</summary>
+        /// <summary>Removes the account and everything the cloud knows about the player. The matches and medals on this device stay.</summary>
         public static async Task Delete()
         {
             if (Now != State.SignedIn || busy) return;
@@ -266,6 +271,7 @@ namespace Game
             try
             {
                 foreach (var file in files) await file.Delete();
+                await medalFile.Delete();
                 await AuthenticationService.Instance.DeleteAccountAsync();
                 Forget();
             }
@@ -284,6 +290,7 @@ namespace Game
         static void Forget()
         {
             foreach (var n in notes) n.Clear();
+            medals.Forget();
             PlayerPrefs.SetInt("hesap", 0);
             PlayerPrefs.Save();
             Now = State.Guest;

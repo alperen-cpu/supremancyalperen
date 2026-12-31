@@ -205,5 +205,85 @@ namespace Game.Tests
 
         [Test]
         public void NothingToKeepIsFine() => Assert.AreEqual(SyncOutcome.Same, new Device(new File()).Run());
+
+        // ---- Madalyalar ----
+
+        static Medals With(int trade, int air = 0)
+        {
+            var m = new Medals();
+            m.Add(Medal.Trade, trade);
+            m.Add(Medal.Air, air);
+            return m;
+        }
+
+        static (int, int) Seen(Medals m) => (m.DoneOf(Medal.Trade), m.DoneOf(Medal.Air));
+        static bool Run(MedalSync sync, Medals mine) => sync.Run(mine).GetAwaiter().GetResult();
+
+        [Test]
+        public void ANewPhoneGetsTheMedalsBack()
+        {
+            var file = new File();
+            Assert.IsFalse(Run(new MedalSync(file), new Medals()));
+            Assert.IsNull(file.Data, "Boş kutu buluta gitmesin");
+            Assert.IsFalse(Run(new MedalSync(file), With(12, 3)));
+            var fresh = new Medals();
+            Assert.IsTrue(Run(new MedalSync(file), fresh));
+            Assert.AreEqual((12, 3), Seen(fresh));
+        }
+
+        [Test]
+        public void TwoDevicesKeepTheBestOfBoth()
+        {
+            var file = new File();
+            Medals a = With(12, 3), b = With(5, 9);
+            MedalSync ofA = new MedalSync(file), ofB = new MedalSync(file);
+            Run(ofA, a);
+            Assert.IsTrue(Run(ofB, b));
+            Assert.IsTrue(Run(ofA, a));
+            Assert.AreEqual(((12, 9), (12, 9)), (Seen(a), Seen(b)));
+            // Nothing new: nobody writes, and nothing grows by itself.
+            string mark = file.Look().Result;
+            for (int i = 0; i < 3; i++) Assert.IsFalse(Run(ofA, a) || Run(ofB, b));
+            Assert.AreEqual(mark, file.Look().Result);
+            b.Add(Medal.Trade);
+            Run(ofB, b);
+            Run(ofA, a);
+            Assert.AreEqual((13, 9), Seen(a));
+        }
+
+        [Test]
+        public void MedalsSurviveABadConnection()
+        {
+            var file = new File();
+            var a = With(4);
+            var sync = new MedalSync(file);
+            file.LoseAnswer = true;
+            Assert.Throws<Exception>(() => Run(sync, a));
+            Run(sync, a);
+            Assert.AreEqual((4, 0), Seen(a));
+            // Another device writes in between.
+            a.Add(Medal.Trade);
+            file.BeforeSave = () => Run(new MedalSync(file), With(2, 7));
+            Assert.IsTrue(Run(sync, a));
+            Assert.AreEqual((5, 7), Seen(a));
+            Assert.AreEqual((5, 7), Seen(Medals.Of(System.Text.Encoding.ASCII.GetString(file.Data))));
+        }
+
+        [Test]
+        public void MedalsOfANewerGameAreLeftAlone()
+        {
+            var file = new File { Data = System.Text.Encoding.ASCII.GetBytes(With(3) + ",42,7") };
+            Run(new MedalSync(file), With(8));
+            Assert.AreEqual(With(8) + ",42,7", System.Text.Encoding.ASCII.GetString(file.Data));
+        }
+
+        [Test]
+        public void DamagedMedalsInTheCloudCostNothing()
+        {
+            var file = new File { Data = new byte[] { 200, 44, 0, 255 } };
+            var a = With(8);
+            Run(new MedalSync(file), a);
+            Assert.AreEqual((8, 0), Seen(a));
+        }
     }
 }

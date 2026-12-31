@@ -3,7 +3,7 @@ using System;
 namespace Game.Rules
 {
     /// <summary>Sent over the network and kept in files: never change the order.</summary>
-    public enum CommandKind { Build, Train, Research, Choose, Assign, Move, Sail, Strike, Transfer, War, Break, Propose, Answer, StandIn, GiveBack, Recall, Wreck, Incite, Project, Renew }
+    public enum CommandKind { Build, Train, Research, Choose, Assign, Move, Sail, Strike, Transfer, War, Break, Propose, Answer, StandIn, GiveBack, Recall, Wreck, Incite, Project, Renew, Trade, AnswerTrade, EndTrade }
 
     /// <summary>
     /// One order as plain numbers, so that it can travel to a server and be carried out at the same moment everywhere.
@@ -35,6 +35,9 @@ namespace Game.Rules
         public static Command Wreck(int country, int from, int province, int count) => Of(CommandKind.Wreck, country, from, province, count);
         public static Command Incite(int country, int province) => Of(CommandKind.Incite, country, province);
         public static Command Project(int country, int province) => Of(CommandKind.Project, country, province);
+        public static Command Trade(int country, int city) => Of(CommandKind.Trade, country, city);
+        public static Command AnswerTrade(int country, int from, bool accept) => Of(CommandKind.AnswerTrade, country, from, accept ? 1 : 0);
+        public static Command EndTrade(int country, int other) => Of(CommandKind.EndTrade, country, other);
         public static Command Renew(int country) => Of(CommandKind.Renew, country);
         public static Command Transfer(int country, int from, int to, int count) => Of(CommandKind.Transfer, country, from, to, count);
         /// <param name="force">Number of an army or fleet; for planes see <see cref="World.RecallOf"/>.</param>
@@ -91,6 +94,9 @@ namespace Game.Rules
                 case CommandKind.Wreck: return Wreck(c.country, c.a, c.b, c.c);
                 case CommandKind.Incite: return Incite(c.country, c.a);
                 case CommandKind.Project: return StartProject(c.country, c.a);
+                case CommandKind.Trade: return Trade(c.country, c.a);
+                case CommandKind.AnswerTrade: return AnswerTrade(c.country, c.a, c.b != 0);
+                case CommandKind.EndTrade: return EndTrade(c.country, c.a);
                 case CommandKind.Renew: return Renew(c.country);
                 case CommandKind.Transfer: return Transfer(c.country, c.a, c.b, c.c);
                 case CommandKind.Recall: return c.b == 0 ? Recall(c.country, ForceOf(c.a), out moved) : Recall(c.country, FlightOf(c.b));

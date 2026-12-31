@@ -130,6 +130,7 @@ namespace Game
                 seat.EnableInClassList("seat--gone", !here || fallen);
                 UiParts.Picture(seat, art.Flag(s.country), "seat-strip-flag");
                 UiParts.Text(seat, s.country == Me ? "Sen" : s.name, "seat-strip-name").enableRichText = false;
+                MedalText.Row(seat, art, s.medals, 1);
                 if (fallen) UiParts.Text(seat, "Elendi", "seat-strip-bot");
                 else if (s.standIn) UiParts.Text(seat, "Bot oynuyor", "seat-strip-bot");
                 if (here && !fallen) UiParts.Box(seat, "seat-dot");
@@ -389,7 +390,7 @@ namespace Game
             UiParts.Text(head, GameText.Duration(data.seconds), "away-time");
             var tiles = UiParts.Box(away, "away-tiles");
             var news = new List<NewsData>(data.news ?? Array.Empty<NewsData>());
-            int Rank(NewsData n) => (NewsKind)n.kind switch { NewsKind.Raid => 0, NewsKind.Lost => 1, NewsKind.Taken => 2, NewsKind.Blockade => 3, NewsKind.Wrecked => 4, NewsKind.Revolt => 4, NewsKind.Incited => 4, NewsKind.Project => 0, NewsKind.Razed => 1, NewsKind.Stopped => 3, NewsKind.Fled => 4, NewsKind.StandIn => 5, NewsKind.Rose => 5, NewsKind.Fell => 6, _ => 7 };
+            int Rank(NewsData n) => (NewsKind)n.kind switch { NewsKind.Raid => 0, NewsKind.Lost => 1, NewsKind.Taken => 2, NewsKind.Blockade => 3, NewsKind.Wrecked => 4, NewsKind.Revolt => 4, NewsKind.Incited => 4, NewsKind.Project => 0, NewsKind.Razed => 1, NewsKind.Stopped => 3, NewsKind.Freighter => 4, NewsKind.Fled => 4, NewsKind.StandIn => 5, NewsKind.Rose => 5, NewsKind.Fell => 6, _ => 7 };
             int downed = 0;
             foreach (var n in news) if ((NewsKind)n.kind == NewsKind.Downed) downed += n.what;
             news.RemoveAll(n => (NewsKind)n.kind == NewsKind.Downed);
@@ -449,6 +450,7 @@ namespace Game
                 NewsKind.StandIn => $"{NameOf(n.country)} uzun süredir yok, bot oynuyor",
                 NewsKind.Wrecked => $"{where} · tesis vuruldu, −%{n.what}",
                 NewsKind.Blockade => $"{where} limanı kapandı",
+                NewsKind.Freighter => $"{where} yolunda yük gemin vuruldu",
                 NewsKind.Revolt => $"{where} ayaklandı",
                 NewsKind.Incited => $"{where} kışkırtılıyor",
                 NewsKind.Rose => $"{NameOf(n.country)} geri döndü",
@@ -471,7 +473,7 @@ namespace Game
             var words = UiParts.Text(tile, text, "away-words");
             words.enableRichText = false;
             words.EnableInClassList("away-words--good", kind is NewsKind.Taken or NewsKind.Stopped && n != null || kind == NewsKind.Project && n.country == Me);
-            words.EnableInClassList("away-words--bad", kind is NewsKind.Raid or NewsKind.Lost or NewsKind.Wrecked or NewsKind.Blockade or NewsKind.Revolt or NewsKind.Incited or NewsKind.Razed || kind == NewsKind.Project && n.country != Me);
+            words.EnableInClassList("away-words--bad", kind is NewsKind.Raid or NewsKind.Lost or NewsKind.Wrecked or NewsKind.Blockade or NewsKind.Revolt or NewsKind.Incited or NewsKind.Razed or NewsKind.Freighter || kind == NewsKind.Project && n.country != Me);
             box.Add(tile);
         }
     }

@@ -69,8 +69,13 @@ namespace Game
         void OnShelled(Army guns, Army target)
         {
             if (!Sees(guns, target) || Staged(guns, target)) return;
-            Vector2 from = armies.Standing(guns), to = armies.Standing(target);
-            for (int i = 0; i < Mathf.Min(Salvo, guns.IsFleet ? 2 * guns.Size : guns.CountOf(Unit.Artillery)) && shells.Count < MostShells; i++)
+            Fire(armies.Standing(guns), armies.Standing(target), Mathf.Min(Salvo, guns.IsFleet ? 2 * guns.Size : guns.CountOf(Unit.Artillery)));
+        }
+
+        /// <param name="from">In the upright layer, like the other end.</param>
+        public void Fire(Vector2 from, Vector2 to, int count)
+        {
+            for (int i = 0; i < count && shells.Count < MostShells; i++)
             {
                 var root = new GameObject("Mermi").transform;
                 root.SetParent(parent, false);

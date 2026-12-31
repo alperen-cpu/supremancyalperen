@@ -82,7 +82,7 @@ namespace Game.Rules
     public static class Snapshot
     {
         /// <summary>Raise it whenever something is added to the file, and either read older files with <see cref="Archive.Version"/> or raise Oldest too.</summary>
-        internal const int Version = 14;
+        internal const int Version = 16;
         const int Oldest = 1;
         const int Magic = 0x33575753, HeaderSize = 5 * 4;
 

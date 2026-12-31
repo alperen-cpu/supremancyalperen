@@ -102,6 +102,12 @@ sealed class Room(RoomFile file, Limits limits)
         w.ResearchFinished += (c, t) => Tell(c, NewsKind.Researched, -1, c, (int)t);
         w.WorksStruck += (f, p, _) => { if (f.Count > 0) Tell(w.OwnerOf(p), NewsKind.Wrecked, p, f.Owner, (int)Math.Round(w.DamageOf(p) * 100)); };
         w.BlockadeChanged += (p, by) => { if (by >= 0) Tell(w.OwnerOf(p), NewsKind.Blockade, p, by); };
+        w.TradeChanged += (t, by) =>
+        {
+            if (by < 0) return;
+            Tell(t.A, NewsKind.Freighter, t.From, by);
+            Tell(t.B, NewsKind.Freighter, t.To, by);
+        };
         w.RevoltStarted += p => Tell(w.OwnerOf(p), NewsKind.Revolt, p, -1);
         w.Incited += (p, by) => Tell(w.OwnerOf(p), NewsKind.Incited, p, by);
         // Armies that came for somebody who was away, and what the planes left of them.

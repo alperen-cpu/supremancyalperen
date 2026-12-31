@@ -19,6 +19,8 @@ namespace Game.Rules
         /// <summary>Its last line in the chronicle, or -1.</summary>
         internal int track = -1;
         internal bool alive = true, retiring, boards;
+        /// <summary>Battles won, watered down by fresh troops.</summary>
+        internal double wins;
 
         internal Army(int id, int owner, int province)
         {
@@ -40,6 +42,10 @@ namespace Game.Rules
         public General General { get; internal set; }
         /// <summary>Provinces still to visit after <see cref="To"/>.</summary>
         public IReadOnlyList<int> Path => path;
+        /// <summary>Battles won, as far as they still count.</summary>
+        public int Wins => (int)Math.Floor(wins + .5);
+        /// <summary>From 0; see <see cref="Balance.WinsFor"/>.</summary>
+        public int Rank => Balance.ArmyRank(Wins);
         public bool OnRoad => From != To;
         public bool Alive => alive;
         public bool IsFleet => course != null;
@@ -62,6 +68,8 @@ namespace Game.Rules
     {
         internal readonly List<Army> armies = new List<Army>();
         internal bool over;
+        /// <summary>Countries that lost an army in it.</summary>
+        internal readonly List<int> fallen = new List<int>();
         /// <summary>Its place in the chronicle, or -1.</summary>
         internal int clash = -1;
         /// <summary>For <see cref="Lens"/>; 0 until somebody has seen it.</summary>
@@ -342,6 +350,7 @@ namespace Game.Rules
                 if (other == a || other.Owner != a.Owner || other.OnRoad || other.From != a.From || other.Battle != null) continue;
                 Rest(a);
                 Rest(other);
+                other.wins = Mixed(other.wins, other.Size, a.wins, a.Size);
                 for (int u = 0; u < Balance.UnitCount; u++)
                 {
                     other.count[u] += a.count[u];
@@ -522,7 +531,7 @@ namespace Game.Rules
                     if (IsAttacking(friend) == attacking && !AtWar(friend.Owner, from.Owner)) side += friend.Size;
                 double massed = Balance.Massed(side), tanks = 1 + TalentOf(from, GeneralKind.Celik), guns = 1 + TalentOf(from, GeneralKind.Barut);
                 var force = new double[damage.Length];
-                for (int s = 0; s < force.Length; s++) force[s] = from.count[s] * Force(from.Owner, (Unit)s) * (s == (int)Unit.Tank ? tanks : s == (int)Unit.Artillery ? guns : 1);
+                for (int s = 0; s < force.Length; s++) force[s] = from.count[s] * Force(from.Owner, (Unit)s) * (s == (int)Unit.Tank ? tanks : s == (int)Unit.Artillery ? guns : 1) * Drill(from);
                 for (int u = 0; u < damage.Length; u++)
                 {
                     if (target.hp[u] <= 0) continue;
@@ -572,7 +581,11 @@ namespace Game.Rules
         {
             if (battle.over) return;
             var free = battle.armies.FindAll(a => !HasFoe(a, battle));
-            foreach (var a in free) Leave(a);
+            foreach (var a in free)
+            {
+                Leave(a);
+                Honour(a, battle);
+            }
             if (battle.armies.Count == 0)
             {
                 battle.over = true;
@@ -628,7 +641,7 @@ namespace Game.Rules
         Army Split(Army from, int[] send)
         {
             Rest(from);
-            var part = new Army(nextArmy++, from.Owner, from.From) { Origin = from.Origin, since = Time };
+            var part = new Army(nextArmy++, from.Owner, from.From) { Origin = from.Origin, since = Time, wins = from.wins };
             for (int u = 0; u < send.Length; u++)
             {
                 if (send[u] == 0) continue;
@@ -658,6 +671,7 @@ namespace Game.Rules
                 armies.Add(army);
             }
             Rest(army);
+            army.wins = Mixed(army.wins, army.Size, 0, amount);
             army.count[(int)u] += amount;
             army.hp[(int)u] += amount * Balance.HitPoints(u);
             return army;
@@ -665,6 +679,7 @@ namespace Game.Rules
 
         void Destroy(Army a)
         {
+            a.Battle?.fallen.Add(a.Owner);
             Remove(a);
             LoseGeneral(a);
             ArmyDestroyed?.Invoke(a);

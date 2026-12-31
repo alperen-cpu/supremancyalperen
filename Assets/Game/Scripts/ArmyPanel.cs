@@ -22,6 +22,9 @@ namespace Game
         readonly GameArt art;
         readonly VisualElement card, flag, health, foes, foeFlag, road;
         readonly Label hint, title, status, healthText, foeRound, roadTime, roadClock;
+        readonly VisualElement rank, badge;
+        readonly Label rankName, rankForce, rankNext;
+        readonly VisualElement[] wins = new VisualElement[Balance.WinsFor(Balance.MostArmyRank)];
         readonly Button province, recall;
         readonly Label recallText;
         readonly Tile[] tiles = new Tile[Balance.UnitCount];
@@ -66,6 +69,16 @@ namespace Game
                 Step(tile.buttons, "−", i, -1);
                 Step(tile.buttons, "+", i, 1);
             }
+
+            rank = UiParts.Box(row, "army-rank");
+            badge = UiParts.Box(rank, "army-badge");
+            var about = UiParts.Box(rank, "army-rank-side");
+            var head = UiParts.Box(about, "army-rank-head");
+            rankName = UiParts.Text(head, "", "army-rank-name");
+            rankForce = UiParts.Text(head, "", "army-rank-force");
+            var bar = UiParts.Box(about, "army-wins");
+            for (int i = 0; i < wins.Length; i++) wins[i] = UiParts.Box(bar, "army-win");
+            rankNext = UiParts.Text(about, "", "army-rank-next");
 
             foes = root.Q("armyFoes");
             UiParts.Picture(foes, art.Of(Icon.War), "order-icon");
@@ -140,6 +153,17 @@ namespace Game
                 UiParts.Show(tiles[i].box, have > 0);
                 UiParts.Show(tiles[i].buttons, canSplit);
                 tiles[i].count.text = send[i] < have ? $"{send[i]} / {have}" : have.ToString();
+            }
+
+            UiParts.Show(rank, !Army.IsFleet);
+            if (!Army.IsFleet)
+            {
+                UiParts.Show(badge, Army.Rank > 0);
+                if (Army.Rank > 0) UiParts.SetPicture(badge, art.Badge(Army.Rank));
+                rankName.text = RankText.Name(Army.Rank);
+                rankForce.text = Army.Rank > 0 ? RankText.Force(Army.Rank) : "";
+                rankNext.text = RankText.Next(Army);
+                for (int i = 0; i < wins.Length; i++) wins[i].EnableInClassList("army-win--on", i < Army.Wins);
             }
 
             UiParts.Show(foes, fighting);

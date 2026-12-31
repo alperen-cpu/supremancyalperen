@@ -203,9 +203,12 @@ namespace Game.Rules
             if (f.Count > 0)
             {
                 Rest(target);
+                int size = target.Size;
                 Hit(target, BombsOn(f.Owner, target, f.Count));
+                if (target.IsFleet) Score(f.Owner, false, size - target.Size);
             }
             downed[f.Owner] += sent - f.Count;
+            Score(target.Owner, true, sent - f.Count);
             AirStruck?.Invoke(f, target, sent - f.Count);
             if (target.Size > 0) return;
             var battle = target.Battle;
@@ -226,6 +229,7 @@ namespace Game.Rules
             planes[p] = Math.Min(guards, (int)Math.Ceiling(planeHp[p] / size - 1e-9));
             (f.Met, f.Downed, f.LostToPlanes) = (guards, guards - planes[p], before - f.Count);
             downed[owner[p]] += f.Downed;
+            Score(f.Owner, true, f.Downed);
             ProvinceChanged?.Invoke(p);
         }
 

@@ -94,6 +94,7 @@ namespace Game.Rules
                 SyncGuard(s);
                 SyncProjects(s);
             }
+            if (s.Version >= 15) SyncTrade(s);
             SyncTally(s);
             foreach (var a in Forces) SyncLeft(s, a);
             if (s.Loading && s.Version < 2) Schedule(new Scheduled { at = (Math.Floor(Time / Hour) + 1) * Hour, job = Job.Barrage });
@@ -140,6 +141,7 @@ namespace Game.Rules
             a.retiring = s.Flag(a.retiring);
             a.boards = s.Flag(a.boards);
             if (s.Version >= 6) a.track = s.Int(a.track);
+            if (s.Version >= 16) a.wins = s.Number(a.wins);
             return a;
         }
 
@@ -152,6 +154,7 @@ namespace Game.Rules
             b.NextRound = s.Number(b.NextRound);
             s.List(b.armies, a => Place(s, armies, a));
             if (s.Version >= 6) b.clash = s.Int(b.clash);
+            if (s.Version >= 16) s.List(b.fallen, s.Int);
             if (s.Loading) foreach (var a in b.armies) a.Battle = b;
             return b;
         }

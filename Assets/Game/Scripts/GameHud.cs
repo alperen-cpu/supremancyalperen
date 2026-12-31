@@ -53,6 +53,7 @@ namespace Game
         GeneralChoice choice;
         GeneralBanner banner;
         RevoltBanner risen;
+        RankBand ranks;
         /// <summary>Own cities the player has been told about.</summary>
         readonly HashSet<int> restless = new();
         FirstMatch guide;
@@ -61,6 +62,7 @@ namespace Game
         ResearchBanner researchBanner;
         /// <summary>Only in a match with friends.</summary>
         FriendHud friends;
+        TradeHud trades;
         Compass compass;
         VisualElement[] sheets;
         Rect safeArea;
@@ -113,7 +115,7 @@ namespace Game
             rankingTime = root.Q<Label>("rankingTime");
             Bind("rankingClose", ToggleRanking);
             UiParts.Show(ranking, false);
-            offers = new OfferPanel(root.Q("offers"), session, art);
+            offers = new OfferPanel(root.Q("offers"), session, art, Told);
             resources = new ResourceBar(root, session, art, ToggleBudget);
             budget = root.Q("budget");
             Bind("budgetClose", ToggleBudget);
@@ -137,9 +139,11 @@ namespace Game
                 var at = map.Data.provinces[p];
                 mapCamera.LookAt(new Vector2(at.x, at.y), 3);
             });
+            trades = new TradeHud(root, card, logBox, session, map, mapCamera.GetComponent<Camera>(), art, sound, Alarm, Told);
             rockets = new RocketAlarm(root, session, map, mapCamera.GetComponent<Camera>(), art);
             banner = new GeneralBanner(root, map, art);
             risen = new RevoltBanner(root, art);
+            ranks = new RankBand(root, art);
             choice = new GeneralChoice(root, session, art, sound);
             compass = new Compass(() => { sound.PlayPanel(); mapCamera.North(); });
             var offerBox = root.Q("offers");
@@ -190,6 +194,7 @@ namespace Game
             session.World.OfferMade += OnOffer;
             session.World.OfferAnswered += OnAnswer;
             session.World.OffersChanged += OnOffers;
+            session.World.BidsChanged += OnOffers;
             session.World.CountryFell += OnFell;
             session.World.AirStruck += OnStrike;
             session.World.WorksStruck += OnWrecked;
@@ -204,6 +209,7 @@ namespace Game
             session.World.RevoltEnded += OnRevoltOver;
             session.World.CountryRose += OnRose;
             session.World.GeneralPromoted += OnPromoted;
+            session.World.ArmyPromoted += OnRanked;
             session.World.GeneralWounded += OnWounded;
             session.World.ResearchFinished += OnResearched;
             map.Conquests.Counted += OnCounted;
@@ -329,6 +335,8 @@ namespace Game
             session.World.OfferMade -= OnOffer;
             session.World.OfferAnswered -= OnAnswer;
             session.World.OffersChanged -= OnOffers;
+            session.World.BidsChanged -= OnOffers;
+            trades.Dispose();
             session.World.CountryFell -= OnFell;
             session.World.AirStruck -= OnStrike;
             session.World.WorksStruck -= OnWrecked;
@@ -343,6 +351,7 @@ namespace Game
             session.World.RevoltEnded -= OnRevoltOver;
             session.World.CountryRose -= OnRose;
             session.World.GeneralPromoted -= OnPromoted;
+            session.World.ArmyPromoted -= OnRanked;
             session.World.GeneralWounded -= OnWounded;
             session.World.ResearchFinished -= OnResearched;
             session.World.WaveCame -= OnWave;
@@ -411,7 +420,10 @@ namespace Game
             compass.Show(mapCamera.Turned);
             root.EnableInClassList("turned", mapCamera.Turned != 0);
             plates.Tick(mapCamera.Zoom);
+            trades.Tick(mapCamera.Zoom);
             rockets.Tick(mapCamera.Zoom, session.Playing && session.World.Winner < 0);
+            // It waits while a medal or the menu lies over the map.
+            ranks.Tick(session.Playing && session.World.Winner < 0 && (!session.Paused || session.WithFriends));
             friends?.Tick();
             if (plan.Active && (!session.Playing || !plan.TickPlan(mapCamera.Zoom))) ClosePlan();
             if (!drag.Active) return;
@@ -447,6 +459,15 @@ namespace Game
             risen.Tick();
             guide.Tick();
         }
+
+        void OnRanked(Army a)
+        {
+            if (a.Owner != session.Player) return;
+            ranks.Tell(Name(map.Data.provinces, a), a);
+            sound.PlayStar();
+        }
+
+        static string Name(ProvinceData[] provinces, Army a) => provinces[a.OnRoad ? a.To : a.From].name;
 
         void OnPromoted(General g)
         {
@@ -617,6 +638,8 @@ namespace Game
             sound.PlayError();
             if (result == CommandResult.AllianceFull) Warn(Icon.Alliance, -1, $"Bir ittifakta en çok {Balance.PactSize} ülke olur");
             else if (result == CommandResult.OathInTheWay) Warn(Icon.Peace, -1, $"İttifakı bozdun, {GameText.Duration(session.World.OathLeft(session.Player))} savaş açamazsın");
+            else if (result == CommandResult.TradeFull) Warn(Icon.Money, -1, "Yolların dolu, önce birini bitir");
+            else if (result is CommandResult.PartnerFull or CommandResult.NoPath) Warn(Icon.Money, -1, "Ticaret yolu açılamadı");
             else if (result == CommandResult.WarInTheWay) Warn(Icon.War, -1, "Müttefiklerden biriyle savaş var");
             else if (result == CommandResult.NoConnection) Warn(Icon.War, -1, "Bağlantı yok");
         }
@@ -1254,6 +1277,7 @@ namespace Game
             bool mine = selected >= 0 && Owner == session.Player;
             card.EnableInClassList("card--open", selected >= 0 && !mine);
             city.Select(mine ? selected : -1);
+            trades.Select(mine ? -1 : selected);
             nextRefresh = 0;
             if (selected < 0 || mine) return;
 
@@ -1280,6 +1304,7 @@ namespace Game
             if (selected < 0) return;
             var w = session.World;
             incite.Show(selected);
+            trades.Fill();
             for (int i = 0; i < yields.Length; i++)
             {
                 double amount = w.YieldOf(selected, (Rules.Resource)i);

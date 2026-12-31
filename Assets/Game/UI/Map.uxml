@@ -106,6 +106,7 @@
                                 <ui:Label name="accountInfo" class="home-info" picking-mode="Ignore" />
                             </ui:VisualElement>
                         </ui:Button>
+                        <ui:Button name="medalButton" class="metal home-round" />
                         <ui:Button name="helpButton" text="?" class="metal home-round" />
                         <ui:Button name="settingsButton" class="metal home-round" />
                     </ui:VisualElement>

@@ -30,7 +30,7 @@ namespace Game.Tests
                 Assert.IsNotNull(b, at + "görünen ordu gelmemiş");
                 seen.Add(a.Id);
                 Assert.IsTrue(shown.Sees(me, b));
-                Assert.AreEqual((a.Owner, a.From, a.To, a.Target, a.Size, a.IsFleet, a.UnderWay, a.Battle != null, a.General?.Kind), (b.Owner, b.From, b.To, b.Target, b.Size, b.IsFleet, b.UnderWay, b.Battle != null, b.General?.Kind), at + "ordu");
+                Assert.AreEqual((a.Owner, a.From, a.To, a.Target, a.Size, a.IsFleet, a.UnderWay, a.Battle != null, a.General?.Kind, a.Wins), (b.Owner, b.From, b.To, b.Target, b.Size, b.IsFleet, b.UnderWay, b.Battle != null, b.General?.Kind, b.Wins), at + "ordu");
                 Same(real.HealthOf(a), shown.HealthOf(b), at + "sağlık");
                 Same(real.ProgressOf(a), shown.ProgressOf(b), at + "yol");
                 // Seen only because it fights somebody known: what its country has researched, such as quick boarding, stays secret.

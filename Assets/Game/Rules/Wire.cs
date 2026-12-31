@@ -34,7 +34,7 @@ namespace Game.Rules
     public enum Trouble { Version, NoRoom, Started, Taken, Full, TooMany, NotReady, NoSave, Crowded, BadName, Account, Waiting, Twice, Banned, Quiet }
     /// <summary>What somebody is reported for.</summary>
     public enum Reason { Name, Behaviour, Cheating }
-    public enum NewsKind { Taken, Lost, Researched, Raid, StandIn, Fell, Wrecked, Blockade, Revolt, Rose, Incited, Stopped, Downed, Fled, Project, Razed }
+    public enum NewsKind { Taken, Lost, Researched, Raid, StandIn, Fell, Wrecked, Blockade, Revolt, Rose, Incited, Stopped, Downed, Fled, Project, Razed, Freighter }
 
     [Serializable] public class HelloData
     {
@@ -42,6 +42,8 @@ namespace Game.Rules
         public int version;
         /// <summary>Proof of the account, for the open lobbies; empty for guests.</summary>
         public string pass;
+        /// <summary>See <see cref="Medals.Badge"/>; only to show to the others.</summary>
+        public int medals;
     }
     [Serializable] public class WelcomeData { public int id; public string name; public bool account; }
     [Serializable] public class ErrorData { public int trouble; public double seconds; }
@@ -51,7 +53,7 @@ namespace Game.Rules
     /// <summary>A room, and with it a country, or whether the match is still on the screen and only has to go on.</summary>
     [Serializable] public class RoomData { public int room, country = -1; public bool goesOn; }
 
-    [Serializable] public class SeatData { public int id, country = -1; public string name; public bool host, online, standIn, ready, blocked; }
+    [Serializable] public class SeatData { public int id, country = -1, medals; public string name; public bool host, online, standIn, ready, blocked; }
     /// <summary>A waiting room. Open ones belong to nobody and start by themselves, in so many real seconds, or -1 while too few are there.</summary>
     [Serializable] public class LobbyData { public int room, you; public string code; public bool quick, open; public int level, scenario; public double starts = -1; public SeatData[] seats; public LineData[] lines; }
     /// <summary>To sit down in the open room of a scenario, or to say one is ready.</summary>

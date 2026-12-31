@@ -10,7 +10,7 @@ namespace Game
         readonly Label[] amounts = new Label[Balance.ResourceCount], incomes = new Label[Balance.ResourceCount];
 
         readonly VisualElement budget;
-        readonly Label[] sums = new Label[3];
+        readonly Label[] sums = new Label[4];
         readonly Label hint;
 
         /// <param name="open">Called when the player taps the money.</param>
@@ -20,14 +20,14 @@ namespace Game
             var parent = root.Q("resources");
             budget = root.Q("budget");
             hint = root.Q<Label>("budgetHint");
-            string[] names = { "Gelen", "Asker bakımı", "Kalan" };
+            string[] names = { "Şehirler", "Ticaret", "Asker bakımı", "Kalan" };
             for (int i = 0; i < sums.Length; i++)
             {
                 var row = UiParts.Box(root.Q("budgetRows"), "budget-row");
-                row.EnableInClassList("budget-row--sum", i == 2);
+                row.EnableInClassList("budget-row--sum", i == 3);
                 UiParts.Text(row, names[i], "budget-name");
                 sums[i] = UiParts.Text(row, "", "budget-value");
-                sums[i].EnableInClassList("budget-value--cost", i == 1);
+                sums[i].EnableInClassList("budget-value--cost", i == 2);
             }
             for (int i = 0; i < Balance.ResourceCount; i++)
             {
@@ -59,10 +59,13 @@ namespace Game
             incomes[(int)Resource.Money].EnableInClassList("resource-income--none", net < 1);
             incomes[(int)Resource.Oil].EnableInClassList("resource-income--none", w.IncomeOf(session.Player, Resource.Oil) < -.5);
             if (budget.style.display == DisplayStyle.None) return;
-            sums[0].text = "+" + GameText.Number(net + upkeep);
-            sums[1].text = "−" + GameText.Number(upkeep);
-            sums[2].text = "+" + GameText.Number(net);
-            sums[2].EnableInClassList("budget-value--cost", net < 1);
+            double trade = w.TradeIncomeOf(session.Player);
+            sums[0].text = "+" + GameText.Number(net + upkeep - trade);
+            sums[1].text = "+" + GameText.Number(trade);
+            UiParts.Show(sums[1].parent, w.CountTrades(session.Player) > 0);
+            sums[2].text = "−" + GameText.Number(upkeep);
+            sums[3].text = "+" + GameText.Number(net);
+            sums[3].EnableInClassList("budget-value--cost", net < 1);
             hint.text = $"{w.TroopsOf(session.Player)} birlik. Birlik başı {w.UpkeepOf(session.Player, Unit.Infantry):0}, savaş gemisi {w.UpkeepOf(session.Player, Unit.Warship):0}."
                 + $"\nYoldakiler şu an saatte {GameText.Number(w.FuelOf(session.Player))} petrol yakıyor. Tank {Balance.FuelOf(Unit.Tank):0}, uçak {Balance.FuelOf(Unit.Plane):0}, savaş gemisi {Balance.FuelOf(Unit.Warship):0}.";
         }

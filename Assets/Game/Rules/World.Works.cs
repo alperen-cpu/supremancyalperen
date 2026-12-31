@@ -75,6 +75,7 @@ namespace Game.Rules
                 UpdateIncome();
             }
             downed[f.Owner] += sent - f.Count;
+            Score(owner[p], true, sent - f.Count);
             WorksStruck?.Invoke(f, p, sent - f.Count);
             ProvinceChanged?.Invoke(p);
         }
@@ -161,6 +162,7 @@ namespace Game.Rules
                 (changed ??= new List<int>()).Add(p);
             }
             if (changed == null || quiet) return;
+            WatchTrade();
             UpdateIncome();
             foreach (int p in changed)
             {

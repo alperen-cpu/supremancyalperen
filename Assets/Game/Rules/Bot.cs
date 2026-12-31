@@ -158,6 +158,7 @@ namespace Game.Rules
             Look();
             Study();
             Incite();
+            Trade();
             Spend();
             Appoint();
             Command();
@@ -333,6 +334,8 @@ namespace Game.Rules
                 int rivals = 0;
                 for (int o = 0; o < world.CountryCount; o++) if (o != Country && playable[o] && world.AtWar(o, c)) rivals++;
                 if (!Launches(c)) score /= 1 + rivals;
+                // War would cost it the trade.
+                if (!Launches(c) && world.TradeOf(Country, c) != null) score *= .4;
                 if (score <= best) return;
                 best = score;
                 target = c;

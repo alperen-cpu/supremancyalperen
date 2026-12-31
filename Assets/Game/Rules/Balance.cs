@@ -147,6 +147,19 @@ namespace Game.Rules
         public const int MostRank = 2;
         public static int StarsAt(int rank) => stars[rank - 1];
 
+        /// <summary>Battles an army has to win for its ranks, and how much harder it then hits.</summary>
+        static readonly int[] armyWins = { 1, 3, 5 };
+        static readonly double[] rankForce = { 0, .05, .1, .15 };
+        public const int MostArmyRank = 3, MostWins = 7;
+        public static int WinsFor(int rank) => armyWins[rank - 1];
+        public static double RankForce(int rank) => rankForce[rank];
+        public static int ArmyRank(int wins)
+        {
+            int rank = 0;
+            while (rank < MostArmyRank && wins >= armyWins[rank]) rank++;
+            return rank;
+        }
+
         // Satır: general, sütun: yıldız
         static readonly double[,] talents =
         {
@@ -230,6 +243,15 @@ namespace Game.Rules
         public const double WreckPerPlane = .15, MostWreck = .75, RepairPerHour = .025;
         /// <summary>Kilometres from an enemy harbour within which waiting warships close it, and what the city still earns.</summary>
         public const double BlockadeRange = 100, BlockadeYield = .5;
+
+        /// <summary>Trade routes a country may have; the great port allows one more.</summary>
+        public const int TradeRoutes = 3;
+        /// <summary>Money per game hour: at least, per kilometre up to so many, and the share each level of industry at either end adds.</summary>
+        public const double TradeMoney = 20, TradePerKm = .04, TradeFar = 1000, TradeIndustry = .1;
+        /// <summary>Kilometres: the longest route, how near it a warship must be to hit a freighter, and how near to that one a warship guards it.</summary>
+        public const double TradeReach = 2200, TradeRaid = 120, TradeEscort = 250;
+        /// <summary>Game hours a route stays closed after a freighter was hit.</summary>
+        public const double TradePause = 12;
 
         // ---- Great works ----
 

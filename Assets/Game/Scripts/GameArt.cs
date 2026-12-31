@@ -34,6 +34,10 @@ namespace Game
         [SerializeField, Tooltip("Yakındaki savaşlar; gece kararır")] Shader sceneShader;
         [SerializeField, Tooltip("Şehir ışıkları")] Shader lampShader;
         [SerializeField, Tooltip("256x256 hücreler: 16 yön düz, 16 sola, 16 sağa yatık")] Texture2D jets;
+        [SerializeField, Tooltip("Tools/Art/tradepack.py çıktısı: 256x256 hücreler, 16 yön TIR, 16 yön yük gemisi")] Texture2D trade;
+        [SerializeField, Tooltip("Tools/Art/medalpack.py çıktısı: 256x256 hücreler, onbaşı, çavuş, başçavuş")] Texture2D ranks;
+        [SerializeField, Tooltip("Aynı yerden: vitrinin sekiz gözü; boş, bronz, gümüş, altın")] Texture2D[] wells;
+        [SerializeField, Tooltip("Ticaret yollarının çizgisi")] Shader tradeShader;
         [SerializeField, Tooltip("Tools/Art/citypack.py çıktısı")] Texture2D city, cityLights;
         [SerializeField] TextAsset cityTable;
         [SerializeField] Shader cityShader;
@@ -54,6 +58,9 @@ namespace Game
         [System.NonSerialized] Sprite[] flagSprites;
         [System.NonSerialized] Sprite[] iconSprites;
         [System.NonSerialized] Sprite[] jetSprites;
+        [System.NonSerialized] Sprite[] tradeSprites;
+        [System.NonSerialized] Sprite[] rankSprites;
+        [System.NonSerialized] Sprite[] wellSprites, coinSprites;
         [System.NonSerialized] Material scene;
         [System.NonSerialized] Sprite[] liveSprites;
         [System.NonSerialized] LiveTable liveCells;
@@ -74,6 +81,31 @@ namespace Game
         /// <summary>A jet heading a sixteenth turn further for every picture, from the right over the top.</summary>
         /// <param name="bank">0 level, 1 into a right turn, 2 into a left one.</param>
         public Sprite Jet(int turn, int bank) => Cut(ref jetSprites, jets, bank * JetTurns + turn, 256, 256);
+
+        /// <summary>A lorry or a freighter, heading a sixteenth turn further against the clock for every picture, from the right.</summary>
+        public Sprite Trader(bool ship, int turn) => Cut(ref tradeSprites, trade, (ship ? 16 : 0) + ((turn % 16 + 16) % 16), 256, 256);
+        /// <summary>The badge of an army's rank, from 1.</summary>
+        public Sprite Badge(int rank) => Cut(ref rankSprites, ranks, rank - 1, 256, 256);
+
+        /// <summary>The well of a medal in the case, with the medal in it or empty.</summary>
+        public Sprite Well(Medal m, Grade g) => Part(ref wellSprites, m, g, new Rect(0, 0, 1, 1));
+        /// <summary>Only the coin of a medal, for small pictures.</summary>
+        public Sprite Coin(Medal m, Grade g) => Part(ref coinSprites, m, g, m == Medal.Air ? new Rect(.25f, .17f, .5f, .5f * 559 / 512) : new Rect(.24f, .13f, .52f, .52f * 559 / 512));
+
+        Sprite Part(ref Sprite[] cache, Medal m, Grade g, Rect part)
+        {
+            cache ??= new Sprite[Medals.Count * 4];
+            ref var sprite = ref cache[(int)g * Medals.Count + (int)m];
+            if (sprite) return sprite;
+            var sheet = wells[(int)g];
+            float w = sheet.width / 2f, h = sheet.height / 4f;
+            return sprite = Sprite.Create(sheet, new Rect(((int)m % 2 + part.x) * w, (3 - (int)m / 2 + part.y) * h, part.width * w, part.height * h), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect);
+        }
+
+        /// <summary>A medal seen from close by. Read when it is needed; whoever shows it gives it back.</summary>
+        public Texture2D Close(Medal m, Grade g) => Resources.Load<Texture2D>($"Madalya/{m}-{g}");
+
+        public Material TradeMaterial() => new(tradeShader);
 
         [System.Serializable]
         class LiveTable
@@ -254,7 +286,7 @@ namespace Game
 
         void OnDisable()
         {
-            flagSprites = iconSprites = jetSprites = null;
+            flagSprites = iconSprites = jetSprites = tradeSprites = rankSprites = wellSprites = coinSprites = null;
             citySprites = null;
             liveSprites = null;
             liveCells = null;

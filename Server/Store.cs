@@ -7,6 +7,8 @@ sealed class Person
 {
     public int id;
     public string name;
+    /// <summary>What the game says it has earned, see Medals.Badge.</summary>
+    public int medals;
     /// <summary>Hash of the secret the game made up; the secret itself is not kept.</summary>
     public string key;
     /// <summary>Hash of the account behind it, or null for a guest.</summary>

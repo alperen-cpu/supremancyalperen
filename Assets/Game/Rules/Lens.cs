@@ -20,7 +20,7 @@ namespace Game.Rules
     {
         Relation, Captured, Integrated, Changed, Built, Trained, BattleStarted, BattleEnded, Merged, Destroyed, TookOff, Struck, Shelled,
         Chosen, Moved, Promoted, Wounded, Studying, Learned, Offered, Answered, Fell, Won, Wave, Oil,
-        Wrecked, Blockade, Revolt, Calmed, Rose, Incited, Caught, Fled, Began, Finished, Razed
+        Wrecked, Blockade, Revolt, Calmed, Rose, Incited, Caught, Fled, Began, Finished, Razed, Asked, Replied, Opened, Ended, Raided, Ranked, Scored
     }
 
     /// <summary>Writes down what happens in a match, once for everybody who watches it.</summary>
@@ -171,7 +171,9 @@ namespace Game.Rules
                     Happened.Incited or Happened.Caught => e.b == viewer || world.Knows(viewer, world.OwnerOf(e.a)),
                     Happened.Began or Happened.Finished or Happened.Razed => world.KnowsProject(viewer, e.a, (Project)e.b),
                     Happened.Fled => world.Knows(viewer, e.c),
-                    Happened.Studying or Happened.Learned => e.a == viewer,
+                    Happened.Studying or Happened.Learned or Happened.Scored => e.a == viewer,
+                    Happened.Asked or Happened.Replied => e.a == viewer || e.b == viewer,
+                    Happened.Opened or Happened.Ended or Happened.Raided => e.a == viewer || e.b == viewer || world.AtWar(viewer, e.a) || world.AtWar(viewer, e.b),
                     Happened.Offered or Happened.Answered => e.a == viewer || e.b == viewer,
                     _ => true // The others are public, or name something this player must have been shown.
                 };

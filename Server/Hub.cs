@@ -361,6 +361,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
         bool allowed = Manners.Allows(name);
         if (name.Length > 0 && allowed) person.name = name;
         else if (person.name == null || !Manners.Allows(person.name)) person.name = "Oyuncu " + person.id;
+        person.medals = Medals.CleanBadge(hello.medals);
         person.seen = DateTime.UtcNow;
         personsDirty = true;
         line.Person = person;
@@ -422,7 +423,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
 
     SeatData[] SeatsOf(Room room, Person reader) => [.. room.File.seats.ConvertAll(s => new SeatData
     {
-        id = s.id, country = s.country, name = NameOf(s.id, reader), blocked = reader.blocked.Contains(s.id), standIn = s.standIn, online = Present(room, s.id), host = !room.File.open && s == room.File.seats[0], ready = s.ready
+        id = s.id, country = s.country, name = NameOf(s.id, reader), medals = PersonOf(s.id)?.medals ?? 0, blocked = reader.blocked.Contains(s.id), standIn = s.standIn, online = Present(room, s.id), host = !room.File.open && s == room.File.seats[0], ready = s.ready
     })];
 
     CardData CardOf(Room room, Seat seat)

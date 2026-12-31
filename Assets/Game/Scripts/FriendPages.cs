@@ -519,7 +519,7 @@ namespace Game
         {
             bool own = seat != null && seat.id == Online.Id;
             string text = seat == null ? "Boş" : own ? "Sen" : seat.name;
-            string state = seat == null ? "-" : $"{seat.id}|{text}|{seat.online}|{seat.ready}", before = (string)pin.userData;
+            string state = seat == null ? "-" : $"{seat.id}|{text}|{seat.online}|{seat.ready}|{seat.medals}", before = (string)pin.userData;
             if (before == state) return;
             pin.userData = state;
             pin.Clear();
@@ -530,6 +530,7 @@ namespace Game
             UiParts.Picture(pin, art.Flag(country), "seat-flag");
             if (seat != null || lobby) UiParts.Text(pin, text, "seat-name").enableRichText = false;
             if (seat == null) return;
+            MedalText.Row(pin, art, seat.medals, 3);
             if (!lobby || seat.ready) pin.Add(new Glyph(Glyph.Kind.Tick));
             // Only somebody new lands on the map with a jump.
             if (before != null && before.StartsWith(seat.id + "|")) return;

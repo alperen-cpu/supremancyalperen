@@ -15,6 +15,9 @@ namespace Game
             public Transform root, bar;
             public LiveFigure unit, second;
             public SpriteRenderer flag;
+            /// <summary>The badge of its rank, made when first earned.</summary>
+            public SpriteRenderer badge;
+            public int rank;
             /// <summary>Where it was last seen, where it is going, and the headings it is drawn with.</summary>
             public Vector2 seen;
             public float course = -.55f, heading = -.55f, aim = -.55f, foeward, shelled = -99;
@@ -57,6 +60,8 @@ namespace Game
         const float StandingSeconds = .2f, PathSeconds = .05f, TidySeconds = .2f, OthersFrom = 16f;
         /// <summary>Radius of a general's picture, where it is beside the plate, and how much room it takes there.</summary>
         const float FaceRadius = 2.5f, FaceX = -6.2f, FaceY = .8f, FaceRoom = 5.2f, FaceHigh = 6.4f;
+        /// <summary>The badge of a rank to the left of the plate, or of the general.</summary>
+        const float BadgeSize = 4.4f, BadgeRoom = 3f, BadgeHigh = 4.4f;
         const int Order = MapDraw.OrderText + 4, OrderPath = MapDraw.OrderSelect + 1;
 
         readonly MapData data;
@@ -256,6 +261,9 @@ namespace Game
 
         public void Refresh() => nextStanding = 0;
 
+        /// <summary>The room it takes to the left of its plate.</summary>
+        static float Left(Army a) => (a.General != null ? FaceRoom : 0) + (a.Rank > 0 ? BadgeRoom : 0);
+
         static float High(Piece p) => p.small ? SmallHeight : Height;
 
         /// <summary>The size of one label unit now, in map units.</summary>
@@ -272,7 +280,7 @@ namespace Game
                 if (!p.root.gameObject.activeSelf || p.merged) continue;
                 float scale = p.root.localScale.x;
                 var d = (point - (Vector2)p.root.localPosition) / scale - new Vector2(0, p.figure ? Bottom + High(p) / 2 : PlateY);
-                if (d.x > Size * .5f || d.x < -Size * .5f - (pair.Key.General != null ? FaceRoom : 0) || Mathf.Abs(d.y) > (p.figure ? High(p) * .55f : PlateHeight * .8f) || d.sqrMagnitude >= nearest) continue;
+                if (d.x > Size * .5f || d.x < -Size * .5f - Left(pair.Key) || Mathf.Abs(d.y) > (p.figure ? High(p) * .55f : PlateHeight * .8f) || d.sqrMagnitude >= nearest) continue;
                 nearest = d.sqrMagnitude;
                 best = pair.Key;
             }
@@ -384,8 +392,8 @@ namespace Game
             foreach (var (a, p) in crowd)
             {
                 // A general stands to the left of the plate.
-                float room = a.General != null ? FaceRoom : 0;
-                var own = room > 0 ? new Vector2(plate.x, FaceHigh) : plate;
+                float room = Left(a);
+                var own = room > 0 ? new Vector2(plate.x, a.General != null ? FaceHigh : BadgeHigh) : plate;
                 Rect At(Vector2 size, float middle, Vector2 aside) => new(p.at - p.nudge * scale + (aside + new Vector2(-room, middle) - size / 2) * scale, (size + new Vector2(room, 0)) * scale);
                 p.merged = false;
                 p.wanted = Vector2.zero;
@@ -635,6 +643,17 @@ namespace Game
                 p.face.Show(a.General, moods.Of(a.General), side.Bright());
             }
             else p.face?.Hide();
+            if (a.Rank > 0 && !p.badge) p.badge = art.Place(null, p.root, Vector2.zero, BadgeSize, Order + 3);
+            if (p.badge)
+            {
+                if (p.rank != a.Rank)
+                {
+                    p.rank = a.Rank;
+                    p.badge.enabled = p.rank > 0;
+                    if (p.rank > 0) p.badge.sprite = art.Badge(p.rank);
+                }
+                p.badge.transform.localPosition = new Vector3(-PlateWidth / 2 - BadgeRoom / 2 - (a.General != null ? FaceRoom : 0), PlateY);
+            }
             int size = a.Size;
             bool ship = world.AtSea(a) && world.BoardingLeft(a) <= 0;
             var (first, behind) = Faces(a);

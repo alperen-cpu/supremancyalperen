@@ -62,6 +62,13 @@ namespace Game.Rules
                 ProjectStarted += (c, k, p) => Tell(Happened.Began, c, (int)k, p);
                 ProjectFinished += (c, k, p) => Tell(Happened.Finished, c, (int)k, p);
                 ProjectLost += (c, k, p) => Tell(Happened.Razed, c, (int)k, p);
+                BidMade += b => Tell(Happened.Asked, b.from, b.to, b.city, until: b.until);
+                BidAnswered += (b, yes) => Tell(Happened.Replied, b.from, b.to, b.city * 2 + (yes ? 1 : 0), until: b.until);
+                TradeOpened += t => Tell(Happened.Opened, t.A, t.B);
+                TradeChanged += (t, by) => Tell(Happened.Raided, t.A, t.B, by);
+                TradeEnded += (t, by) => Tell(Happened.Ended, t.A, t.B, by, until: t.From * 1000 + t.To);
+                ArmyPromoted += a => Tell(Happened.Ranked, who: a);
+                Scored += (c, planes, n) => Tell(Happened.Scored, c, planes ? 1 : 0, n);
                 PlanesFled += (c, from, to, away, lost) => Tell(Happened.Fled, from, to, c, until: away * 1000 + lost);
             }
         }
@@ -81,6 +88,7 @@ namespace Game.Rules
                 offers.Clear();
                 offers.AddRange(mine);
             }
+            ShowTrade(s, viewer);
             // The whole story, armies in the dark included, is only for afterwards.
             if (s.Flag(Winner >= 0)) SyncChronicle(s);
         }
@@ -152,6 +160,7 @@ namespace Game.Rules
             a.held = s.Number(a.held);
             a.since = s.Number(a.since);
             a.boards = s.Flag(a.boards);
+            a.wins = s.Number(a.wins);
             // Where it set out is not told, only noticed; the server knows better.
             if (s.Loading && (fresh || !a.OnRoad && a.Battle == null)) a.left = a.From;
             if (!s.Flag(a.IsFleet)) return a;
@@ -275,6 +284,7 @@ namespace Game.Rules
             if (whole && reader.ReadInt32() != Fingerprint) throw new InvalidDataException("Başka bir harita");
             var shown = new HashSet<long>();
             bool offersMoved = false;
+            bidsMoved = false;
             Part part;
             while ((part = (Part)reader.ReadByte()) != Part.Happenings)
             {
@@ -316,6 +326,7 @@ namespace Game.Rules
             Tidy();
             foreach (var e in events) Tell(e);
             if (offersMoved) OffersChanged?.Invoke();
+            if (bidsMoved) BidsChanged?.Invoke();
         }
 
         object Seen(long key)
@@ -408,6 +419,13 @@ namespace Game.Rules
                 case Happened.Began: ProjectStarted?.Invoke(e.a, (Project)e.b, e.c); break;
                 case Happened.Finished: ProjectFinished?.Invoke(e.a, (Project)e.b, e.c); break;
                 case Happened.Razed: ProjectLost?.Invoke(e.a, (Project)e.b, e.c); break;
+                case Happened.Asked: BidMade?.Invoke(new Bid(e.a, e.b, e.c, e.until)); break;
+                case Happened.Replied: BidAnswered?.Invoke(new Bid(e.a, e.b, e.c / 2, e.until), e.c % 2 != 0); break;
+                case Happened.Opened when TradeOf(e.a, e.b) is { } t: TradeOpened?.Invoke(t); break;
+                case Happened.Raided when TradeOf(e.a, e.b) is { } t: TradeChanged?.Invoke(t, e.c); break;
+                case Happened.Ended: TradeEnded?.Invoke(new TradeRoute { A = e.a, B = e.b, From = (int)e.until / 1000, To = (int)e.until % 1000 }, e.c); break;
+                case Happened.Ranked when e.who is Army a: ArmyPromoted?.Invoke(a); break;
+                case Happened.Scored: Scored?.Invoke(e.a, e.b != 0, e.c); break;
                 case Happened.Fled: PlanesFled?.Invoke(e.c, e.a, e.b, (int)e.until / 1000, (int)e.until % 1000); break;
             }
         }

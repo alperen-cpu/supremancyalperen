@@ -74,7 +74,7 @@ namespace Game.Rules
                 Rest(target);
                 double total = 0;
                 foreach (double h in target.hp) total += h;
-                double fire = count * Balance.Massed(count) * CoverOf(target) * (1 + TalentOf(from, GeneralKind.Barut)) * Force(from.Owner, gun);
+                double fire = count * Balance.Massed(count) * CoverOf(target) * (1 + TalentOf(from, GeneralKind.Barut)) * Force(from.Owner, gun) * Drill(from);
                 var damage = new double[Balance.UnitCount];
                 for (int u = 0; u < damage.Length; u++) damage[u] = fire * harm((Unit)u) * target.hp[u] / total;
                 shots.Add((from, target, damage));
@@ -85,6 +85,7 @@ namespace Game.Rules
                 int size = target.Size;
                 Hit(target, damage);
                 Credit(guns, size - target.Size);
+                if (target.IsFleet) Score(guns.Owner, false, size - target.Size);
                 Shelled?.Invoke(guns, target);
                 if (target.Size > 0) continue;
                 var battle = target.Battle;

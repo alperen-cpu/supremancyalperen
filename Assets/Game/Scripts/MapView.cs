@@ -55,6 +55,8 @@ namespace Game
         OilMarks oil, marks;
         Blockades blockades;
         Revolts revolts;
+        /// <summary>Null until a match is on the map.</summary>
+        public MapTrades Trades { get; private set; }
 
         static readonly MapData[] maps = new MapData[MatchMaps.Newest];
 
@@ -149,6 +151,7 @@ namespace Game
             marks.Viewer = viewer;
             blockades = new Blockades(world, draw, transform) { Viewer = viewer };
             revolts = new Revolts(world, Data, draw, art, upright, night, cities, armies) { Viewer = viewer, Names = labels.Names };
+            Trades = new MapTrades(world, Data, draw, art, landMask, transform, upright) { Viewer = viewer };
             armies.Crowded = world.Rejoices;
             bordersDirty = true;
         }
@@ -158,6 +161,17 @@ namespace Game
             if (flights.Sees(f) && !armies.Raids.Strike(f, target, lost, Place(f.Base), cam.orthographicSize, Eye))
                 armies.Burst(MapTurn.In(new Vector2((float)f.X, (float)f.Y) / 100));
             armies.Sea.Struck(target);
+        }
+
+        /// <summary>Warships of this country have hit a freighter.</summary>
+        public void Raid(TradeRoute t, int by)
+        {
+            if (Trades?.HitOf(t) is not { } hit) return;
+            Army near = null;
+            foreach (var f in world.Fleets)
+                if (f.Owner == by && (near == null || Vector2.Distance(armies.Standing(f), hit) < Vector2.Distance(armies.Standing(near), hit))) near = f;
+            if (near != null && world.Sees(viewer, near)) shells.Fire(armies.Standing(near), hit, 3);
+            armies.Burst(hit);
         }
 
         void OnWorksStruck(Flight f, int province, int lost)
@@ -299,7 +313,7 @@ namespace Game
         /// <summary>Only the player's own planes are drawn; enemy ones stay secret.</summary>
         public void ShowIconsOf(int country)
         {
-            viewer = marks.Viewer = blockades.Viewer = revolts.Viewer = cities.Viewer = armies.Viewer = conquests.Viewer = flights.Viewer = shells.Viewer = country;
+            viewer = Trades.Viewer = marks.Viewer = blockades.Viewer = revolts.Viewer = cities.Viewer = armies.Viewer = conquests.Viewer = flights.Viewer = shells.Viewer = country;
             armies.Refresh();
             Shade();
             for (int i = 0; i < land.Length; i++) ShowIcons(i);
@@ -384,6 +398,7 @@ namespace Game
             oil?.Tick(zoom);
             marks?.Tick(zoom);
             blockades?.Tick(zoom);
+            Trades?.Tick(zoom, cam.aspect, clock is { speed: > 0 });
             revolts?.Tick(zoom, Eye, cam.aspect);
             if (clock is { } now && !AlwaysDay && Visuals.Night) night.Tick(now.hours, now.speed, armies.Stages.Near);
             else night.Off();

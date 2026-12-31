@@ -155,8 +155,18 @@ namespace Game
 
         public CommandResult Order(Command command) => Order(command, out _);
 
+        MedalWatch watch;
+        /// <summary>The player has earned a medal, or a better one.</summary>
+        public event System.Action<Medal, Grade> Awarded;
+
         void Start()
         {
+            watch = new MedalWatch(World, MedalBox.Mine, () => player);
+            watch.Counted += (m, raised) =>
+            {
+                MedalBox.Keep(raised);
+                if (raised) Awarded?.Invoke(m, MedalBox.Mine.GradeOf(m));
+            };
             map.Bind(World);
             map.ShowIconsOf(player);
         }
@@ -269,6 +279,7 @@ namespace Game
             // Friends do not wait while the menu is open.
             if (!Playing || Paused && online == null) return;
             Advance();
+            watch.Tick();
             if (online == null && Time.unscaledTime >= nextSave) Save();
         }
 

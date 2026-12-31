@@ -252,6 +252,7 @@ namespace Game.Rules
             Array.Clear(income, 0, income.Length);
             for (int p = 0; p < owner.Length; p++)
                 for (int r = 0; r < Balance.ResourceCount; r++) income[owner[p], r] += YieldOf(p, (Resource)r);
+            EarnTrade();
         }
     }
 }

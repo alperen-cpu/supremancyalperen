@@ -54,6 +54,10 @@ namespace Game
         /// <summary>The player's rocket has not been shown yet.</summary>
         bool launched;
         RocketLaunch launch;
+        MedalMoment medal;
+        MedalCase medals;
+        /// <summary>Earned, but not shown yet.</summary>
+        readonly Queue<(Medal medal, Grade grade)> earned = new();
 
         /// <summary>The menu covers the map.</summary>
         public bool IsOpen { get; private set; }
@@ -133,6 +137,22 @@ namespace Game
             root.Q<Button>("resultNew").clicked += () => { if (session.WithFriends) Show(Online.Match != null && Online.Match.open ? lobbies.List : friends.Matches); else NewMatch(); };
             // Shown from Update: the event comes in the middle of a step, too early to save the match.
             launch = new RocketLaunch(root, art, sound);
+            medals = new MedalCase(root, art);
+            medal = new MedalMoment(root, art);
+            medals.Closed += Rest;
+            medals.Picked += m =>
+            {
+                sound.PlayPanel();
+                medal.Begin(m, MedalBox.Mine.GradeOf(m), false);
+            };
+            medal.Closed += all =>
+            {
+                if (all) medals.Begin(); else Rest();
+            };
+            session.Awarded += (m, g) => earned.Enqueue((m, g));
+            var medalButton = root.Q<Button>("medalButton");
+            medalButton.Add(new Glyph(Glyph.Kind.Medal));
+            medalButton.clicked += medals.Begin;
             session.World.MatchWon += _ => won = ended = true;
             session.World.ProjectFinished += (c, k, _) => launched |= k == Project.Space && c == session.Player;
             session.World.CountryFell += country =>
@@ -289,6 +309,12 @@ namespace Game
                 session.Save();
             }
             Close();
+        }
+
+        /// <summary>The clock goes on once no page lies over the map.</summary>
+        void Rest()
+        {
+            if (!medal.IsOpen && !medals.IsOpen && !launch.Running) session.Paused = IsOpen;
         }
 
         void LookHome()
@@ -458,6 +484,8 @@ namespace Game
                 (Icon.Oil, $"Yürüyen tank saatte {Balance.FuelOf(Rules.Unit.Tank):0}, uçan uçak {Balance.FuelOf(Rules.Unit.Plane):0}, giden savaş gemisi {Balance.FuelOf(Rules.Unit.Warship):0} petrol yakar. Petrol biterse uçak ve gemi yola çıkamaz."),
                 (Icon.Ship, "Kıyıdan kıyıya ordu kendiliğinden gemiye biner: 2 saat biniş, denizde iki kat hasar."),
                 (Icon.Plane, $"Hava üssündeki uçaklar {Balance.AirRange:0} km içindeki orduyu bir kez vurup döner. Başka üssüne dokunursan oraya taşınır."),
+                (Icon.Peace, $"Savaş kazanan ordu rütbe alır: {Balance.WinsFor(1)} savaşta onbaşı, {Balance.WinsFor(2)} savaşta çavuş, {Balance.WinsFor(3)} savaşta başçavuş, en çok {RankText.Force(Balance.MostArmyRank)}. Yeni asker katılınca tecrübe biraz düşer."),
+                (Icon.Crown, "Yaptıkların bütün maçlarda birikir ve madalya kazandırır. Madalyalar güç vermez, ana menüden bakarsın."),
                 (Icon.Artillery, $"Topçu dururken {Balance.ShellRange:0} km içindeki en yakın düşmanı her saat vurur. Yakalanırsa zayıftır, yanına asker koy."),
                 (Icon.Factory, "Sağ alttaki atoma dokun, araştırma başlat. Aynı anda bir tane sürer, biten gelişme bütün ülkende geçerli olur."),
                 (Icon.AirDefence, "Hava savunması bulunduğu yerdeki orduları ve tesisi korur, uçakları bomba atmadan düşürür."),
@@ -469,6 +497,7 @@ namespace Game
                 (Icon.Capture, "Savunması kalmayan eyalet senin olur, tam verim için bir gün geçmesi gerekir."),
                 (Icon.Alliance, "Barış ve ittifak için karşı tarafın kabul etmesi gerekir. İlk gün botlar saldırmaz."),
                 (Icon.Crown, $"{Balance.VictoryProvinces} puana ilk ulaşan kazanır: her eyalet 1, biten her büyük proje {Balance.ProjectPoints} puan. {Balance.MatchLength / World.Day:0} oyun günü dolarsa en çok puanı olan kazanır. Maç bitince istersen süresiz devam edersin."),
+                (Icon.Money, $"Ticaret: barışta olduğun bir ülkenin şehrine dokun, Ticaret yap de. İkiniz de saatte para alırsınız; uzak ve gelişmiş şehirler daha çok getirir. En çok {Balance.TradeRoutes} yolun olur. Savaş yolu bitirir, düşman gemisi yük gemini vurursa yol {Balance.TradePause:0} saat kapanır. Yakındaki savaş gemin onu korur."),
                 (Icon.Industry, $"Büyük projeler: {Balance.ProjectCities} şehrinin sanayisini son seviyeye çıkar, sağdaki roketten nükleer santral, mega liman ve uzay üssünü sırayla kur. İlk ikisi gelir getirir, uydu bütün orduları gösterir. Şehri kaybeden projeyi ve puanını da kaybeder."),
                 (Icon.Plane, "Uçakların ülkene giren düşmanı kendiliğinden vurur, düşecek üsten güvenli üsse kaçar. Düşen uçağı üssün kartından yenilersin."),
                 (Icon.Hammer, $"Normal hızda saat gerçeğin {Balance.ClockRate:0} katı akar. Son eyaletini kaybeden elenir.")
@@ -493,6 +522,14 @@ namespace Game
                 ended = false;
                 session.Tell();
             }
+            if (earned.Count > 0 && !won && !launched && !launch.Running && !medal.IsOpen && !medals.IsOpen)
+            {
+                var (m, g) = earned.Dequeue();
+                session.Paused = true;
+                medal.Begin(m, g, true);
+                sound.PlayResult(true);
+            }
+            medal?.Tick();
             launch?.Tick();
             if (!IsOpen && session.Cloud.Due(Time.unscaledTime)) account.Sync();
             if (film != null && film.Running) film.Tick(Mathf.Min(Time.unscaledDeltaTime, .1f));

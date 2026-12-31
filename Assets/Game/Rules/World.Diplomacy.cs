@@ -166,6 +166,8 @@ namespace Game.Rules
             Inherit(country, taker);
             for (int c = 0; c < CountryCount; c++) relations[c, country] = relations[country, c] = Relation.Peace;
             DropOffers(o => o.from == country || o.to == country);
+            DropBids(b => b.from == country || b.to == country);
+            WatchTrade();
             ArmiesFollowRelations();
             NoteFall(country);
             CountryFell?.Invoke(country);

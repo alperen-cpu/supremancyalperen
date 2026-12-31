@@ -148,7 +148,7 @@ namespace Game
             }
         }
 
-        static HelloData Me() => new HelloData { token = Token, name = Name, version = Wire.Version, pass = Account.Pass };
+        static HelloData Me() => new HelloData { token = Token, name = Name, version = Wire.Version, pass = Account.Pass, medals = MedalBox.Mine.Badge };
 
         // ---- Connection ----
 

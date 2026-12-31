@@ -89,6 +89,20 @@ namespace Game
             layers = new[] { draw.Add("Yollar", mesh, dark, MapDraw.OrderRoad).GetComponent<MeshRenderer>(), draw.Add("Yol yüzü", mesh, light, MapDraw.OrderRoad).GetComponent<MeshRenderer>() };
         }
 
+        /// <summary>x, y pairs along the road from one city to its neighbour, or straight where none is drawn.</summary>
+        public static float[] Between(MapData data, LandMask mask, int from, int to)
+        {
+            int a = Mathf.Min(from, to), b = Mathf.Max(from, to);
+            var p = new float[(Bends + 1) * 2];
+            if (!Lay(data.provinces[a], data.provinces[b], a, b, p, mask))
+                for (int i = 0; i <= Bends; i++)
+                    (p[i * 2], p[i * 2 + 1]) = (Mathf.Lerp(data.provinces[a].x, data.provinces[b].x, (float)i / Bends), Mathf.Lerp(data.provinces[a].y, data.provinces[b].y, (float)i / Bends));
+            if (from == a) return p;
+            var back = new float[p.Length];
+            for (int i = 0; i <= Bends; i++) (back[i * 2], back[i * 2 + 1]) = (p[(Bends - i) * 2], p[(Bends - i) * 2 + 1]);
+            return back;
+        }
+
         /// <summary>A gentle bend from city to city; false when it would lead over water.</summary>
         static bool Lay(ProvinceData from, ProvinceData to, int a, int b, float[] p, LandMask mask)
         {
