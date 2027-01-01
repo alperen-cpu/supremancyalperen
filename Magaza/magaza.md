@@ -31,7 +31,7 @@ Reklam yok, satın alma yok. Oyundaki olaylar kurgudur.
 - Gizlilik: https://savas.alperensah.com/gizlilik/
 - Destek: https://savas.alperensah.com/destek/
 
-Sayfalar hazır (`Server/site`) ama yayında değil. İletişim: bilgi@alperensah.com
+Sayfalar 1 Ocak 2027'de yayına alındı (kaynağı `Server/site`). İletişim: bilgi@alperensah.com
 
 ## Gizlilik formu (App Privacy)
 | Bilgi | Kişiye bağlı mı | Ne için |
@@ -53,7 +53,8 @@ Gerçekçi şiddet: seyrek. Kullanıcı içeriği: var. Mesajlaşma: var. Kumar,
 ## Gönderimden önce
 - [x] Ad seçildi
 - [x] Destek e-postası: bilgi@alperensah.com
-- [ ] Apple'dan "Sign in with Apple" anahtarı alınıp sunucuya konacak (proje sahibi; anahtar depoya ve sohbete girmez)
-- [ ] Sayfalar ve yeni sunucu kurulacak; `/opt/savas/yedek` içindeki 30 günden eski elle alınmış veri yedekleri silinecek
+- [x] "Sign in with Apple" anahtarı sunucuda (Apple'ın kabul ettiği, telefonda hesap silinince görülecek)
+- [x] Sayfalar ve yeni sunucu kuruldu
+- [ ] 2027-01-31'e kadar: `/opt/savas/yedek` içindeki 30 günden eski elle alınmış veri yedekleri silinecek
 - [ ] Yeni TestFlight sürümü gerçek telefonda denenecek: giriş, hesap silme, arkadaş maçı
 - [ ] Yaş ve gizlilik formları doldurulacak
