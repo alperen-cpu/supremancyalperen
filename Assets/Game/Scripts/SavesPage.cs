@@ -10,7 +10,6 @@ namespace Game
     public class SavesPage
     {
         readonly GameSession session;
-        readonly MapData data;
         readonly GameArt art;
         readonly string[] levels;
         readonly VisualElement grid;
@@ -22,9 +21,9 @@ namespace Game
         public Action Deleted;
         public Action Back;
 
-        public SavesPage(GameSession session, MapData data, GameArt art, string[] levels)
+        public SavesPage(GameSession session, GameArt art, string[] levels)
         {
-            (this.session, this.data, this.art, this.levels) = (session, data, art, levels);
+            (this.session, this.art, this.levels) = (session, art, levels);
             Page = FriendPages.Page("menuSaves");
             Page.AddToClassList("menu-page--full");
             FriendPages.Head(Page, "KAYITLARIM", () => Back());
@@ -34,12 +33,36 @@ namespace Game
         public void Fill()
         {
             grid.Clear();
-            for (int i = 0; i < SaveFile.Slots; i++) grid.Add(Card(i));
+            for (int i = 0; i < SaveFile.Slots; i++)
+            {
+                VisualElement card;
+                try
+                {
+                    card = Card(i, SaveFile.Read(i));
+                }
+                catch (Exception e)
+                {
+                    // One bad save must not keep the whole page, and the way back to it, shut.
+                    Debug.LogException(e);
+                    card = Broken(i);
+                }
+                grid.Add(card);
+            }
         }
 
-        VisualElement Card(int slot)
+        /// <summary>A save that cannot be shown can still be deleted.</summary>
+        VisualElement Broken(int slot)
         {
-            var save = SaveFile.Read(slot);
+            var card = UiParts.Box(null, "slot");
+            card.name = "slot" + slot;
+            card.EnableInClassList("slot--last", slot == SaveFile.Slot);
+            UiParts.Text(card, "Bu kayıt açılamıyor", "slot-broken");
+            Trash(card, slot, "", 0, Difficulty.Normal, null);
+            return card;
+        }
+
+        VisualElement Card(int slot, byte[] save)
+        {
             var card = UiParts.Box(null, "slot");
             card.name = "slot" + slot;
             if (save == null)
@@ -56,7 +79,7 @@ namespace Game
 
             bool readable = session.CanRead(save);
             World world = null;
-            var on = data;
+            MapData on = null;
             int country = 0;
             var level = Difficulty.Normal;
             if (readable)
@@ -70,23 +93,25 @@ namespace Game
                     Debug.LogWarning("Kayıt gösterilemedi: " + e.Message);
                 }
             }
+            if (world == null) return Broken(slot);
             bool last = slot == SaveFile.Slot;
             card.EnableInClassList("slot--last", last);
-            if (world == null) UiParts.Text(card, "Bu kayıt açılamıyor", "slot-broken");
-            else
-            {
-                Picture(card, on, world, country);
-                Foot(card, world, country, level, slot);
-                var play = new Button(() => Play(slot)) { name = "slotPlay" + slot };
-                play.AddToClassList("slot-play");
-                card.Add(play);
-            }
-            if (last && world != null) UiParts.Text(card, "SON OYNANAN", "slot-ribbon");
-            var trash = new Button(() => Ask(card, slot, country, level, world)) { name = "slotDelete" + slot };
+            Picture(card, on, world, country);
+            Foot(card, on, world, country, level, slot);
+            var play = new Button(() => Play(slot)) { name = "slotPlay" + slot };
+            play.AddToClassList("slot-play");
+            card.Add(play);
+            if (last) UiParts.Text(card, "SON OYNANAN", "slot-ribbon");
+            Trash(card, slot, on.countries[country].name, country, level, world);
+            return card;
+        }
+
+        void Trash(VisualElement card, int slot, string name, int country, Difficulty level, World world)
+        {
+            var trash = new Button(() => Ask(card, slot, name, country, level, world)) { name = "slotDelete" + slot };
             trash.AddToClassList("slot-trash");
             trash.Add(new Glyph(Glyph.Kind.Trash));
             card.Add(trash);
-            return card;
         }
 
         /// <summary>Styles know no dashed borders.</summary>
@@ -140,7 +165,7 @@ namespace Game
             card.Add(map);
         }
 
-        void Foot(VisualElement card, World world, int country, Difficulty level, int slot)
+        void Foot(VisualElement card, MapData data, World world, int country, Difficulty level, int slot)
         {
             var foot = UiParts.Box(card, "slot-foot");
             UiParts.Picture(foot, art.Flag(country), "slot-flag");
@@ -162,13 +187,13 @@ namespace Game
             return days <= 0 ? "bugün" : days == 1 ? "dün" : $"{days} gün önce";
         }
 
-        void Ask(VisualElement card, int slot, int country, Difficulty level, World world)
+        void Ask(VisualElement card, int slot, string name, int country, Difficulty level, World world)
         {
             grid.Query(className: "slot-ask").ForEach(a => a.RemoveFromHierarchy());
             var ask = UiParts.Box(card, "slot-ask");
             ask.pickingMode = PickingMode.Position;
             if (world != null) UiParts.Picture(ask, art.Flag(country), "slot-ask-flag");
-            UiParts.Text(ask, world == null ? "Kayıt silinsin mi?" : $"{data.countries[country].name} silinsin mi?", "slot-ask-title");
+            UiParts.Text(ask, world == null ? "Kayıt silinsin mi?" : $"{name} silinsin mi?", "slot-ask-title");
             UiParts.Text(ask, world == null ? "Geri gelmez." : $"{session.DayText(world.Time)}, {world.CountProvinces(country)} eyalet. Geri gelmez.", "slot-when");
             var row = UiParts.Box(ask, "slot-ask-row");
             Button Choice(string text, string name, string style, Action action)

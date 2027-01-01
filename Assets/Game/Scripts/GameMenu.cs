@@ -82,7 +82,7 @@ namespace Game
             friends.OpenLobby = lobbies.Lobby;
             menu.Q("menuSafe").Add(lobbies.List);
             menu.Add(lobbies.Lobby);
-            saves = new SavesPage(session, map.Newest, art, Levels)
+            saves = new SavesPage(session, art, Levels)
             {
                 Back = () => Show(MainPage), Play = PlaySave, Fresh = NewIn, Deleted = LoadSaves
             };

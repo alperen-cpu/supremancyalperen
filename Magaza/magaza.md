@@ -1,6 +1,6 @@
 # Mağaza sayfası taslağı
 
-Henüz hiçbir şey gönderilmedi. Türkiye mağazası, ücretsiz, uygulama içi satış yok.
+İlk başvuru 1 Ocak 2027'de yapıldı. Türkiye mağazası, ücretsiz, uygulama içi satış yok.
 
 ## Ad
 **Son Cephe: Dünya Savaşı** (1 Ocak 2027'de seçildi). Logo ve telefondaki ad "Dünya Savaşı" kalır. Boş olup olmadığını App Store Connect söyler.
@@ -45,7 +45,7 @@ Sayfalar 1 Ocak 2027'de yayına alındı (kaynağı `Server/site`). İletişim: 
 İzleme (tracking): yok.
 
 ## Yaş formu
-Gerçekçi şiddet: seyrek. Kullanıcı içeriği: var. Mesajlaşma: var. Kumar, cinsellik, korku, sınırsız internet: yok. Son yaşı Apple'ın formu belirler; gizlilik metnimiz 13 yaş altına kapalı diyor, form daha düşük çıkarsa 13+ seç.
+Gerçekçi şiddet: seyrek. Silahlar: sık. Kullanıcı içeriği: var. Mesajlaşma: var. Kumar, cinsellik, korku, sınırsız internet: yok. Son yaşı Apple'ın formu belirler; gizlilik metnimiz 13 yaş altına kapalı diyor, form daha düşük çıkarsa 13+ seç.
 
 ## İnceleme notu (Apple'a, İngilizce)
 > Single-player works without an account: tap "Yeni oyun". Sign in with Apple is optional and only backs up saves. Account deletion: main menu, account page at the top left, "Hesabı sil"; it also revokes the Apple token. Online players can block and report each other from the player card in a match; names and chat are filtered and reports are reviewed. All countries can be played and all can be opponents; events are fictional.
@@ -57,4 +57,4 @@ Gerçekçi şiddet: seyrek. Kullanıcı içeriği: var. Mesajlaşma: var. Kumar,
 - [x] Sayfalar ve yeni sunucu kuruldu
 - [ ] 2027-01-31'e kadar: `/opt/savas/yedek` içindeki 30 günden eski elle alınmış veri yedekleri silinecek
 - [ ] Yeni TestFlight sürümü gerçek telefonda denenecek: giriş, hesap silme, arkadaş maçı
-- [ ] Yaş ve gizlilik formları doldurulacak
+- [x] Yaş (13+) ve gizlilik formları dolduruldu
