@@ -398,6 +398,67 @@ namespace Game
             return view;
         }
 
+        // ---- Being forgotten ----
+
+        /// <summary>
+        /// Has the server forget this player, over a connection of its own. Throws when it could not be reached.
+        /// Returns whether Apple has taken its permission back as well.
+        /// </summary>
+        /// <param name="code">See <see cref="AppleSignIn.Proof"/>.</param>
+        public static async Task<bool> Erase(string code)
+        {
+            Disconnect();
+            string server = Server, hello = Wire.Hello + " " + JsonUtility.ToJson(Me()), ask = Wire.Erase + " " + JsonUtility.ToJson(new EraseData { apple = code });
+            bool account = Account.Pass != null;
+            string answer = await Task.Run(() => Erase(server, hello, ask, account));
+            PlayerPrefs.DeleteKey(TokenKey);
+            PlayerPrefs.DeleteKey(NameKey);
+            PlayerPrefs.Save();
+            Cards = Array.Empty<CardData>();
+            Lines.Clear();
+            Changed?.Invoke();
+            return answer != null && JsonUtility.FromJson<ErasedData>(answer).apple;
+        }
+
+        /// <summary>The server's answer, or null for somebody it does not let in any more.</summary>
+        static async Task<string> Erase(string server, string hello, string ask, bool account)
+        {
+            using var patience = new CancellationTokenSource(25000);
+            using var socket = new ClientWebSocket();
+            Task Say(string text) => socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(text)), WebSocketMessageType.Text, true, patience.Token);
+            await socket.ConnectAsync(new Uri(server), patience.Token).ConfigureAwait(false);
+            await Say(hello).ConfigureAwait(false);
+            var buffer = new byte[32 * 1024];
+            var heard = new MemoryStream();
+            bool asked = false;
+            while (true)
+            {
+                heard.SetLength(0);
+                WebSocketReceiveResult part;
+                do
+                {
+                    part = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), patience.Token).ConfigureAwait(false);
+                    if (part.MessageType == WebSocketMessageType.Close) throw new IOException("Sunucu kapattı");
+                    heard.Write(buffer, 0, part.Count);
+                } while (!part.EndOfMessage);
+                string text = Encoding.UTF8.GetString(heard.GetBuffer(), 0, (int)heard.Length);
+                int space = text.IndexOf(' ');
+                string word = text.Substring(0, space), json = text.Substring(space + 1);
+                if (word == Wire.Erased) return json;
+                if (word == Wire.Error)
+                {
+                    var trouble = (Trouble)JsonUtility.FromJson<ErrorData>(json).trouble;
+                    if (trouble == Trouble.Banned) return null;
+                    if (trouble == Trouble.Version || trouble == Trouble.Crowded) throw new IOException("Sunucu: " + trouble);
+                }
+                if (asked || word != Wire.Welcome && word != Wire.Known) continue;
+                // Once it knows the account it also forgets what that has done on other devices.
+                if (word == Wire.Welcome && account && !JsonUtility.FromJson<WelcomeData>(json).account) continue;
+                asked = true;
+                await Say(ask).ConfigureAwait(false);
+            }
+        }
+
         // ---- What the player does ----
 
         public static void Refresh() => Send(Wire.List);

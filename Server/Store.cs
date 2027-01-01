@@ -40,6 +40,25 @@ sealed class Store(string folder)
         File.AppendAllText(ReportsPath, Json.Text(report) + "\n");
     }
 
+    /// <summary>Drops complaints from before then.</summary>
+    public void TidyReports(DateTime before)
+    {
+        if (!File.Exists(ReportsPath)) return;
+        var all = File.ReadAllLines(ReportsPath);
+        // A line nobody can read has no date either.
+        bool Fresh(string line)
+        {
+            try
+            {
+                using var one = JsonDocument.Parse(line);
+                return one.RootElement.GetProperty("zaman").GetDateTime() >= before;
+            }
+            catch (Exception) { return false; }
+        }
+        var kept = Array.FindAll(all, Fresh);
+        if (kept.Length < all.Length) Replace(ReportsPath, System.Text.Encoding.UTF8.GetBytes(string.Concat(kept.Select(l => l + "\n"))));
+    }
+
     /// <summary>A line for every match that has been played, read by <see cref="Findings"/>.</summary>
     public static string MatchesPath(string folder) => Path.Combine(folder, "maclar.txt");
 

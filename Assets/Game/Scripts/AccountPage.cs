@@ -119,11 +119,20 @@ namespace Game
         {
             Text("Giriş yaparsan kayıtların ve madalyaların buluta da yedeklenir. Telefonun değişse ya da oyun silinse bile kaldığın yerden sürdürürsün.");
             if (Account.Problem != null) Text(Account.Problem, "account-problem");
-            if (!AppleSignIn.Available)
-            {
-                Text("Apple ile giriş iPhone ve iPad'de çalışır.", "account-note");
-                return;
-            }
+            if (!AppleSignIn.Available) Text("Apple ile giriş iPhone ve iPad'de çalışır.", "account-note"); else Apple();
+            if (!Online.Known) return;
+            Text("Çevrimiçi oynadın: adın, maçların ve yazdıkların sunucumuzda.", "account-note");
+            var erase = new Button { text = "ÇEVRİMİÇİ BİLGİLERİMİ SİL", name = "eraseButton" };
+            erase.AddToClassList("menu-item");
+            erase.AddToClassList("menu-item--half");
+            erase.clicked += () => { if (Twice(erase, "ADIM VE MAÇLARIM SİLİNSİN")) _ = Account.EraseOnline(); };
+            var row = UiParts.Box(body, "account-row");
+            row.pickingMode = PickingMode.Position;
+            row.Add(erase);
+        }
+
+        void Apple()
+        {
             var button = new Button(SignIn);
             button.AddToClassList("apple");
             logo ??= AppleSignIn.Logo();

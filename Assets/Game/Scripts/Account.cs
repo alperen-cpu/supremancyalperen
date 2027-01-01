@@ -129,9 +129,9 @@ namespace Game
 
         public static Task SignInWithApple() => SignIn(async () =>
         {
-            string token = await AppleSignIn.Ask();
-            if (token == null) return false;
-            await AuthenticationService.Instance.SignInWithAppleAsync(token);
+            var proof = await AppleSignIn.Ask();
+            if (proof == null) return false;
+            await AuthenticationService.Instance.SignInWithAppleAsync(proof.token);
             return true;
         });
 
@@ -261,7 +261,7 @@ namespace Game
             Forget();
         }
 
-        /// <summary>Removes the account and everything the cloud knows about the player. The matches and medals on this device stay.</summary>
+        /// <summary>Removes the account and everything the cloud and the game's own server know about the player. Apple asks once more who it is. The matches and medals on this device stay.</summary>
         public static async Task Delete()
         {
             if (Now != State.SignedIn || busy) return;
@@ -270,10 +270,35 @@ namespace Game
             Tell();
             try
             {
+                AppleSignIn.Proof proof = null;
+                if (AppleSignIn.Available)
+                {
+                    bool asked = true;
+                    try
+                    {
+                        proof = await AppleSignIn.Ask();
+                    }
+                    catch (Exception e)
+                    {
+                        // Apple being out of order is no reason to keep the account.
+                        asked = false;
+                        Debug.LogWarning(e.Message);
+                    }
+                    if (asked && proof == null)
+                    {
+                        Now = State.SignedIn;
+                        Tell();
+                        return;
+                    }
+                }
+                bool revoked = await Online.Erase(proof?.code);
                 foreach (var file in files) await file.Delete();
                 await medalFile.Delete();
                 await AuthenticationService.Instance.DeleteAccountAsync();
                 Forget();
+                if (revoked || !AppleSignIn.Available) return;
+                Problem = "Hesabın silindi. Apple'daki izin kalmış olabilir: iPhone'da Ayarlar, adın, Apple ile Giriş Yap bölümünden kaldırabilirsin.";
+                Tell();
             }
             catch (Exception e)
             {
@@ -284,6 +309,32 @@ namespace Game
             finally
             {
                 busy = false;
+            }
+        }
+
+        /// <summary>For guests: has the game's own server forget them. Nothing else knows them.</summary>
+        public static async Task EraseOnline()
+        {
+            if (Now != State.Guest || busy) return;
+            busy = true;
+            Now = State.Working;
+            Problem = null;
+            Tell();
+            try
+            {
+                await Online.Erase(null);
+                Now = State.Guest;
+                Problem = "Çevrimiçi bilgilerin silindi.";
+            }
+            catch (Exception e)
+            {
+                Now = State.Guest;
+                Fail(e, "Bilgilerin silinemedi");
+            }
+            finally
+            {
+                busy = false;
+                Tell();
             }
         }
 

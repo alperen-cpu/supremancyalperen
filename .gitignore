@@ -117,3 +117,6 @@ InitTestScene*.unity*
 /Server/bin/
 /Server/obj/
 !/Server/Server.csproj
+
+# Anahtarlar depoya girmez.
+*.p8

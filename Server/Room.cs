@@ -288,6 +288,20 @@ sealed class Room(RoomFile file, Limits limits)
         }
     }
 
+    /// <summary>Somebody wants to be forgotten: nothing they said stays, and a computer takes the country for good.</summary>
+    public void Forget(int person)
+    {
+        Dirty |= File.spoken.RemoveAll(s => s.from == person) > 0;
+        if (Of(person) is not { } seat) return;
+        seat.news.Clear();
+        Dirty = SeatsChanged = true;
+        if (!Running || seat.standIn) return;
+        seat.left ??= DateTime.UtcNow;
+        seat.standIn = true;
+        Order(Command.StandIn(seat.country));
+        TellOthers(seat.country, NewsKind.StandIn);
+    }
+
     /// <summary>The next enemy army on its way to land of this country, with the real seconds until it is there.</summary>
     public NewsData Raid(int country)
     {

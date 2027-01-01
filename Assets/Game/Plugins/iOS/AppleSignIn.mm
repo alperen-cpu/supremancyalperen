@@ -2,7 +2,7 @@
 #import <AuthenticationServices/AuthenticationServices.h>
 #import <UIKit/UIKit.h>
 
-typedef void (*AppleDone)(const char* token, int error);
+typedef void (*AppleDone)(const char* token, const char* code, int error);
 
 @interface GameAppleSignIn : NSObject <ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding>
 @property (nonatomic) AppleDone done;
@@ -27,23 +27,24 @@ static GameAppleSignIn* current;
     return any;
 }
 
-- (void)finish:(NSData*)token error:(int)error
+- (void)finish:(NSData*)token code:(NSData*)code error:(int)error
 {
     AppleDone done = self.done;
     current = nil;
     NSString* text = token ? [[NSString alloc] initWithData:token encoding:NSUTF8StringEncoding] : nil;
-    done(text.UTF8String, text ? 0 : error);
+    NSString* once = code ? [[NSString alloc] initWithData:code encoding:NSUTF8StringEncoding] : nil;
+    done(text.UTF8String, once.UTF8String, text ? 0 : error);
 }
 
 - (void)authorizationController:(ASAuthorizationController*)controller didCompleteWithAuthorization:(ASAuthorization*)authorization
 {
-    id credential = authorization.credential;
-    [self finish:[credential isKindOfClass:ASAuthorizationAppleIDCredential.class] ? [credential identityToken] : nil error:-1];
+    ASAuthorizationAppleIDCredential* credential = [authorization.credential isKindOfClass:ASAuthorizationAppleIDCredential.class] ? (ASAuthorizationAppleIDCredential*)authorization.credential : nil;
+    [self finish:credential.identityToken code:credential.authorizationCode error:-1];
 }
 
 - (void)authorizationController:(ASAuthorizationController*)controller didCompleteWithError:(NSError*)error
 {
-    [self finish:nil error:(int)error.code];
+    [self finish:nil code:nil error:(int)error.code];
 }
 @end
 

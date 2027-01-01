@@ -87,7 +87,10 @@ namespace Game
                 Back = () => Show(MainPage), Play = PlaySave, Fresh = NewIn, Deleted = LoadSaves
             };
             menu.Q("menuSafe").Add(saves.Page);
-            pages = new List<VisualElement>(pages) { friends.Matches, friends.Making, friends.Room, saves.Page, lobbies.List, lobbies.Lobby }.ToArray();
+            var about = AboutPage.Make(() => Show(2));
+            menu.Q("menuSafe").Add(about);
+            root.Q<Button>("aboutButton").clicked += () => Show(about);
+            pages = new List<VisualElement>(pages) { friends.Matches, friends.Making, friends.Room, saves.Page, lobbies.List, lobbies.Lobby, about }.ToArray();
             var together = root.Q<Button>("friendsButton");
             UiParts.Show(together, Online.Available);
             var lobbyButton = root.Q<Button>("lobbyButton");

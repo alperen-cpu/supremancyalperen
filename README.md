@@ -43,6 +43,8 @@ Unity ile yapılan bir hobi projesi. Önce iPhone ve iPad, sonra Android. Geliş
 
 - Harita verisi ve kabartma: [Natural Earth](https://www.naturalearthdata.com) (kamu malı)
 - Menü fotoğrafları: [Wikimedia Commons](https://commons.wikimedia.org)'taki kamu malı ABD ordusu fotoğrafları. Kullanılmaları, ABD Savunma Bakanlığı'nın oyunu desteklediği anlamına gelmez.
+- General yüzleri: [MakeHuman](https://static.makehumancommunity.org) topluluğunun modelleriyle çizildi (CC0)
+- Bayraklar: [Noto Color Emoji](https://github.com/googlefonts/noto-emoji) (SIL Open Font License)
 - Yazı tipi: [Lato](https://www.latofonts.com) (SIL Open Font License)
 
 Oyundaki olaylar kurgudur.

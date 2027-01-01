@@ -12,6 +12,7 @@
   <ItemGroup>
     <!-- Accounts are those of the game's own Unity project. -->
     <AssemblyMetadata Include="UnityProject" Value="$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../ProjectSettings/ProjectSettings.asset')), '(?&lt;=cloudProjectId: )[0-9a-f-]+'))" />
+    <AssemblyMetadata Include="AppleClient" Value="$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../ProjectSettings/ProjectSettings.asset')), '(?&lt;=iPhone: )com\.[A-Za-z0-9.-]+'))" />
   </ItemGroup>
   <ItemGroup>
     <!-- The very rules the game runs, not a copy. -->

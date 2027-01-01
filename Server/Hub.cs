@@ -7,10 +7,9 @@ using Game.Rules;
 namespace Game.Server;
 
 /// <summary>Knows all people, rooms and open connections. One lock guards everything; work under it takes milliseconds.</summary>
-sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, ILogger<Hub> log) : BackgroundService
+sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, Apple apple, ILogger<Hub> log) : BackgroundService
 {
     readonly object gate = new();
-    /// <summary>The one new matches are played on.</summary>
     readonly PersonsFile persons = store.LoadPersons();
     readonly List<Room> rooms = [];
     readonly List<Line> lines = [];
@@ -23,7 +22,8 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
     /// <summary>How much every person has said lately. By person, so that a new connection does not help.</summary>
     readonly Dictionary<int, Talk> talks = [];
     sealed class Talk { public double left; public DateTime last, until; public int times; }
-    DateTime today = DateTime.UtcNow.Date;
+    /// <summary>Not set at first, so that old complaints also go on a server that is restarted every day.</summary>
+    DateTime today;
     readonly DateTime started = DateTime.UtcNow;
 
     // ---- Clock ----
@@ -191,6 +191,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
             newcomers.Clear();
             summaries.Clear();
             complaints.Clear();
+            store.TidyReports(now.AddDays(-limits.ForgetReports));
         }
         foreach (var (id, t) in talks) if (now - t.last > TimeSpan.FromMinutes(10) && now > t.until) talks.Remove(id);
         banned = store.LoadBanned();
@@ -203,7 +204,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
         var here = new HashSet<int>();
         foreach (var l in lines) if (l.Person != null) here.Add(l.Person.id);
         foreach (var r in rooms) foreach (var s in r.File.seats) here.Add(s.id);
-        int gone = persons.persons.RemoveAll(p => !p.played && !here.Contains(p.id) && !banned.Contains(p.id) && (now - p.seen).TotalDays > limits.ForgetAfter);
+        int gone = persons.persons.RemoveAll(p => !here.Contains(p.id) && !banned.Contains(p.id) && (now - p.seen).TotalDays > (p.played ? limits.ForgetPlayed : limits.ForgetAfter));
         foreach (var p in persons.persons) gone += p.fled.RemoveAll(f => now - f.at > TimeSpan.FromDays(1));
         if (gone > 0) personsDirty = true;
     }
@@ -323,6 +324,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
             case Wire.Say: Say(line, Read<SayData>()); break;
             case Wire.Block: Block(line, Read<BlockData>()); break;
             case Wire.Report: Report(line, Read<ReportData>()); break;
+            case Wire.Erase: if (!line.Erasing) _ = Erase(line, line.Person, Read<EraseData>().apple); break;
         }
     }
 
@@ -398,6 +400,51 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
         }
     }
 
+    /// <summary>Forgets a player, and with an account also what the same account has done on other devices.</summary>
+    async Task Erase(Line line, Person person, string code)
+    {
+        line.Erasing = true;
+        bool revoked = await apple.Revoke(code).ConfigureAwait(false);
+        lock (gate)
+        {
+            var gone = persons.persons.FindAll(p => Same(p, person));
+            foreach (var l in lines.ToArray())
+            {
+                if (l.Person == null || !gone.Contains(l.Person)) continue;
+                l.Person = Leave(l);
+                if (l != line) l.Cut();
+            }
+            foreach (var room in rooms.ToArray())
+            {
+                foreach (var p in gone)
+                {
+                    room.Forget(p.id);
+                    if (room.File.state == RoomState.Waiting) room.File.seats.RemoveAll(s => s.id == p.id);
+                }
+                if (room.File.state != RoomState.Waiting) continue;
+                if (room.File.open) Count(room);
+                else if (room.File.seats.Count == 0)
+                {
+                    rooms.Remove(room);
+                    store.Delete(room);
+                    continue;
+                }
+                ShowLobby(room);
+            }
+            persons.persons.RemoveAll(gone.Contains);
+            foreach (var p in persons.persons) p.blocked.RemoveAll(id => gone.Exists(g => g.id == id));
+            foreach (var p in gone)
+            {
+                talks.Remove(p.id);
+                complaints.Remove(p.id);
+            }
+            store.Save(persons);
+            line.Erasing = false;
+            line.Send(Wire.Erased, new ErasedData { apple = revoked });
+            log.LogInformation("{count} oyuncu kaydı istek üzerine silindi", gone.Count);
+        }
+    }
+
     /// <summary>One line of plain characters.</summary>
     static string Clean(string text, int most)
     {
@@ -415,7 +462,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
 
     // ---- Rooms ----
 
-    string NameOf(int person) => PersonOf(person)?.name ?? "?";
+    string NameOf(int person) => PersonOf(person)?.name ?? "Eski oyuncu";
     string NameOf(int person, Person reader) => reader.blocked.Contains(person) ? "Oyuncu " + person : NameOf(person);
     Room Find(int id) => rooms.Find(r => r.File.id == id);
     bool Present(Room room, int person) => lines.Exists(l => l.Person?.id == person && (l.Match == room || l.Lobby == room));

@@ -8,10 +8,13 @@ namespace Game
     /// <summary>The "Sign in with Apple" sheet of iOS. Everywhere else it is not there.</summary>
     public static class AppleSignIn
     {
+        /// <summary>Who the player is, and a code with which the server can take the permission back; that one is good once, for five minutes.</summary>
+        public sealed class Proof { public string token, code; }
+
 #if UNITY_IOS && !UNITY_EDITOR
         const int Cancelled = 1001;
-        delegate void Done(string token, int error);
-        static TaskCompletionSource<string> waiting;
+        delegate void Done(string token, string code, int error);
+        static TaskCompletionSource<Proof> waiting;
 
         [DllImport("__Internal")] static extern void GameAppleStart(Done done);
         [DllImport("__Internal")] static extern int GameAppleLogo(int size, out IntPtr png);
@@ -20,20 +23,20 @@ namespace Game
         public static bool Available => true;
 
         [AOT.MonoPInvokeCallback(typeof(Done))]
-        static void OnDone(string token, int error)
+        static void OnDone(string token, string code, int error)
         {
             var job = waiting;
             waiting = null;
-            if (token != null) job.SetResult(token);
+            if (token != null) job.SetResult(new Proof { token = token, code = code });
             else if (error == Cancelled) job.SetResult(null);
             else job.SetException(new Exception("Apple girişi: " + error));
         }
 
-        /// <summary>Proof of who the player is, or null when they closed the sheet.</summary>
-        public static Task<string> Ask()
+        /// <summary>Null when the player closed the sheet.</summary>
+        public static Task<Proof> Ask()
         {
-            if (waiting != null) return Task.FromResult<string>(null);
-            waiting = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (waiting != null) return Task.FromResult<Proof>(null);
+            waiting = new TaskCompletionSource<Proof>(TaskCreationOptions.RunContinuationsAsynchronously);
             var job = waiting.Task;
             GameAppleStart(OnDone);
             return job;
@@ -52,7 +55,7 @@ namespace Game
         }
 #else
         public static bool Available => false;
-        public static Task<string> Ask() => Task.FromResult<string>(null);
+        public static Task<Proof> Ask() => Task.FromResult<Proof>(null);
         public static Texture2D Logo() => null;
 #endif
     }

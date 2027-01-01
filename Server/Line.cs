@@ -23,6 +23,8 @@ sealed class Line(WebSocket socket, string address)
     readonly long born = Environment.TickCount64;
     /// <summary>Its account is being looked at, and the open lobby it wants to go to after that, or -1.</summary>
     public bool Checking;
+    /// <summary>Its player is being forgotten.</summary>
+    public bool Erasing;
     public int Wanted = -1, Checks;
 
     /// <summary>Set once it has said who it is.</summary>

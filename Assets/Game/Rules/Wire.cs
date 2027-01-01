@@ -19,10 +19,12 @@ namespace Game.Rules
 
         // From the game
         public const string Hello = "merhaba", List = "liste", Create = "kur", Join = "katil", Enter = "gir", Pick = "sec", Start = "baslat", Leave = "ayril", Open = "ac", Close = "kapat", Order = "emir", Say = "soyle", Beat = "atim", Lobbies = "lobiler", Wait = "lobi", Ready = "hazir", Block = "engelle", Report = "sikayet";
+        /// <summary>Forget me: everything the server knows about this player. Answered by <see cref="Erased"/>.</summary>
+        public const string Erase = "unut";
         /// <summary>A <see cref="MatchReport"/>. Said without telling who one is, and answered by <see cref="Kept"/>.</summary>
         public const string Summary = "ozet";
         // From the server
-        public const string Welcome = "hosgeldin", Rooms = "odalar", Lobby = "oda", Opened = "acildi", Run = "yuru", Refused = "olmaz", Chat = "satir", Seats = "koltuklar", Error = "hata", LobbyList = "lobiler", Known = "hesapli", Kept = "ozetalindi";
+        public const string Welcome = "hosgeldin", Rooms = "odalar", Lobby = "oda", Opened = "acildi", Run = "yuru", Refused = "olmaz", Chat = "satir", Seats = "koltuklar", Error = "hata", LobbyList = "lobiler", Known = "hesapli", Kept = "ozetalindi", Erased = "unutuldu";
 
         /// <summary>Real seconds from the second player in a lobby to the start, and once everybody is ready.</summary>
         public const int Countdown = 120, ShortCountdown = 5;
@@ -55,6 +57,10 @@ namespace Game.Rules
         /// <summary><see cref="MatchMaps.Newest"/>, or <see cref="MatchMaps.World"/> for a free match.</summary>
         public int map = MatchMaps.Newest;
     }
+    /// <summary>With what the sign-in sheet of Apple gave, if there is an account behind the player.</summary>
+    [Serializable] public class EraseData { public string apple; }
+    /// <summary>Whether Apple has taken back its permission as well.</summary>
+    [Serializable] public class ErasedData { public bool apple; }
     [Serializable] public class JoinData { public string code; }
     /// <summary>A room, and with it a country, or whether the match is still on the screen and only has to go on.</summary>
     [Serializable] public class RoomData { public int room, country = -1; public bool goesOn; }

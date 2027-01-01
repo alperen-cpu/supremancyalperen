@@ -27,6 +27,8 @@ sealed class Limits
     public readonly double Greeting = Env("SAVAS_SELAM", 10);
     /// <summary>Who has never played is forgotten after this many days.</summary>
     public readonly double ForgetAfter = Env("SAVAS_UNUT_GUN", 3);
+    /// <summary>Who has played but never came back after this many days, and complaints as old as that. The privacy text says so.</summary>
+    public readonly double ForgetPlayed = 365, ForgetReports = 90;
     /// <summary>Open lobbies are only for people with an account.</summary>
     public readonly bool NeedAccount = Env("SAVAS_HESAP", 1) != 0;
     /// <summary>Chat: so many lines at once, then one every so many seconds. Who goes on is silent for a while, longer every time.</summary>

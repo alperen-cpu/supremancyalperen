@@ -200,7 +200,10 @@
                     <ui:Slider name="effectSlider" low-value="0" high-value="1" class="slider" />
                 </ui:VisualElement>
                 <ui:VisualElement name="visuals" class="sheet" />
-                <ui:Button name="settingsBack" text="GERİ" class="menu-item menu-item--back" />
+                <ui:VisualElement class="menu-row">
+                    <ui:Button name="settingsBack" text="GERİ" class="menu-item menu-item--back" />
+                    <ui:Button name="aboutButton" text="KAYNAK VE GİZLİLİK" class="menu-item menu-item--half" />
+                </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="menuAccount" class="menu-page menu-page--account">
                 <ui:Label name="accountTitle" class="page-title" />

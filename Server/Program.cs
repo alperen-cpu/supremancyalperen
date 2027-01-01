@@ -43,6 +43,7 @@ builder.Services.AddSingleton(MapFile.All(Path.Combine(AppContext.BaseDirectory,
 builder.Services.AddSingleton(limits);
 builder.Services.AddSingleton(new Store(folder));
 builder.Services.AddSingleton<Passport>();
+builder.Services.AddSingleton<Apple>();
 builder.Services.AddSingleton<Hub>();
 builder.Services.AddHostedService(s => s.GetRequiredService<Hub>());
 
