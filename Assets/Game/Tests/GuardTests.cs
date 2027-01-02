@@ -19,11 +19,12 @@ namespace Game.Tests
             specs[1].tanks = tanks;
             var w = new World(2, specs).Endowed();
             void Build(int p, Building b) { Assert.AreEqual(CommandResult.Ok, w.Build(p % 2, p, b)); w.Advance(World.Hour * 12); }
-            void Train(int p, Unit u, int n) { for (int i = 0; i < n; i++) { Assert.AreEqual(CommandResult.Ok, w.Train(p % 2, p, u)); w.Advance(World.Hour * 8); } }
+            // Put there rather than trained: countries this small may not keep as many.
+            void Station(int p, Unit u, int n) { w.Reinforce(p, u, n); w.Advance(World.Hour * 8 * n); }
             Build(0, Building.Airbase);
             if (second) Build(2, Building.Airbase);
-            if (flak > 0) { Build(1, Building.Barracks); Train(1, Unit.AirDefence, flak); }
-            if (guns > 0) { Build(0, Building.Factory); Train(0, Unit.Artillery, guns); }
+            if (flak > 0) { Build(1, Building.Barracks); Station(1, Unit.AirDefence, flak); }
+            if (guns > 0) { Build(0, Building.Factory); Station(0, Unit.Artillery, guns); }
             return w;
         }
 

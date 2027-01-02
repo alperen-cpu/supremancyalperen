@@ -14,6 +14,27 @@ namespace Game.Tests
         }
 
         [Test]
+        public void TheArmyHasALimit()
+        {
+            var specs = new[] { new ProvinceSpec { owner = 0, money = 200, neighbors = new[] { 1 }, infantry = Balance.ArmyLimit(1, 0) - 1 }, new ProvinceSpec { owner = 1, x = 300, neighbors = new[] { 0 } } };
+            var w = new World(2, specs).Endowed();
+            foreach (var b in new[] { Building.Barracks, Building.Airbase })
+            {
+                Assert.AreEqual(CommandResult.Ok, w.Build(0, 0, b));
+                w.Advance(World.Day);
+            }
+            Assert.AreEqual(CommandResult.Ok, w.Train(0, 0, Unit.Infantry));
+            Assert.AreEqual(w.ArmyLimitOf(0), w.ArmySizeOf(0), "one in training counts");
+            w.Advance(World.Day);
+            Assert.AreEqual(CommandResult.ArmyFull, w.Train(0, 0, Unit.Infantry));
+            Assert.AreEqual(CommandResult.Ok, w.Train(0, 0, Unit.Plane), "planes do not count");
+            w.Advance(World.Day);
+            Assert.AreEqual(CommandResult.Ok, w.Build(0, 0, Building.Industry));
+            w.Advance(World.Day);
+            Assert.AreEqual(CommandResult.Ok, w.Train(0, 0, Unit.Infantry), "industry feeds more");
+        }
+
+        [Test]
         public void PlayableCountriesStartEqual()
         {
             var w = New();

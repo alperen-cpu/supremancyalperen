@@ -66,7 +66,8 @@ namespace Game
             sums[2].text = "−" + GameText.Number(upkeep);
             sums[3].text = "+" + GameText.Number(net);
             sums[3].EnableInClassList("budget-value--cost", net < 1);
-            hint.text = $"{w.TroopsOf(session.Player)} birlik. Birlik başı {w.UpkeepOf(session.Player, Unit.Infantry):0}, savaş gemisi {w.UpkeepOf(session.Player, Unit.Warship):0}."
+            hint.text = (!w.ArmiesAreLimited ? "" : $"Ordu {w.ArmySizeOf(session.Player)}/{w.ArmyLimitOf(session.Player)}: şehir ve sanayi kurdukça sınır büyür, uçak ve gemi sayılmaz.\n")
+                + $"{w.TroopsOf(session.Player)} birlik. Birlik başı {w.UpkeepOf(session.Player, Unit.Infantry):0}, savaş gemisi {w.UpkeepOf(session.Player, Unit.Warship):0}."
                 + $"\nYoldakiler şu an saatte {GameText.Number(w.FuelOf(session.Player))} petrol yakıyor. Tank {Balance.FuelOf(Unit.Tank):0}, uçak {Balance.FuelOf(Unit.Plane):0}, savaş gemisi {Balance.FuelOf(Unit.Warship):0}.";
         }
     }

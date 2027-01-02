@@ -661,7 +661,7 @@ namespace Game.Rules
             return part;
         }
 
-        Army Reinforce(int province, Unit u, int amount)
+        internal Army Reinforce(int province, Unit u, int amount)
         {
             if (amount <= 0) return null;
             var army = armies.Find(a => !a.OnRoad && a.From == province && a.Owner == owner[province]);

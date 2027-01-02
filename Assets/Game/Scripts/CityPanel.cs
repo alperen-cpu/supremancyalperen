@@ -418,7 +418,7 @@ namespace Game
                 case Building.Industry:
                     double now = World.YieldOf(province, Rules.Resource.Money), oil = World.IsOil(province) ? Balance.OilMoney * (World.BlockaderOf(province) >= 0 ? Balance.BlockadeYield : 1) : 0;
                     double next = oil + (now - oil) * (1 + Balance.IndustryBonus * (level + 1)) / (1 + Balance.IndustryBonus * level);
-                    return ($"{GameText.Number(now)} → {GameText.Number(next)}", "para, her saat");
+                    return ($"{GameText.Number(now)} → {GameText.Number(next)}", World.ArmiesAreLimited ? $"para, her saat · ordu sınırı +{Balance.ArmyPerIndustry:0}" : "para, her saat");
                 case Building.Barracks: return level > 0 ? (faster, "asker yetişir") : ("Piyade", "ve hava savunması yetişir");
                 case Building.Factory: return level > 0 ? (faster, "tank ve topçu yetişir") : ("Tank", "ve topçu yetişir");
                 case Building.Airbase: return level > 0 ? (faster, "uçak yetişir") : ("Uçak", "yetişir ve buradan kalkar");
@@ -451,6 +451,7 @@ namespace Game
             text = can == CommandResult.Ok ? showTroops ? "EĞİT" : World.LevelOf(province, building) > 0 ? "YÜKSELT" : "İNŞA ET"
                 : can == CommandResult.MaxLevel ? "TAMAMLANDI"
                 : can == CommandResult.Busy ? showTroops ? "EĞİTİM SÜRÜYOR" : work.what == (int)building ? "İNŞAAT SÜRÜYOR" : "BAŞKA İNŞAAT SÜRÜYOR"
+                : can == CommandResult.ArmyFull ? "ORDU SINIRI DOLU"
                 : can == CommandResult.TooExpensive ? "KAYNAK YETMİYOR" : World.Winner >= 0 ? "MAÇ BİTTİ" : "ŞU AN OLMAZ";
             return can == CommandResult.Ok;
         }
@@ -467,9 +468,15 @@ namespace Game
             {
                 pen.Picture(art.Of(unit), middle, h / 2, WellWide - 46);
                 pen.Text(TroopNames[(int)unit], x, 18, 29, ResearchPen.Plain, -1);
+                bool land = World.ArmiesAreLimited && unit != Unit.Plane && unit != Unit.Warship;
                 string here = World.UnitsOf(province, unit).ToString();
                 pen.Text(here, x + w, 18, 25, Gold, 1);
                 pen.Text("Burada", x + w - here.Length * 14.5f - 8, 19, 19, Pale, 1);
+                if (land)
+                {
+                    int size = World.ArmySizeOf(Me), limit = World.ArmyLimitOf(Me);
+                    pen.Text($"Ordu {size}/{limit}", x + w - here.Length * 14.5f - 100, 19, 19, size >= limit ? Missing : Pale, 1);
+                }
                 float wide = (w - 28) / 3;
                 void Power(int i, string name, float share)
                 {

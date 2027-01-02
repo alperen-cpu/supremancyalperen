@@ -58,7 +58,7 @@ namespace Game.Rules
         /// <summary>Game time after which the largest country wins: five real days at normal speed.</summary>
         public const double MatchLength = 5 * ClockRate * World.Day;
         /// <summary>Raise it whenever a number in here or an income changes: reports of matches are only compared within one edition.</summary>
-        public const int Edition = 2;
+        public const int Edition = 3;
 
         // ---- Scenarios ----
 
@@ -90,6 +90,9 @@ namespace Game.Rules
 
         /// <summary>Money every unit costs its country per game hour. It never takes more than the country earns.</summary>
         public const double Upkeep = 8, WarshipUpkeep = 24;
+        /// <summary>Land units a country can keep: so many for everybody, and more for each city and each level of industry. Planes and ships do not count.</summary>
+        public const double ArmyBase = 14, ArmyPerCity = .5, ArmyPerIndustry = 1;
+        public static int ArmyLimit(int cities, int industry) => (int)(ArmyBase + ArmyPerCity * cities + ArmyPerIndustry * industry);
         public static double UpkeepOf(Unit u) => u == Unit.Warship ? WarshipUpkeep : Upkeep;
         /// <summary>Oil a unit burns per game hour on the move: tanks on the march, planes in the air, warships under way. A country without oil keeps its planes and ships at home.</summary>
         public static double FuelOf(Unit u) => fuel[(int)u];

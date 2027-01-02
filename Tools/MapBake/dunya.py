@@ -3,10 +3,10 @@
 Eyaleti olmayanlar burada komşularıyla birleşmiştir. Etiketin yeri ve boyu 0 ise ülkenin şeklinden bulunur."""
 import math
 # Gelir katı (botlu maçlarla ölçüldü)
-INCOME = {"TUR": 1.08, "RUS": 1.295, "DEU": 0.92, "FRA": 0.925, "GBR": 1.05, "EGY": 1.105, "IRN": 1.015, "USA": 1.095, "CHN": 1.39, "IND": 1.18, "BRA": 1.025, "JPN": 1.02, "AUS": 1.23, "ZAF": 1.08}
+INCOME = {"TUR": 1.24, "RUS": 1.295, "DEU": 0.92, "FRA": 0.925, "GBR": 1.05, "EGY": 1.22, "IRN": 1.08, "USA": 1.22, "CHN": 1.17, "IND": 1.18, "BRA": 1.025, "JPN": 1.08, "AUS": 1.33, "ZAF": 0.97}
 # Kolay botlar yavaştır, maçı çoğu kez süre bitirir ve en çok eyaleti olan kazanır. Bu yüzden Kolay'da gelirler ayrıdır,
 # rakipsiz köşelerdeki (Amerika, Güney Afrika) tarafsız eyaletlerde de fazladan piyade durur; dar yerdekilerin çevresinde az.
-EASY = {"TUR": 1.08, "RUS": 1.2, "DEU": 1.15, "FRA": 1.2, "GBR": 1.6, "EGY": 1.25, "IRN": 0.97, "USA": 0.82, "CHN": 1.4, "IND": 1.12, "BRA": 0.97, "JPN": 1.65, "AUS": 1.3, "ZAF": 1.08}
+EASY = {"TUR": 1.8, "RUS": 1.04, "DEU": 1.15, "FRA": 1.2, "GBR": 1.6, "EGY": 1.25, "IRN": 0.9, "USA": 0.82, "CHN": 1.02, "IND": 1.02, "BRA": 0.95, "JPN": 1.65, "AUS": 1.3, "ZAF": 1.08}
 GUARD = {c: n for n, codes in {8: "COL VEN GUY ECU PER BOL PRY CHL ARG URY", 10: "CAN GRL MEX GTM CUB DOM", 3: "AGO ZMB MOZ ZWE BWA NAM MDG COD TZA",
                                -1: "KOR PRK TWN PHL IDN MYS IRL NOR SWE DNK BEL ISL ESP PRT"}.items() for c in codes.split()}
 C = [

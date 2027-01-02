@@ -5,7 +5,7 @@ namespace Game.Rules
 {
     public enum Relation { Peace, Alliance, War }
 
-    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar, NoCoast, NeedsResearch, AllianceFull, OathInTheWay, NoConnection, NoFuel, Guarded, Resting, NotGrown, SiteTaken, TradeFull, PartnerFull }
+    public enum CommandResult { Ok, Invalid, SameCountry, AlreadySo, AllianceInTheWay, WarInTheWay, NotAtWar, NotYours, Busy, MaxLevel, NeedsBuilding, TooExpensive, AtPeace, NoPath, TooFar, NoCoast, NeedsResearch, AllianceFull, OathInTheWay, NoConnection, NoFuel, Guarded, Resting, NotGrown, SiteTaken, TradeFull, PartnerFull, ArmyFull }
 
     /// <summary>
     /// The whole match: clock, owners, diplomacy, economy and armies. Knows nothing about Unity, so a server can run the same code.

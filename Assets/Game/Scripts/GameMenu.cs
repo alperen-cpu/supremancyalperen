@@ -529,6 +529,7 @@ namespace Game
                 (Icon.War, "Karanlık ülkenin ordusunu göremezsin. Savaş ilan edince ortaya çıkar."),
                 (Icon.Tank, "Orduna dokun, hedefe dokun, sonra Gönder'e bas. Parmağınla sürüklersen hemen yola çıkar. Düşmanla karşılaşınca her saat bir tur savaşılır."),
                 (Icon.Manpower, $"Her birlik saatte {Balance.Upkeep:0} para bakım ister. Bir savaşta tarafın {Balance.CrowdFrom} birlikten sonrası çeyrek güçle vurur, {Balance.PressFrom} birliği geçerse kalabalıklaştıkça daha çok hasar yer."),
+                (Icon.Barracks, $"Serbest oyunda ülkenin besleyebileceği kara birliği sınırlıdır: {Balance.ArmyBase:0} + her iki şehre 1 + her sanayi seviyesine {Balance.ArmyPerIndustry:0}. Uçak ve gemi sayılmaz. Şehir kaybedersen birliklerin dağılmaz, ama yenisi yetişmez."),
                 (Icon.Oil, $"Yürüyen tank saatte {Balance.FuelOf(Rules.Unit.Tank):0}, uçan uçak {Balance.FuelOf(Rules.Unit.Plane):0}, giden savaş gemisi {Balance.FuelOf(Rules.Unit.Warship):0} petrol yakar. Petrol biterse uçak ve gemi yola çıkamaz."),
                 (Icon.Ship, "Kıyıdan kıyıya ordu kendiliğinden gemiye biner: 2 saat biniş, denizde iki kat hasar."),
                 (Icon.Plane, $"Hava üssündeki uçaklar {Balance.AirRange:0} km içindeki orduyu bir kez vurup döner. Başka üssüne dokunursan oraya taşınır."),

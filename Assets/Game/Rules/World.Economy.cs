@@ -88,6 +88,34 @@ namespace Game.Rules
             foreach (var f in flights) if (f.Owner == country && f.Phase != FlightPhase.Rearming) sum += f.Count;
             return sum;
         }
+
+        static bool OnLand(Unit u) => u != Unit.Plane && u != Unit.Warship;
+
+        /// <summary>Land units of a country, those in training included.</summary>
+        public int ArmySizeOf(int country)
+        {
+            int sum = 0;
+            foreach (var a in armies) if (a.Owner == country) sum += a.Size;
+            for (int p = 0; p < owner.Length; p++) if (owner[p] == country && training[p].Active && OnLand((Unit)training[p].what)) sum++;
+            return sum;
+        }
+
+        /// <summary>Scenarios bring armies and waves of their own and are balanced with them, so only a free match has a limit.</summary>
+        public bool ArmiesAreLimited => Plan == null;
+
+        /// <summary>Land units a country can keep in a free match. Whoever has more, say after losing cities, keeps them but trains no new ones.</summary>
+        public int ArmyLimitOf(int country)
+        {
+            int cities = 0, industry = 0;
+            for (int p = 0; p < owner.Length; p++)
+            {
+                if (owner[p] != country) continue;
+                cities++;
+                industry += levels[p, (int)Building.Industry];
+            }
+            return Balance.ArmyLimit(cities, industry);
+        }
+
         public int LevelOf(int province, Building b) => levels[province, (int)b];
         /// <summary>Units of the province's owner that are stationed there.</summary>
         public int UnitsOf(int province, Unit u)
@@ -155,6 +183,7 @@ namespace Game.Rules
             int level = levels[province, (int)Balance.TrainedIn(u)];
             if (level == 0) return CommandResult.NeedsBuilding;
             if (training[province].Active) return CommandResult.Busy;
+            if (ArmiesAreLimited && OnLand(u) && ArmySizeOf(country) >= ArmyLimitOf(country)) return CommandResult.ArmyFull;
             var cost = CostOf(country, u, level);
             if (!CanAfford(country, cost)) return CommandResult.TooExpensive;
             if (rehearsing) return CommandResult.Ok;
