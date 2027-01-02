@@ -41,6 +41,21 @@ if (args.Length > 0 && args[0] == "son")
     return;
 }
 
+if (args.Length > 0 && args[0] == "sikayet")
+{
+    // sunucu sikayet: who has been complained about, and who is kept out.
+    Console.Write(Court.Complaints(folder));
+    return;
+}
+
+if (args.Length > 0 && args[0] is ("yasakla" or "affet"))
+{
+    // sunucu yasakla NUMARA [neden], sunucu affet NUMARA.
+    if (args.Length < 2 || !int.TryParse(args[1], out int id)) Console.WriteLine("Kullanım: yasakla NUMARA [neden] | affet NUMARA");
+    else Console.Write(args[0] == "yasakla" ? Court.Ban(folder, id, string.Join(' ', args.Skip(2))) : Court.Forgive(folder, id));
+    return;
+}
+
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.TimestampFormat = "HH:mm:ss "; }).AddFilter("Microsoft", LogLevel.Warning);
 // Only this computer can reach it unless told otherwise.

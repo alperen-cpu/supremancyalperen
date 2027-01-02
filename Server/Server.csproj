@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
+    <!-- The real server runs on .NET 10. With the older one that comes with Unity it is only tried out in the editor. -->
     <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.0'))">net10.0</TargetFramework>
+    <LangVersion>12</LangVersion>
     <RootNamespace>Game.Server</RootNamespace>
     <AssemblyName>sunucu</AssemblyName>
     <Nullable>disable</Nullable>

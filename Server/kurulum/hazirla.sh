@@ -1,7 +1,7 @@
 # Oyun sunucusunun kutusunu hazirlar. Bir kez, root olarak calisir.
 # Sitelere, nginx'e, guvenlik duvarina dokunmaz; kullanici ya da anahtar acmaz; disariya port acmaz.
 set -eu
-IMAJ=mcr.microsoft.com/dotnet/aspnet:8.0
+IMAJ=mcr.microsoft.com/dotnet/aspnet:10.0
 if docker inspect savas-sunucu >/dev/null 2>&1; then echo "Kutu zaten var, bir sey degistirmedim"; exit 1; fi
 if ss -tlnH | awk '{print $4}' | grep -q ':5210$'; then echo "5210 dolu, bir sey degistirmedim"; exit 1; fi
 if getent passwd 5210 || getent group 5210; then echo "5210 kimligi kullaniliyor, bir sey degistirmedim"; exit 1; fi

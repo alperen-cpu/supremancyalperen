@@ -30,21 +30,21 @@ sealed class PersonsFile { public int next = 1; public List<Person> persons = []
 sealed class Store(string folder)
 {
     const long MostReports = 5 << 20, MostMatches = 100 << 20;
-    /// <summary>What people complain about, a line each, and the numbers of those who may not come in any more, written by hand.</summary>
-    string ReportsPath => Path.Combine(folder, "sikayetler.txt");
-    string BannedPath => Path.Combine(folder, "yasakli.txt");
+    /// <summary>What people complain about, a line each, and the numbers of those who may not come in any more, see <see cref="Court"/>.</summary>
+    public static string ReportsPath(string folder) => Path.Combine(folder, "sikayetler.txt");
+    static string BannedPath(string folder) => Path.Combine(folder, "yasakli.txt");
 
     public void Report(object report)
     {
-        if (File.Exists(ReportsPath) && new FileInfo(ReportsPath).Length > MostReports) return;
-        File.AppendAllText(ReportsPath, Json.Text(report) + "\n");
+        if (File.Exists(ReportsPath(folder)) && new FileInfo(ReportsPath(folder)).Length > MostReports) return;
+        File.AppendAllText(ReportsPath(folder), Json.Text(report) + "\n");
     }
 
     /// <summary>Drops complaints from before then.</summary>
     public void TidyReports(DateTime before)
     {
-        if (!File.Exists(ReportsPath)) return;
-        var all = File.ReadAllLines(ReportsPath);
+        if (!File.Exists(ReportsPath(folder))) return;
+        var all = File.ReadAllLines(ReportsPath(folder));
         // A line nobody can read has no date either.
         bool Fresh(string line)
         {
@@ -56,7 +56,7 @@ sealed class Store(string folder)
             catch (Exception) { return false; }
         }
         var kept = Array.FindAll(all, Fresh);
-        if (kept.Length < all.Length) Replace(ReportsPath, System.Text.Encoding.UTF8.GetBytes(string.Concat(kept.Select(l => l + "\n"))));
+        if (kept.Length < all.Length) Replace(ReportsPath(folder), System.Text.Encoding.UTF8.GetBytes(string.Concat(kept.Select(l => l + "\n"))));
     }
 
     /// <summary>A line for every match that has been played, read by <see cref="Findings"/>.</summary>
@@ -87,12 +87,13 @@ sealed class Store(string folder)
         Replace(path, JsonSerializer.SerializeToUtf8Bytes(match, Json.Options));
     }
 
-    public HashSet<int> LoadBanned()
-    {
-        var banned = new HashSet<int>();
-        if (File.Exists(BannedPath)) foreach (string line in File.ReadAllLines(BannedPath)) if (int.TryParse(line.Split(' ')[0], out int id)) banned.Add(id);
-        return banned;
-    }
+    public HashSet<int> LoadBanned() => Banned(folder);
+
+    public static string[] BannedLines(string folder) => File.Exists(BannedPath(folder)) ? File.ReadAllLines(BannedPath(folder)) : [];
+    /// <summary>The number a line begins with, or -1; what follows is for people.</summary>
+    public static int NumberIn(string line) => int.TryParse(line.Split(' ')[0], out int id) ? id : -1;
+    public static HashSet<int> Banned(string folder) => [.. BannedLines(folder).Select(NumberIn).Where(id => id >= 0)];
+    public static void WriteBanned(string folder, string[] lines) => Replace(BannedPath(folder), System.Text.Encoding.UTF8.GetBytes(string.Concat(lines.Select(l => l + "\n"))));
 
     string PersonsPath => Path.Combine(folder, "kisiler.json");
     string RoomPath(int id, string ending) => Path.Combine(folder, "odalar", $"{id}.{ending}");
