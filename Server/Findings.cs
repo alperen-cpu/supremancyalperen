@@ -16,10 +16,9 @@ static class Findings
 
     public static string Tell(string path, Func<int, string[]> names)
     {
-        if (!File.Exists(path)) return "Henüz maç verisi yok.\n";
         int broken = 0;
         var last = new Dictionary<(int, int, int), MatchReport>();
-        foreach (string line in File.ReadLines(path))
+        foreach (string line in Going(path).Concat(File.Exists(path) ? File.ReadLines(path) : []))
         {
             MatchReport m = null;
             try
@@ -34,11 +33,53 @@ static class Findings
         var all = last.Values.ToList();
         var text = new StringBuilder();
         if (all.Count == 0) return "Henüz maç verisi yok.\n";
+        int running = all.RemoveAll(m => m.going);
+        if (all.Count == 0) return $"Biten maç yok, süren {running}.\n";
         int edition = all.Max(m => m.balance);
         var now = all.FindAll(m => m.balance == edition);
-        text.AppendLine($"MAÇ RAPORU · denge sürümü {edition} · {now.Count} maç" + (all.Count > now.Count ? $" (eski dengeden {all.Count - now.Count} maç sayılmadı)" : "") + (broken > 0 ? $" · okunamayan {broken}" : ""));
+        text.AppendLine($"MAÇ RAPORU · denge sürümü {edition} · {now.Count} maç" + (all.Count > now.Count ? $" (eski dengeden {all.Count - now.Count} maç sayılmadı)" : "") + (running > 0 ? $" · süren {running}" : "") + (broken > 0 ? $" · okunamayan {broken}" : ""));
         foreach (var group in now.GroupBy(m => (m.scenario, m.source, world: m.map == MatchMaps.World)).OrderBy(g => g.Key)) About(text, [.. group], names(group.Key.world ? MatchMaps.World : MatchMaps.Newest));
         return text.ToString();
+    }
+
+    /// <summary>Matches still being played, before all others so that the end of one counts.</summary>
+    static IEnumerable<string> Going(string path)
+    {
+        string folder = Store.GoingFolder(Path.GetDirectoryName(Path.GetFullPath(path)));
+        return Directory.Exists(folder) ? new DirectoryInfo(folder).GetFiles("*.json").OrderBy(f => f.LastWriteTimeUtc).Select(f => File.ReadAllText(f.FullName)) : [];
+    }
+
+    /// <summary>The story of the matches heard of last: who declared war on whom with how many troops, and how cities of people were stormed.</summary>
+    public static string Latest(string path, int count, Func<int, string[]> names)
+    {
+        var all = new List<(DateTime at, string line)>();
+        string folder = Store.GoingFolder(Path.GetDirectoryName(Path.GetFullPath(path)));
+        if (Directory.Exists(folder)) foreach (var f in new DirectoryInfo(folder).GetFiles("*.json")) all.Add((f.LastWriteTimeUtc, File.ReadAllText(f.FullName)));
+        // Only the last line has a known date.
+        if (File.Exists(path)) foreach (string line in File.ReadLines(path).TakeLast(count)) all.Add((File.GetLastWriteTimeUtc(path), line));
+        var text = new StringBuilder();
+        foreach (var (at, line) in all.OrderBy(x => x.at).TakeLast(count))
+        {
+            MatchReport m = null;
+            try
+            {
+                m = JsonSerializer.Deserialize<MatchReport>(line, Json.Options);
+            }
+            catch (JsonException) { }
+            if (m == null || !m.IsSound()) continue;
+            var who = names(m.map == MatchMaps.World ? MatchMaps.World : MatchMaps.Newest);
+            static string When(int hour) => $"{hour / 24 + 1}. gün {hour % 24:00}. saat";
+            bool Person(int c) => Array.Exists(m.countries, x => x.country == c && x.human);
+            string Called(int c) => Name(who, c) + (Person(c) ? " (oyuncu)" : "");
+            text.AppendLine().AppendLine($"== Maç {m.id} · sürüm {m.app} · {Name(Levels, m.level)} · {(m.going ? "sürüyor" : m.over ? "bitti, kazanan " + Called(m.winner) : "bırakıldı ya da elendi")} · {When(m.hours)} · son haber {at:yyyy-MM-dd HH:mm} UTC");
+            foreach (var c in m.countries.OrderByDescending(c => c.human))
+                text.AppendLine($"  {Called(c.country),-28} şehir {string.Join("/", c.cities)} · asker {string.Join("/", c.troops)} · üretim {string.Join(", ", c.made.Select((n, i) => (n, i)).Where(x => x.n > 0).Select(x => $"{x.n} {Name(Units, x.i)}"))} · bina {string.Join(", ", c.built.Select((n, i) => (n, i)).Where(x => x.n > 0).Select(x => $"{x.n} {Name(Buildings, x.i)}"))}");
+            foreach (var n in m.wars ?? [])
+                text.AppendLine($"  {(Person(n.on) || Person(n.by) ? ">>" : "  ")} {When(n.hour)}: {Called(n.by)} → {Called(n.on)} savaş açtı · asker {n.troops}/{n.foeTroops} · şehir {n.cities}/{n.foeCities} · savunanın sanayisi {n.foeIndustry}");
+            foreach (var n in m.storms ?? [])
+                text.AppendLine($"  >> {When(n.hour)}: {Called(n.by)}, {Called(n.on)} toprağına (bölge {n.province}) {n.troops} askerle saldırdı, karşısında {n.foeTroops} · {(n.winner < 0 ? "sürüyor" : "kazanan " + Called(n.winner))}");
+        }
+        return text.Length == 0 ? "Henüz maç verisi yok.\n" : text.ToString();
     }
 
     static string Share(int part, int whole) => whole == 0 ? "-" : $"%{100.0 * part / whole:0}";

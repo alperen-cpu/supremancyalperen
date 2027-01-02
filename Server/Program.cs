@@ -34,6 +34,13 @@ if (args.Length > 0 && args[0] == "rapor")
     return;
 }
 
+if (args.Length > 0 && args[0] == "son")
+{
+    // sunucu son [kaç maç]: the latest matches one by one, also those still being played.
+    Console.Write(Findings.Latest(Store.MatchesPath(folder), args.Length > 1 && int.TryParse(args[1], out int count) ? count : 1, number => MapFile.NamesOf(Path.Combine(AppContext.BaseDirectory, "Map"), number)));
+    return;
+}
+
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.TimestampFormat = "HH:mm:ss "; }).AddFilter("Microsoft", LogLevel.Warning);
 // Only this computer can reach it unless told otherwise.

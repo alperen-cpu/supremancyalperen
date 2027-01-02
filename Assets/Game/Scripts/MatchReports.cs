@@ -10,7 +10,7 @@ using UnityEngine;
 namespace Game
 {
     /// <summary>
-    /// Sends short summaries of matches against computers to the server. What cannot be sent now waits in files.
+    /// Sends short summaries of matches against computers to the server, while they are played and at the end. What cannot be sent now waits in files.
     /// There is nothing in them about the player or the device, and the connection is one of its own, on which the game never says who is playing.
     /// The privacy text of the game has to mention it.
     /// </summary>
@@ -32,7 +32,10 @@ namespace Game
             {
                 Directory.CreateDirectory(Folder);
                 // By its number, so that the end of a match replaces what was written when the player fell.
-                File.WriteAllText(Path.Combine(Folder, report.id + ".json"), JsonUtility.ToJson(report));
+                string going = Path.Combine(Folder, report.id + "-suren.json");
+                File.WriteAllText(report.going ? going : Path.Combine(Folder, report.id + ".json"), JsonUtility.ToJson(report));
+                // The end says all that was told on the way.
+                if (!report.going) File.Delete(going);
                 var files = Waiting();
                 for (int i = 0; i < files.Length - MostWaiting; i++) File.Delete(files[i]);
             }

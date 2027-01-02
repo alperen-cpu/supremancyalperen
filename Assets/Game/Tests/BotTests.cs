@@ -43,6 +43,39 @@ namespace Game.Tests
             return new World(Countries, specs);
         }
 
+        /// <summary>When a computer first declares war on the person in country 0, in days; 99 for never.</summary>
+        static double FirstWar(int seed, bool among, int hidden, double days, bool begins = false)
+        {
+            var w = New(seed, hidden);
+            Func<int, bool> human = c => c == 0;
+            var bots = among ? Bots.Among(w, Playable, human, Difficulty.Normal, seed) : new Bots(w, Playable, human, Difficulty.Normal, seed);
+            double first = 99;
+            w.RelationChanged += (a, b, next) => { if (next == Relation.War && (a == 0 || b == 0)) first = Math.Min(first, w.Time / World.Day); };
+            if (begins)
+            {
+                w.DeclareWar(0, 1);
+                first = 99;
+            }
+            bots.Advance(days * World.Day);
+            return first;
+        }
+
+        static double[] FirstWars(bool among, int hidden, double days, bool begins = false) => Enumerable.Range(1, 12).AsParallel().Select(s => FirstWar(s, among, hidden, days, begins)).ToArray();
+
+        [Test]
+        public void PeopleAreLeftAloneAtFirst([Values] bool among)
+        {
+            var wars = FirstWars(among, 0, 8);
+            Assert.GreaterOrEqual(wars.Min(), 5);
+            Assert.Less(wars.Min(), 8, "Koruma bitince kimse saldırmıyor");
+        }
+
+        [Test]
+        public void WhoBeginsAWarIsNotSpared() => Assert.Less(FirstWars(false, 0, 5, true).Min(), 5);
+
+        [Test]
+        public void ALargeArmyKeepsOthersAway() => Assert.Less(FirstWars(false, 20, 8).Count(d => d < 99), FirstWars(false, 0, 8).Count(d => d < 99));
+
         static string State(World w, int without = -1)
         {
             var text = "";

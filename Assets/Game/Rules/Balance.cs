@@ -58,7 +58,7 @@ namespace Game.Rules
         /// <summary>Game time after which the largest country wins: five real days at normal speed.</summary>
         public const double MatchLength = 5 * ClockRate * World.Day;
         /// <summary>Raise it whenever a number in here or an income changes: reports of matches are only compared within one edition.</summary>
-        public const int Edition = 1;
+        public const int Edition = 2;
 
         // ---- Scenarios ----
 
@@ -79,6 +79,8 @@ namespace Game.Rules
 
         /// <summary>Game time in which computer countries keep the peace.</summary>
         public const double QuietStart = World.Day;
+        /// <summary>The same towards people who have not declared war on a great country themselves: time to build something worth defending.</summary>
+        public const double QuietForPeople = 5 * World.Day;
         /// <summary>Share of its yield a province gives while occupied.</summary>
         public const double OccupiedYield = .5;
         /// <summary>Extra yield per industry level.</summary>

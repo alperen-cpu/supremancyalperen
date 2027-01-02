@@ -67,6 +67,24 @@ sealed class Store(string folder)
         string path = MatchesPath(folder);
         if (File.Exists(path) && new FileInfo(path).Length > MostMatches) return;
         File.AppendAllText(path, Json.Text(match) + "\n");
+        if (match.source == (int)ReportSource.Device) File.Delete(GoingPath(match));
+    }
+
+    /// <summary>Matches still being played, a file each.</summary>
+    public static string GoingFolder(string folder) => Path.Combine(folder, "suren");
+    string GoingPath(MatchReport match) => Path.Combine(GoingFolder(folder), match.id + ".json");
+
+    /// <summary>Keeps only the latest word of every match; the oldest make room when there are too many.</summary>
+    public void RememberGoing(MatchReport match, int most)
+    {
+        Directory.CreateDirectory(GoingFolder(folder));
+        string path = GoingPath(match);
+        if (!File.Exists(path))
+        {
+            var all = new DirectoryInfo(GoingFolder(folder)).GetFiles("*.json");
+            if (all.Length >= most) all.MinBy(f => f.LastWriteTimeUtc).Delete();
+        }
+        Replace(path, JsonSerializer.SerializeToUtf8Bytes(match, Json.Options));
     }
 
     public HashSet<int> LoadBanned()

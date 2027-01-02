@@ -27,6 +27,7 @@ namespace Game.Rules
 
         readonly World world;
         readonly IReadOnlyList<bool> playable;
+        readonly Func<int, bool> human;
         readonly Skill skill;
         readonly Dice random;
         readonly Memory[] memory;
@@ -44,10 +45,11 @@ namespace Game.Rules
         public Mind Mind { get; set; }
         public double Next => Mind == Mind.Sleeps ? Never : Math.Min(think, answer);
 
-        public Bot(World world, int country, IReadOnlyList<bool> playable, Skill skill, int seed)
+        public Bot(World world, int country, IReadOnlyList<bool> playable, Func<int, bool> human, Skill skill, int seed)
         {
             this.world = world;
             this.playable = playable;
+            this.human = human;
             this.skill = skill;
             Country = country;
             random = new Dice(seed);
@@ -184,6 +186,22 @@ namespace Game.Rules
             return sum;
         }
 
+        /// <summary>The same for a country whose armies are out of sight.</summary>
+        double ArmiesOf(int country)
+        {
+            double sum = 0;
+            foreach (var a in world.Armies) if (a.Owner == country) sum += Power(a);
+            return sum;
+        }
+
+        /// <summary>A person is left alone at first, unless they began a war with a great country.</summary>
+        bool Spared(int country)
+        {
+            if (!human(country) || world.Plan != null || world.Time >= Balance.QuietForPeople) return false;
+            foreach (var n in world.WarNotes) if (n.by == country && playable[n.on]) return false;
+            return true;
+        }
+
         /// <summary>Counted when its armies are in sight, otherwise guessed from its size, the date and the wars it is in.</summary>
         double Strength(int country)
         {
@@ -193,7 +211,9 @@ namespace Game.Rules
             double byDate = 3 + provinces * (1 + .06 * world.Time / World.Hour), likeMe = power * provinces / Math.Max(1, mine.Count);
             int wars = 0;
             for (int c = 0; c < world.CountryCount; c++) if (world.AtWar(country, c)) wars++;
-            return Math.Min(byDate, likeMe) / (1 + .5 * wars);
+            double guess = Math.Min(byDate, likeMe) / (1 + .5 * wars);
+            // Somebody who stays small and builds is no easy prey: a large army keeps others away.
+            return human(country) ? Math.Max(guess, ArmiesOf(country)) : guess;
         }
 
         double Misjudged(double strength) => strength * (1 + skill.misjudge * (2 * random.NextDouble() - 1));
@@ -254,7 +274,7 @@ namespace Game.Rules
             if (target >= 0 && !Launches(target) && SomebodyLaunches()) target = -1;
             if (target >= 0)
             {
-                if (world.HasFallen(target) || world.RelationOf(Country, target) != Relation.Peace || !Borders(target)) target = -1;
+                if (world.HasFallen(target) || world.RelationOf(Country, target) != Relation.Peace || !Borders(target) || Spared(target)) target = -1;
                 else if (world.Time >= targetUntil || Gathered() > (Launches(target) ? .4 : .7) || power > 3 * Strength(target))
                 {
                     int on = target;
@@ -324,7 +344,7 @@ namespace Game.Rules
             void Weigh(int province, double ease)
             {
                 int c = world.OwnerOf(province);
-                if (!seen.Add(c) || world.RelationOf(Country, c) != Relation.Peace || world.Time < memory[c].calmUntil && !Launches(c)) return;
+                if (!seen.Add(c) || Spared(c) || world.RelationOf(Country, c) != Relation.Peace || world.Time < memory[c].calmUntil && !Launches(c)) return;
                 double odds = power / Math.Max(1, Misjudged(Strength(c)));
                 if (odds < Needed(c)) return;
                 ease *= 1 + .8 * world.OilOf(c) + (world.HoldLeft(c) >= 0 ? 3 : 0);

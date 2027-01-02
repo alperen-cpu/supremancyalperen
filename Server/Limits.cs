@@ -23,6 +23,8 @@ sealed class Limits
     public readonly int LinesPerAddress = (int)Env("SAVAS_ADRES_BAGLANTI", 10), NewPerAddress = (int)Env("SAVAS_ADRES_YENI", 20);
     /// <summary>Summaries of matches taken from one address a day.</summary>
     public readonly int SummariesPerAddress = 40;
+    /// <summary>The same for matches still being played, and how many of these are kept.</summary>
+    public readonly int GoingPerAddress = 1000, MostGoing = 2000;
     /// <summary>Seconds a connection may take to say who it is.</summary>
     public readonly double Greeting = Env("SAVAS_SELAM", 10);
     /// <summary>Who has never played is forgotten after this many days.</summary>

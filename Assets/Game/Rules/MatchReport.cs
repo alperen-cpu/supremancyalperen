@@ -28,6 +28,17 @@ namespace Game.Rules
         public bool rose;
     }
 
+    /// <summary>A city of a person, or one a person went for, was stormed.</summary>
+    [Serializable]
+    public struct StormNote
+    {
+        public int hour, province, by, on;
+        /// <summary>Units of everybody on either side, all that joined counted.</summary>
+        public int troops, foeTroops;
+        /// <summary>Who won it, or -1 while it goes on.</summary>
+        public int winner;
+    }
+
     /// <summary>
     /// What is kept of a match to see how fair the game is: countries and numbers, nothing about the people who played.
     /// Only public fields, so that Unity and .NET write them alike.
@@ -35,7 +46,7 @@ namespace Game.Rules
     [Serializable]
     public class MatchReport
     {
-        const int Form = 1, MostDays = 40, MostCount = 1000000, MostHours = 24 * 1000;
+        const int Form = 1, MostNotes = 300, MostDays = 40, MostCount = 1000000, MostHours = 24 * 1000;
         /// <summary>Matches given up earlier than this say nothing.</summary>
         const double Shortest = 6 * World.Hour;
 
@@ -48,24 +59,55 @@ namespace Game.Rules
         public string app;
         /// <summary>Somebody won; otherwise the match was given up or the player is out.</summary>
         public bool over;
+        /// <summary>Told while the match is still being played; a later one takes its place.</summary>
+        public bool going;
         /// <summary>It was won with a rocket.</summary>
         public bool launched;
         public int winner = -1, hours;
         public CountryReport[] countries;
+        /// <summary>The latest declarations of war and storms, none in reports of older versions of the game.</summary>
+        public WarNote[] wars;
+        public StormNote[] storms;
 
         /// <summary>Null when there is nothing worth telling.</summary>
-        public static MatchReport Of(World w, MatchMap on, int map, Func<int, bool> human, Difficulty level, ReportSource source, bool quick, string app)
+        public static MatchReport Of(World w, MatchMap on, int map, Func<int, bool> human, Difficulty level, ReportSource source, bool quick, string app, bool going = false)
         {
             // After a win everybody just plays on.
-            if (w.Endless || !w.Chronicle.Complete || w.Winner < 0 && w.Time < Shortest) return null;
+            if (w.Endless || !w.Chronicle.Complete || w.Winner < 0 && w.Time < (going ? World.Hour : Shortest)) return null;
             var active = w.Active ?? on.playable;
             var countries = new List<CountryReport>();
             for (int c = 0; c < w.CountryCount; c++) if (active[c]) countries.Add(About(w, c, human(c)));
             return new MatchReport
             {
                 id = w.Number, map = map, scenario = (int)w.Scenario, level = (int)level, source = (int)source, quick = quick, app = app,
+                going = going && w.Winner < 0, wars = Latest(w.WarNotes), storms = Storms(w, human),
                 over = w.Winner >= 0, winner = w.Winner, launched = w.Winner >= 0 && w.Launched(w.Winner), hours = (int)(w.Time / World.Hour), countries = countries.ToArray()
             };
+        }
+
+        static T[] Latest<T>(IReadOnlyList<T> notes)
+        {
+            var some = new T[Math.Min(MostNotes, notes.Count)];
+            for (int i = 0; i < some.Length; i++) some[i] = notes[notes.Count - some.Length + i];
+            return some;
+        }
+
+        static StormNote[] Storms(World w, Func<int, bool> human)
+        {
+            var all = new List<StormNote>();
+            foreach (var clash in w.Chronicle.Clashes)
+            {
+                if (clash.OnRoad || !clash.parties.Exists(p => human(p.Owner))) continue;
+                int on = OwnerAt(w, clash.Near, clash.Start);
+                var holder = clash.parties.Find(p => p.Owner == on);
+                int side = holder?.Side ?? 0;
+                var by = clash.parties.Find(p => p.Side != side);
+                if (by == null) continue;
+                var note = new StormNote { hour = (int)(clash.Start / World.Hour), province = clash.Near, by = by.Owner, on = on, winner = clash.Winner };
+                foreach (var p in clash.Parties) if (p.Side == side) note.foeTroops += p.Brought; else note.troops += p.Brought;
+                all.Add(note);
+            }
+            return Latest(all);
         }
 
         static CountryReport About(World w, int country, bool human)
@@ -134,6 +176,11 @@ namespace Game.Rules
             if (form != Form || !In(balance, 1, 10000) || !In(map, 1, MatchMaps.Count) || !Enum.IsDefined(typeof(Scenario), scenario) || !Enum.IsDefined(typeof(Difficulty), level) || !Enum.IsDefined(typeof(ReportSource), source)) return false;
             if (app == null || app.Length > 16 || !In(hours, 0, MostHours) || !In(winner, -1, 255) || over != winner >= 0) return false;
             foreach (char sign in app) if (sign != '.' && (sign < '0' || sign > '9')) return false;
+            if (over && going || wars != null && wars.Length > MostNotes || storms != null && storms.Length > MostNotes) return false;
+            foreach (var n in wars ?? Array.Empty<WarNote>())
+                if (!In(n.hour, 0, MostHours) || !In(n.by, 0, 255) || !In(n.on, 0, 255) || !In(n.troops, 0, MostCount) || !In(n.foeTroops, 0, MostCount) || !In(n.cities, 0, 1000) || !In(n.foeCities, 0, 1000) || !In(n.foeIndustry, 0, 3000)) return false;
+            foreach (var n in storms ?? Array.Empty<StormNote>())
+                if (!In(n.hour, 0, MostHours) || !In(n.province, 0, 1000) || !In(n.by, 0, 255) || !In(n.on, 0, 255) || !In(n.troops, 0, MostCount) || !In(n.foeTroops, 0, MostCount) || !In(n.winner, -1, 255)) return false;
             if (countries == null || !In(countries.Length, 2, 64)) return false;
             var met = new HashSet<int>();
             foreach (var c in countries)

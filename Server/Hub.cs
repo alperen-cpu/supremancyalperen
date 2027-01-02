@@ -17,7 +17,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
     /// <summary>Numbers of those who may not come in any more.</summary>
     HashSet<int> banned = store.LoadBanned();
     /// <summary>Newcomers of today from every address, and complaints of today by every person.</summary>
-    readonly Dictionary<string, int> newcomers = [], summaries = [];
+    readonly Dictionary<string, int> newcomers = [], summaries = [], going = [];
     readonly Dictionary<int, HashSet<(int, int)>> complaints = [];
     /// <summary>How much every person has said lately. By person, so that a new connection does not help.</summary>
     readonly Dictionary<int, Talk> talks = [];
@@ -124,16 +124,18 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
     /// <summary>A phone tells of a match against computers. Nobody asks who it is.</summary>
     void Hear(Line line, MatchReport report)
     {
-        summaries.TryGetValue(line.Address, out int today);
+        var counted = report.going ? going : summaries;
+        counted.TryGetValue(line.Address, out int today);
         // Only the server knows about matches among people.
         report.source = (int)ReportSource.Device;
-        if (today >= limits.SummariesPerAddress || !report.IsSound())
+        if (today >= (report.going ? limits.GoingPerAddress : limits.SummariesPerAddress) || !report.IsSound())
         {
             line.Cut();
             return;
         }
-        summaries[line.Address] = today + 1;
-        store.Remember(report);
+        counted[line.Address] = today + 1;
+        if (report.going) store.RememberGoing(report, limits.MostGoing);
+        else store.Remember(report);
         line.Send(Wire.Kept, new RoomData());
     }
 
@@ -190,6 +192,7 @@ sealed class Hub(MatchMaps maps, Store store, Limits limits, Passport passport, 
             today = now.Date;
             newcomers.Clear();
             summaries.Clear();
+            going.Clear();
             complaints.Clear();
             store.TidyReports(now.AddDays(-limits.ForgetReports));
         }

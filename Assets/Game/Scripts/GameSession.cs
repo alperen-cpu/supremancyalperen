@@ -18,7 +18,10 @@ namespace Game
         int player;
         Bots bots;
         Difficulty level;
-        float nextSave;
+        float nextSave, nextTell;
+        /// <summary>Real seconds between two summaries of a running match, and after a declaration of war.</summary>
+        const float TellEvery = 120, TellSoon = 3;
+        double told;
 
         public World World { get; private set; }
         public int Player
@@ -169,6 +172,11 @@ namespace Game
                 MedalBox.Keep(raised);
                 if (raised) Awarded?.Invoke(m, MedalBox.Mine.GradeOf(m));
             };
+            nextTell = Time.unscaledTime + TellEvery;
+            World.RelationChanged += (a, b, next) =>
+            {
+                if (next == Relation.War && (a == player || b == player)) nextTell = Mathf.Min(nextTell, Time.unscaledTime + TellSoon);
+            };
             map.Bind(World);
             map.ShowIconsOf(player);
         }
@@ -206,12 +214,12 @@ namespace Game
         }
 
         /// <summary>A match against computers is over, given up or lost: worth a <see cref="MatchReport"/>.</summary>
-        public void Tell(World world, int country, Difficulty difficulty)
+        public void Tell(World world, int country, Difficulty difficulty, bool going = false)
         {
             for (int number = MatchMaps.Count; number > 0; number--)
             {
                 if (maps[number].provinces.Length != world.ProvinceCount) continue;
-                MatchReports.Add(MatchReport.Of(world, maps[number], number, c => c == country, difficulty, ReportSource.Device, false, Application.version));
+                MatchReports.Add(MatchReport.Of(world, maps[number], number, c => c == country, difficulty, ReportSource.Device, false, Application.version, going));
                 return;
             }
         }
@@ -219,6 +227,15 @@ namespace Game
         public void Tell()
         {
             if (Playing && online == null) Tell(World, player, level);
+        }
+
+        /// <summary>How the match goes so far, so that what is unfair shows before it is over.</summary>
+        void TellOnTheWay()
+        {
+            nextTell = Time.unscaledTime + TellEvery;
+            if (!Playing || online != null || World.Winner >= 0 || World.HasFallen(player) || World.Time - told < World.Hour) return;
+            told = World.Time;
+            Tell(World, player, level, true);
         }
 
         /// <summary>Forgets the running match without saving it; another one is about to be loaded.</summary>
@@ -283,6 +300,7 @@ namespace Game
             Advance();
             watch.Tick();
             if (online == null && Time.unscaledTime >= nextSave) Save();
+            if (Time.unscaledTime >= nextTell) TellOnTheWay();
         }
 
         public string DayText() => DayText(World.Time);

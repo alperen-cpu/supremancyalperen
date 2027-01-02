@@ -7,7 +7,7 @@ namespace Game.Rules
     public enum Character { Aggressive, Balanced, Defensive }
 
     /// <summary>
-    /// How well computer countries think. They never get extra resources or see more than a player would.
+    /// How well computer countries think. They never get extra resources, and see no more than a player would but how strong the armies of people are.
     /// </summary>
     internal sealed class Skill
     {
@@ -43,14 +43,17 @@ namespace Game.Rules
 
         /// <param name="playable">Countries that may win; the others only defend themselves.</param>
         /// <param name="human">Whether a person plays the country.</param>
-        public Bots(World world, IReadOnlyList<bool> playable, Func<int, bool> human, Difficulty difficulty, int seed)
+        public Bots(World world, IReadOnlyList<bool> playable, Func<int, bool> human, Difficulty difficulty, int seed) : this(world, playable, human, human, difficulty, seed) { }
+
+        /// <param name="without">Countries that get no computer at all.</param>
+        Bots(World world, IReadOnlyList<bool> playable, Func<int, bool> human, Func<int, bool> without, Difficulty difficulty, int seed)
         {
             this.world = world;
             var random = new Random(seed);
             for (int c = 0; c < playable.Count; c++)
             {
                 int own = random.Next();
-                if (!human(c)) bots.Add(new Bot(world, c, playable, Skill.Of(difficulty), own));
+                if (!without(c)) bots.Add(new Bot(world, c, playable, human, Skill.Of(difficulty), own));
             }
             world.OfferMade += offer => bots.Find(b => b.Country == offer.to)?.Hear();
             world.BidMade += bid => bots.Find(b => b.Country == bid.to)?.Hear(bid);
@@ -62,12 +65,10 @@ namespace Game.Rules
             world.RelationChanged += (a, b, next) => { foreach (var x in bots) x.Note(a, b, next); };
         }
 
-        Bots(World world, IReadOnlyList<bool> playable, Difficulty difficulty, int seed) : this(world, playable, _ => false, difficulty, seed) { }
-
         /// <summary>For a match among people: their countries have a computer too, which sleeps until it has to stand in.</summary>
         public static Bots Among(World world, IReadOnlyList<bool> playable, Func<int, bool> human, Difficulty difficulty, int seed)
         {
-            var all = new Bots(world, playable, difficulty, seed);
+            var all = new Bots(world, playable, human, _ => false, difficulty, seed);
             foreach (var b in all.bots) if (human(b.Country)) b.Mind = Mind.Sleeps;
             return all;
         }

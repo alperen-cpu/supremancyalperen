@@ -53,7 +53,9 @@ namespace Game.Rules
         {
             if (ValidPair(country, on) && Fixed(country, on)) return CommandResult.Invalid;
             if (ValidPair(country, on) && OathLeft(country) > 0 && relations[country, on] == Relation.Peace) return CommandResult.OathInTheWay;
-            return SetRelation(country, on, Relation.War);
+            var done = SetRelation(country, on, Relation.War);
+            if (done == CommandResult.Ok && !rehearsing) CountWar(country, on);
+            return done;
         }
 
         public CommandResult BreakAlliance(int country, int ally)

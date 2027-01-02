@@ -77,6 +77,29 @@ namespace Game.Tests
         }
 
         [Test]
+        public void ItTellsOfWarsWhileTheMatchGoesOn()
+        {
+            var w = BotTests.New(5);
+            var bots = new Bots(w, BotTests.Playable, _ => false, Difficulty.Normal, 5);
+            bots.Advance(2 * World.Hour);
+            Assert.AreEqual(CommandResult.Ok, w.DeclareWar(0, 1));
+            int troops = w.TroopsOf(0), foes = w.TroopsOf(1);
+            bots.Advance(3 * World.Day);
+            var save = Snapshot.Save(w, bots, 0, Difficulty.Normal);
+            var again = BotTests.New(5);
+            Snapshot.Load(save, again, new Bots(again, BotTests.Playable, _ => false, Difficulty.Normal, 99));
+            var map = new MatchMap(BotTests.Playable, new double[9], new int[0], new int[0], new bool[0], new float[0], new float[0], new int[0][], new SeaLane[0], Codes, new string[0]);
+            var r = MatchReport.Of(again, map, MatchMaps.Newest, _ => true, Difficulty.Normal, ReportSource.Device, false, "0.1.0", true);
+            Assert.IsTrue(r.going);
+            Assert.IsTrue(r.IsSound());
+            Assert.AreEqual((2, 0, 1, troops, foes), (r.wars[0].hour, r.wars[0].by, r.wars[0].on, r.wars[0].troops, r.wars[0].foeTroops));
+            Assert.IsNotEmpty(r.storms);
+            foreach (var s in r.storms) Assert.Greater(s.troops, 0);
+            r.over = true;
+            Assert.IsFalse(r.IsSound());
+        }
+
+        [Test]
         public void AMatchGivenUpAtOnceSaysNothing() => Assert.IsNull(Tell(Played(1, .1).world));
 
         [Test]
