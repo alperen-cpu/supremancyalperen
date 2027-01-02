@@ -21,5 +21,6 @@
     <!-- The very rules the game runs, not a copy. -->
     <Compile Include="../Assets/Game/Rules/*.cs" LinkBase="Rules" />
     <Content Include="../Assets/Game/Map/*.json" LinkBase="Map" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Words/*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

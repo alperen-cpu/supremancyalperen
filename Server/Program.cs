@@ -56,6 +56,7 @@ if (args.Length > 0 && args[0] is ("yasakla" or "affet"))
     return;
 }
 
+Manners.Learn(File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Words", "kufur-tr.txt")));
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.TimestampFormat = "HH:mm:ss "; }).AddFilter("Microsoft", LogLevel.Warning);
 // Only this computer can reach it unless told otherwise.

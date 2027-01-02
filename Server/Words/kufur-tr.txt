@@ -1,0 +1,545 @@
+# Oyuncu adlarında yasak Türkçe sözler, her satırda bir tane.
+# Kaynak: "turkce-kufur-karaliste", ooguz, https://github.com/ooguz/turkce-kufur-karaliste (56962ae)
+# Lisans: Creative Commons Attribution-ShareAlike 4.0, https://creativecommons.org/licenses/by-sa/4.0/ (bu dosya da aynı lisansla paylaşılır)
+# Değişiklik: adlar, gündelik sözler, hafif sataşmalar ve 14 harften uzunlar çıkarıldı; sıralandı.
+OÇ
+a.q
+a.q.
+abazan
+am
+amarım
+ambiti
+amcik
+amck
+amckl
+amcklama
+amcklaryla
+amckta
+amcktan
+amcuk
+amcık
+amcık hoşafı
+amcıklama
+amcıklandı
+amcığı
+amcığın
+amcığını
+amcığınızı
+amin oglu
+amina
+amina g
+amina k
+amina koyarim
+amina koyayim
+amina koyayım
+aminako
+aminakoyarim
+aminakoyim
+aminda
+amindan
+amindayken
+amini
+aminoglu
+amiyum
+amk
+amk çocuğu
+amkafa
+amlarnzn
+amlı
+amm
+ammak
+ammna
+amn
+amna
+amnda
+amndaki
+amngtn
+amnn
+amona
+amq
+amsiz
+amsz
+amsız
+amteri
+amugaa
+amuna
+amuğa
+amık
+amın feryadı
+amın oglu
+amın oğlu
+amına
+amına koy
+amına koyarım
+amına koyayım
+amına koyyim
+amına s
+amına sikem
+amına sokam
+amınako
+amınakoyim
+amınoğlu
+amını
+amını s
+amısına
+amısını
+anal
+anani
+anani sikerim
+anani sikeyim
+ananin
+ananisikerim
+ananisikeyim
+ananı
+ananı sikerim
+ananı sikeyim
+ananın am
+ananın amı
+ananın dölü
+ananınki
+ananısikerim
+ananısikeyim
+ananızın
+ananızın am
+anası orospu
+anasının am
+anuna
+aq
+aq.
+ass
+atmık
+attrrm
+auzlu
+azdırıcı
+ağzına sıçayım
+bacını
+bastard
+bitch
+bok
+boka
+bokbok
+bokhu
+bokkkumu
+boklar
+boktan
+boku
+bokubokuna
+bokum
+bokça
+bombok
+bosalmak
+boşalmak
+bızır
+cenabet
+cibiliyetsiz
+cibilliyetini
+cibilliyetsiz
+dallama
+daltassak
+dalyarak
+dalyarrak
+dassagi
+dildo
+dkerim
+domal
+domalan
+domaldı
+domaldın
+domalmak
+domalmış
+domalsın
+domalt
+domaltarak
+domaltip
+domaltmak
+domaltıp
+domaltır
+domaltırım
+domalık
+domalıyor
+fahise
+fahişe
+fuck
+fucker
+fuckin
+fucking
+gavad
+gavat
+giberim
+giberler
+gibis
+gibiş
+gibmek
+gibtiler
+goddamn
+godoş
+godumun
+gotelek
+gotlalesi
+gotlu
+gotundeki
+gotunden
+gotune
+gotunu
+gotveren
+goyiim
+goyuyim
+gtelek
+gtn
+gtnde
+gtnden
+gtne
+gtten
+gtveren
+göt
+göt deliği
+göt herif
+göt oğlanı
+göt veren
+göt verir
+götelek
+götlalesi
+götlek
+götoğlanı
+götoş
+götten
+götveren
+götü
+götün
+götüne
+götüne koyim
+götünekoyim
+götünü
+has siktir
+hasiktir
+hassiktir
+hassittir
+haysiyetsiz
+hsktr
+huur
+ibina
+ibine
+ibinenin
+ibne
+ibnedir
+ibneleri
+ibnelik
+ibnelri
+ibneni
+ibnenin
+ibnerator
+ibnesi
+ipne
+itoğlu it
+kafam girsin
+kahpe
+kahpenin
+kaltak
+kancik
+kancık
+kavat
+kavatn
+kaşar
+kerane
+kerhane
+kerhanelerde
+kevase
+kevaşe
+kevvase
+koca göt
+kodumun
+kodumunun
+koduumun
+koduğmun
+koduğmunun
+koyarm
+koyayım
+koyiim
+koyiiym
+koyim
+koyyim
+kukudaym
+liboş
+madafaka
+malafat
+mcik
+memelerini
+minaamcık
+mincikliyim
+mna
+motherfucker
+o. çocuğu
+oc
+ocuu
+ocuun
+orosbucocuu
+orospu
+orospu cocugu
+orospu çoc
+orospu çocuğu
+orospucocugu
+orospudur
+orospular
+orospunun
+orospuydu
+orospuyuz
+orospuçocuğu
+orostoban
+orostopol
+orrospu
+oruspu
+oruspu çocuğu
+oruspuçocuğu
+osbir
+ossurduum
+ossurmak
+ossuruk
+osur
+osurduu
+osuruk
+osururum
+oç
+oğlancı
+oğlu it
+penis
+pezevek
+pezeven
+pezeveng
+pezevengi
+pezevenk
+pezo
+pic
+pici
+picler
+pipiş
+pisliktir
+piç
+piç kurusu
+piçin oğlu
+piçler
+porno
+pussy
+puşt
+puşttur
+s1kerim
+s1kerm
+s1krm
+sakso
+sekis
+serefsiz
+sevişelim
+sexs
+sicarsin
+sik
+sikdi
+sikdiğim
+sike
+sikecem
+sikem
+siken
+sikenin
+siker
+sikerim
+sikerler
+sikersin
+sikertir
+sikertmek
+sikesen
+sikesicenin
+sikey
+sikeydim
+sikeyim
+sikeym
+siki
+sikicem
+sikici
+sikien
+sikienler
+sikiiim
+sikiiimmm
+sikiim
+sikiir
+sikiirken
+sikik
+sikil
+sikildiini
+sikilesice
+sikilmi
+sikilmie
+sikilmis
+sikilmiş
+sikilsin
+sikim
+sikimde
+sikimden
+sikime
+sikimi
+sikimiin
+sikimin
+sikimle
+sikimsonik
+sikimtrak
+sikin
+sikinde
+sikinden
+sikine
+sikini
+sikip
+sikis
+sikisek
+sikisen
+sikish
+sikismis
+sikitiin
+sikiyim
+sikiym
+sikiyorum
+sikiş
+sikişen
+sikişme
+sikkim
+sikko
+sikleri
+sikleriii
+sikli
+sikm
+sikmek
+sikmem
+sikmiler
+sikmisligim
+siksem
+sikseydin
+sikseyidin
+siksin
+siksinbaya
+siksinler
+siksiz
+siksok
+siksz
+sikt
+sikti
+siktigimin
+siktigiminin
+siktii
+siktiim
+siktiimin
+siktiiminin
+siktiler
+siktim
+siktimin
+siktiminin
+siktir
+siktir et
+siktir git
+siktir lan
+siktir ol git
+siktirgit
+siktirir
+siktiririm
+siktiriyor
+siktirolgit
+siktiğim
+siktiğimin
+siktiğiminin
+sittimin
+sittir
+skcem
+skecem
+skem
+sker
+skerim
+skerm
+skeyim
+skiim
+skik
+skim
+skime
+skmek
+sksin
+sksn
+sksz
+sktiimin
+sktrr
+skyim
+sokam
+sokarim
+sokarm
+sokarmkoduumun
+sokarım
+sokaym
+sokayım
+sokiim
+soktuğumunun
+sokuyum
+soxum
+sürtük
+sıecem
+sıçarım
+sıçtığım
+taaklarn
+taaklarna
+tarrakimin
+tasak
+tassak
+taşak
+taşşak
+tipini s.k
+totoş
+vajina
+vajinanı
+veled i zina
+veledizina
+weledizina
+whore
+xikeyim
+yaaraaa
+yalarun
+yalarım
+yaraaam
+yarak
+yaraksız
+yaraktr
+yaraminbasi
+yarra
+yarraaaa
+yarraak
+yarraam
+yarraamı
+yarragi
+yarragimi
+yarragina
+yarragindan
+yarragm
+yarraimin
+yarrak
+yarram
+yarramin
+yarraminbaşı
+yarramn
+yarran
+yarrana
+yarrağ
+yarrağım
+yarrağımı
+yarrrak
+yavuşak
+yavş
+yavşak
+yavşaktır
+yogurtlayam
+yoğurtlayam
+yrrak
+zigsin
+zikeyim
+zikiiim
+zikiim
+zikik
+zikim
+ziksiiin
+ziksiin
+zviyetini
+çük
+öşex
+ıbnelık
+şerefsiz
+şıllık
